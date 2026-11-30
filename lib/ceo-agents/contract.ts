@@ -44,6 +44,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("chat"), requestId: z.uuid(), text: bounded(3000) }).strict(),
   z.object({ action: z.literal("process") }).strict(),
   z.object({ action: z.literal("retry"), id: z.uuid() }).strict(),
+  z.object({ action: z.literal("recover_review"), id: z.uuid() }).strict(),
   z.object({ action: z.literal("configure"), agentId, version: z.number().int().min(0), enabled: z.boolean(), cadenceHours: z.number().int().min(12).max(720), instructions: z.string().max(1800) }).strict(),
   z.object({ action: z.literal("memory"), requestId: z.uuid(), scope: z.union([agentId, z.literal("shared")]), kind: z.enum(["decision", "hypothesis", "experiment", "learning", "preference"]), title: bounded(180), detail: bounded(2400), metricKey: z.string().max(80).nullable(), targetValue: z.number().finite().nullable(), reviewAt: z.iso.datetime().nullable() }).strict(),
   z.object({ action: z.literal("review"), id: z.uuid(), version: z.number().int().min(0), status: z.enum(["approved", "rejected", "running", "evaluated"]), note: bounded(1800) }).strict(),
@@ -112,4 +113,23 @@ export function reportEvidenceViolations(report: AgentReport, evidence: Evidence
     }
   }
   return [...new Set(failures)];
+}
+
+/** Keep only complete sections that pass the same evidence checks. Never correct an invented number. */
+export function verifiedReviewExcerpt(original: AgentReport, evidence: Evidence) {
+  const empty: AgentReport = { summary: "Datos del periodo disponibles.", findings: [], limitations: [], recommendations: [], assignments: [], learning: "No hay una evaluación verificable de resultados anteriores." };
+  const keys = new Set(allFacts(evidence).map(f => f.key));
+  const valid = (part: Partial<AgentReport>) => !reportEvidenceViolations({ ...empty, ...part }, evidence).length;
+  const omitted: string[] = [];
+  const report = structuredClone(original);
+  if (!valid({ summary: report.summary })) { report.summary = "Los indicadores del periodo están disponibles. Parte de la síntesis del CEO no ha superado la comprobación de evidencia; se muestran únicamente las conclusiones conservadas."; omitted.push("summary"); }
+  report.findings = report.findings.filter((s, i) => valid({ findings: [s] }) || (omitted.push("finding:" + i), false));
+  report.limitations = report.limitations.filter((s, i) => valid({ limitations: [s] }) || (omitted.push("limitation:" + i), false));
+  report.recommendations = report.recommendations.filter((r, i) => (valid({ recommendations: [r] }) && r.evidenceKeys.every(k => keys.has(k))) || (omitted.push("recommendation:" + i), false));
+  if (!valid({ learning: report.learning })) { report.learning = empty.learning; omitted.push("learning"); }
+  report.assignments = [];
+  if (!omitted.length) return null;
+  report.limitations = ["Síntesis parcial: se han omitido apartados que no superaron la comprobación de evidencia. El original y el motivo se conservan en auditoría. No se han recalculado ni sustituido sus cifras.", ...report.limitations].slice(0, 8);
+  const checked = reportSchema.safeParse(report);
+  return checked.success && !reportEvidenceViolations(checked.data, evidence).length ? { report: checked.data, omitted } : null;
 }

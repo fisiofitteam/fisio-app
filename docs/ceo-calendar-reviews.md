@@ -49,3 +49,9 @@ Para revertir, restaurar el código anterior conserva todos los datos e históri
 La primera prueba real completó los siete análisis del 23–29/11. Detectó una afirmación de capacidad «sin cambios» sin comparación histórica y restos de instrucciones técnicas en el texto. El control de calidad rechaza esa afirmación sin un dato anterior; el original permanece auditado. Se exige un contrato más concreto para propuestas nuevas y se limpia la presentación de marcadores técnicos, conservando las referencias estructuradas.
 
 La segunda prueba mostró la variante «capacidad estable» y nombres de indicadores en inglés. El mismo control cubre ahora estabilidad y tendencias sin dato anterior; la presentación traduce las claves exactas a sus etiquetas de negocio sin modificar cifras ni referencias estructuradas.
+
+## Síntesis parcial ante un rechazo de evidencia
+
+Si el CEO de un cierre introduce afirmaciones rechazadas, se conservan únicamente secciones completas que pasan las mismas comprobaciones. Una propuesta inválida se retira entera, sin corregir su cifra ni inventar otra. Si falla el resumen, se sustituye por un aviso neutro y los indicadores siguen visibles. El resultado se etiqueta como síntesis parcial; no se presenta como un análisis íntegro. El original rechazado, sus costes y los apartados omitidos permanecen auditados.
+
+Se crea una ejecución derivada sin llamada ni coste adicional y solo propuestas pendientes de decisión. No se rebaja la validación, no se reinician los tres intentos, no se modifican decisiones aprobadas ni se ejecutan operaciones. La recuperación exige cierre del mismo fundador, fallo de evidencia, original conservado, periodo coincidente y dependencias terminadas. Los fallos anteriores ofrecen un botón para esta misma recuperación; los nuevos cierres la intentan automáticamente tras el rechazo.
