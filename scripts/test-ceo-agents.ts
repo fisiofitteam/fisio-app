@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { budgetAllows, businessCopy, generatedReportSchema, canTransition, commandSchema, reportSchema, reportEvidenceViolations, registry, scopeEvidence, type Evidence, type AgentReport } from "../lib/ceo-agents/contract";
+import { budgetAllows, businessCopy, generatedReportSchema, verifiedReviewExcerpt, canTransition, commandSchema, reportSchema, reportEvidenceViolations, registry, scopeEvidence, type Evidence, type AgentReport } from "../lib/ceo-agents/contract";
 import { callGrok, MODEL, providerBody, ProviderError } from "../lib/ceo-agents/provider";
 import { createAgentEngine } from "../lib/ceo-agents/engine";
 const evidence: Evidence = { version: 1, tools: {
@@ -54,6 +54,11 @@ async function main() {
   assert.equal(businessCopy("La evidencia es insuficiente. Mantener el seguimiento."), "La evidencia es insuficiente. Mantener el seguimiento.");
   assert.equal(businessCopy("El teamMonthEstimate es estimado. Forecast30 positivo."), "El coste mensual estimado del equipo es estimado. previsión de caja a 30 días positivo.");
   assert.equal(businessCopy("periodIncome: 100 €; periodIncomeExtra: no.", [{ key: "periodIncome", label: "Cobrado en el periodo" }]), "Cobrado en el periodo: 100 €; periodIncomeExtra: no.");
+  const excerpt = verifiedReviewExcerpt({ ...report, summary: "Capacidad estable en 140 plazas.", recommendations: [report.recommendations[0], { ...report.recommendations[0], title: "Sin respaldo", successCheck: "Alcanzar 80%." }] }, evidence)!;
+  assert(excerpt); assert.equal(excerpt.report.recommendations.length, 1); assert.equal(reportEvidenceViolations(excerpt.report, evidence).length, 0);
+  assert.deepEqual(excerpt.omitted, ["summary", "recommendation:1"]);
+  assert.equal(verifiedReviewExcerpt(report, evidence), null, "valid reports do not need an excerpt");
+  assert.equal(verifiedReviewExcerpt({ ...report, recommendations: [{ ...report.recommendations[0], evidenceKeys: ["outside_scope"] }] }, evidence)!.report.recommendations.length, 0);
   const legacy = { ...report, recommendations: [{ title: "Anterior", rationale: "Motivo", evidenceKeys: [], reviewDays: 7 }] };
   assert(reportSchema.safeParse(legacy).success, "old reports remain readable");
   assert(!generatedReportSchema.safeParse(legacy).success, "new proposals require next step, owner and outcome check");
@@ -216,6 +221,40 @@ async function main() {
     const pausedOwner = "paused-review-owner"; await reviewEngine.ensure(pausedOwner);
     await db.ceoAgentConfig.update({ where: { founderId_agentId: { founderId: pausedOwner, agentId: "ceo" } }, data: { enabled: false } });
     assert.equal(await reviewEngine.schedule(pausedOwner, monday), 0);
+    // A bad CEO claim must not trigger more paid calls or erase valid conclusions.
+    const partialOwner = "partial-owner";
+    const partialEngine = createAgentEngine(db, async (_f, _a, _n, period) => ({ ...structuredClone(evidence), review: period }), async body => {
+      const result = await infer(body, "synthetic");
+      if (body.input[0].content.includes("Eres CEO")) result.report = { ...result.report, summary: "Capacidad estable en 140 plazas.", recommendations: [result.report.recommendations[0], { ...result.report.recommendations[0], title: "Unsupported goal", successCheck: "Alcanzar 80%." }] };
+      return result;
+    });
+    await partialEngine.schedule(partialOwner, monday);
+    const beforeCalls = calls;
+    for (let i = 0; i < 7; i++) assert.equal((await partialEngine.processOne(partialOwner)).status, "completed");
+    assert.equal(calls - beforeCalls, 7, "no paid repair call");
+    const partial = (await partialEngine.reviews(partialOwner)).reviews[0];
+    assert.equal(partial.model, "verified_excerpt"); assert.equal(partial.attempts, 1);
+    assert.equal(partial.report!.recommendations.length, 1); assert.equal(partial.decisions.length, 1);
+    const original = await db.ceoAgentRun.findFirst({ where: { taskId: partial.taskId, status: "failed" } });
+    assert(original); assert.equal(original.costMicros, 1200); assert(JSON.parse(original.resultJson).summary.includes("estable"));
+    const derived = await db.ceoAgentRun.findUnique({ where: { id: partial.runId! } }); assert.equal(derived.costMicros, 0);
+    assert.equal((await db.ceoAgentBudget.findFirst({ where: { founderId: partialOwner } })).spentMicros, 8400);
+    await assert.rejects(partialEngine.command(partialOwner, { action: "recover_review", id: partial.taskId }), "cannot duplicate a recovery");
+    const recoveryOwner = "recovery-owner";
+    const dependency = await engine.enqueue(recoveryOwner, { agentId: "cfo", title: "Department pending", key: "dep", origin: "period_review" });
+    const oldTask = await engine.enqueue(recoveryOwner, { agentId: "ceo", title: "Old failed review", key: "review:weekly:2026-11-23:ceo", origin: "period_review", dependencies: [dependency.id] });
+    await db.ceoAgentTask.update({ where: { id: oldTask.id }, data: { status: "failed", attempts: 3, errorCode: "financial_evidence_validation" } });
+    await db.ceoAgentRun.create({ data: { id: randomUUID(), founderId: recoveryOwner, taskId: oldTask.id, agentId: "ceo", model: MODEL, status: "failed", errorCode: "financial_evidence_validation", fingerprint: "old", costMicros: 1200, resultJson: original.resultJson, evidenceJson: original.evidenceJson } });
+    await assert.rejects(engine.command(other, { action: "recover_review", id: oldTask.id }));
+    await assert.rejects(engine.command(recoveryOwner, { action: "recover_review", id: oldTask.id }), "unfinished dependencies block recovery");
+    await db.ceoAgentTask.update({ where: { id: dependency.id }, data: { status: "done" } });
+    const callsBeforeRecovery = calls;
+    const recovered = await engine.command(recoveryOwner, { action: "recover_review", id: oldTask.id });
+    assert(recovered && "mode" in recovered); assert.equal(recovered.mode, "verified_excerpt"); assert.equal(calls, callsBeforeRecovery);
+    assert.equal((await db.ceoAgentTask.findUnique({ where: { id: oldTask.id } })).attempts, 3, "recovery does not reset retry limits");
+    assert((await engine.overview(recoveryOwner)).events.some(e => e.action === "verified_review_excerpt"));
+    assert((await engine.overview(recoveryOwner)).memories.every(m => m.status === "proposed"), "no founder approval or execution");
+    console.log("Partial review recovery: original/cost preserved, same evidence guard, no new API call, dependencies, isolation and retry limits passed.");
     console.log("Calendar councils: idempotency, period propagation, isolation, legacy retirement, paused CEO and future rejection passed.");
     console.log("CEO agents: contracts, privacy, provider errors, durable queue, concurrency, isolation, council, founder decisions, experiments, budget and crash recovery passed (synthetic SQLite only).");
   } finally { process.env.XAI_API_KEY = savedKey; if (savedKey === undefined) delete process.env.XAI_API_KEY; await db.$disconnect(); rmSync(dir, { recursive: true, force: true }); }
