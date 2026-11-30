@@ -1,4 +1,5 @@
 import { normalizeOpsConfig } from "@/lib/ops-config";
+import { getCloserCallBonus } from "@/lib/closer-call-compensation";
 /** Only this adapter can read business sources. Agent/model code receives this numeric contract, never Prisma or source rows. */
 import { prisma } from "@/lib/prisma";
 import { activePatientCondition, currentlyPausedCondition } from "@/lib/patient-active";
@@ -30,7 +31,7 @@ async function teamEstimate(now: Date) {
   const year = Number(parts.find(p => p.type === "year")!.value), m = Number(parts.find(p => p.type === "month")!.value) - 1;
   const start = new Date(Date.UTC(year, m, 1)), end = new Date(Date.UTC(year, m + 1, 1));
   const [configs, ledger, adjustments, leaves] = await Promise.all([
-    prisma.compensation.findMany({ where: { professional: { active: true, deletedAt: null } }, select: { professionalId: true, baseSalary: true, perActivePatient: true, renewalOwnPct: true, renewalOthersPct: true, newSaleCommissionPct: true, newSaleScope: true } }),
+    prisma.compensation.findMany({ where: { professional: { active: true, deletedAt: null } }, select: { professionalId: true, baseSalary: true, perActivePatient: true, renewalOwnPct: true, renewalOthersPct: true, newSaleCommissionPct: true, newSaleScope: true, callBlockAmount: true, callsPerBlock: true, callBonusStartMonth: true } }),
     getFinanceLedger(start, now),
     prisma.payrollAdjustment.aggregate({ where: { year, month: m, professional: { active: true, deletedAt: null } }, _sum: { amountCents: true } }),
     prisma.professionalLeave.findMany({ where: { status: { not: "cancelled" }, startDate: { lt: end }, endDate: { gte: start } }, select: { professionalId: true, startDate: true, endDate: true } }),
@@ -40,10 +41,11 @@ async function teamEstimate(now: Date) {
   let total = 0, variable = 0;
   const durationDays = (end.getTime() - start.getTime()) / 86400000;
   for (const [i, c] of configs.entries()) {
+    const callBonus = await getCloserCallBonus(c.professionalId, c, start, end, now);
     const sum = (type: string, own?: boolean) => ledger.billedEntries.filter(e => e.type === type && (own === undefined || (e.professionalId === c.professionalId) === own)).reduce((n, e) => n + Math.round(e.amount * 100), 0) / 100;
     const v = c.perActivePatient * counts[i] + c.renewalOwnPct / 100 * sum("income_renewal", true) + c.renewalOthersPct / 100 * sum("income_renewal", false) + c.newSaleCommissionPct / 100 * sum("income_new", c.newSaleScope === "all" ? undefined : true);
     const days = leaves.filter(l => l.professionalId === c.professionalId && Math.round((l.endDate.getTime() - l.startDate.getTime()) / 86400000) + 1 >= 5).reduce((n, l) => n + Math.max(0, (Math.min(end.getTime(), l.endDate.getTime() + 86400000) - Math.max(start.getTime(), l.startDate.getTime())) / 86400000), 0);
-    total += (c.baseSalary + v) * Math.max(0, 1 - days / durationDays); variable += v;
+    total += (c.baseSalary + v) * Math.max(0, 1 - days / durationDays) + callBonus.amount; variable += v + callBonus.amount;
   }
   return { totalCents: Math.round(total * 100) + (adjustments._sum.amountCents || 0), variableCents: Math.round(variable * 100), period: `${month}: base mensual y variable registrada hasta hoy (criterio UTC de nóminas)` };
 }

@@ -140,6 +140,11 @@ export function InvoiceClient({
         </div>
       </div>
 
+      {salary.callBonus?.applicable && (
+        <div className="no-print max-w-2xl mx-auto px-8 pt-4 text-sm">
+          Plus de closer por llamadas: {salary.callBonus.eligibleCalls} llamadas, {salary.callBonus.completedBlocks} bloques de {salary.config.callsPerBlock} × {eur(salary.config.callBlockAmount)} = {eur(salary.breakdown.calls)}, incluido en la base de esta liquidación.
+        </div>
+      )}
       {salary.adjustments?.length > 0 && (
         <div className="no-print max-w-2xl mx-auto px-8 pt-4 text-sm">
           {salary.adjustments.map(adjustment => (
