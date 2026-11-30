@@ -48,8 +48,12 @@ async function main() {
 
   assert(reportEvidenceViolations({ ...report, summary: "Capacidad sin cambios (140 plazas)." }, evidence).includes("capacity_change_without_comparison"));
   assert(!reportEvidenceViolations({ ...report, summary: "No podemos afirmar capacidad sin cambios." }, evidence).includes("capacity_change_without_comparison"));
+  for (const summary of ["Capacidad estable en 140 plazas.", "La capacidad se mantiene en 140 plazas.", "Capacidad asistencial constante.", "La capacidad ha subido.", "La capacidad sigue igual."]) assert(reportEvidenceViolations({ ...report, summary }, evidence).includes("capacity_change_without_comparison"), summary);
+  for (const summary of ["Capacidad actual de 140 plazas.", "No podemos afirmar que la capacidad sea estable.", "Sin comparación histórica no consta que la capacidad haya aumentado."]) assert(!reportEvidenceViolations({ ...report, summary }, evidence).includes("capacity_change_without_comparison"), summary);
   assert.equal(businessCopy("Importe pendiente. Citar evidenceKeys: teamMonthEstimate, pendingExpensesAmount."), "Importe pendiente.");
   assert.equal(businessCopy("La evidencia es insuficiente. Mantener el seguimiento."), "La evidencia es insuficiente. Mantener el seguimiento.");
+  assert.equal(businessCopy("El teamMonthEstimate es estimado. Forecast30 positivo."), "El coste mensual estimado del equipo es estimado. previsión de caja a 30 días positivo.");
+  assert.equal(businessCopy("periodIncome: 100 €; periodIncomeExtra: no.", [{ key: "periodIncome", label: "Cobrado en el periodo" }]), "Cobrado en el periodo: 100 €; periodIncomeExtra: no.");
   const legacy = { ...report, recommendations: [{ title: "Anterior", rationale: "Motivo", evidenceKeys: [], reviewDays: 7 }] };
   assert(reportSchema.safeParse(legacy).success, "old reports remain readable");
   assert(!generatedReportSchema.safeParse(legacy).success, "new proposals require next step, owner and outcome check");
