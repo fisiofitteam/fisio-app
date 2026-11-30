@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -28,6 +28,8 @@
     "test:support": "node --import tsx scripts/test-team-support.ts",
     "test:ponto": "node --import tsx scripts/test-ponto-finance.ts",
     "test:direction": "node --import tsx scripts/test-ceo-direction.ts",
+    "test:compensation": "node --import tsx scripts/test-closer-compensation.ts",
+    "db:migrate:compensation": "node scripts/migrate-closer-compensation.cjs",
     "test:agents": "node --import tsx scripts/test-ceo-agents.ts"
   },
   "dependencies": {

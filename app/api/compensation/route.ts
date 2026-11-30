@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
 import { getCompensation } from "@/lib/compensation";
+import { parseCallBonus } from "@/lib/closer-call-compensation";
 
 // GET /api/compensation?professionalId=xxx — condiciones de un profesional. Solo CEO.
 export async function GET(req: NextRequest) {
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
 }
 
 // PUT /api/compensation — guarda las condiciones. Solo CEO.
-// body: { professionalId, baseSalary, perActivePatient, renewalCommissionPct, renewalScope, newSaleCommissionPct, newSaleScope, notes }
+// Call bonus is additive to existing physiotherapy and own-sales compensation.
 export async function PUT(req: NextRequest) {
   const user = await getActiveProfessional();
   if (!user || user.role !== "ceo") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -31,7 +32,17 @@ export async function PUT(req: NextRequest) {
   };
   const scope = (v: unknown) => (v === "all" ? "all" : "own");
 
+  // Older open clients do not send the new fields: preserve them on update.
+  let callBonus = {};
+  if (["callBlockAmount", "callsPerBlock", "callBonusStartMonth"].some(key => key in b)) {
+    try { callBonus = parseCallBonus(b); }
+    catch (error) {
+      return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+    }
+  }
+
   const data = {
+    ...callBonus,
     baseSalary: num(b.baseSalary),
     perActivePatient: num(b.perActivePatient),
     renewalOwnPct: num(b.renewalOwnPct),

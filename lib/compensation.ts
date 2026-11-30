@@ -4,12 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { activePatientCondition, currentlyPausedCondition } from "@/lib/patient-active";
 import { listRealRenewalsInPeriod } from "@/lib/renewals";
 import { getCloserSalesInPeriod, sumContracted } from "@/lib/closer-sales";
+import { getCloserCallBonus, type CallBonusConfig } from "@/lib/closer-call-compensation";
 
 // Umbral de días de vacaciones para activar descuento de salario.
 // Debe coincidir con MIN_DAYS_TO_COMPENSATE en app/api/professional-leaves/route.ts.
 const MIN_LEAVE_DAYS_FOR_DISCOUNT = 5;
 
-export type CompensationConfig = {
+export type CompensationConfig = CallBonusConfig & {
   baseSalary: number;
   perActivePatient: number;
   renewalOwnPct: number; // % sobre renovaciones de SUS pacientes
@@ -20,6 +21,9 @@ export type CompensationConfig = {
 };
 
 export const DEFAULT_COMPENSATION: CompensationConfig = {
+  callBlockAmount: 0,
+  callsPerBlock: 0,
+  callBonusStartMonth: null,
   baseSalary: 0,
   perActivePatient: 0,
   renewalOwnPct: 0,
@@ -33,6 +37,9 @@ export async function getCompensation(professionalId: string): Promise<Compensat
   const row = await prisma.compensation.findUnique({ where: { professionalId } });
   if (!row) return { ...DEFAULT_COMPENSATION };
   return {
+    callBlockAmount: row.callBlockAmount ?? 0,
+    callsPerBlock: row.callsPerBlock ?? 0,
+    callBonusStartMonth: row.callBonusStartMonth ?? null,
     baseSalary: row.baseSalary,
     perActivePatient: row.perActivePatient,
     renewalOwnPct: row.renewalOwnPct,
@@ -49,6 +56,7 @@ export function monthRangeUTC(year: number, month: number) {
 }
 
 export type SalaryResult = {
+  callBonus: Awaited<ReturnType<typeof getCloserCallBonus>>;
   config: CompensationConfig;
   adjustments: Array<{ id: string; description: string; amount: number }>;
   activePatients: number;
@@ -68,8 +76,9 @@ export type SalaryResult = {
     patients: number;
     renewals: number;
     newSales: number;
-    /** Descuento por vacaciones (siempre ≤ 0). Se aplica sobre el bruto del mes
-     *  con regla de 3: (bruto / díasMes) × díasVacacionesEnMes. */
+    calls: number;
+    /** Descuento por vacaciones (siempre ≤ 0). Se aplica sobre el bruto sin el plus
+     *  por llamadas ya realizadas: (base / díasMes) × díasVacacionesEnMes. */
     vacation: number;
   };
   /** Bruto antes de descuento, útil para mostrar el desglose en métricas. */
@@ -125,6 +134,7 @@ export async function computeMonthlySalary(
   );
   const newSaleCount = closerSales.length;
   const newSaleRevenue = sumContracted(closerSales);
+  const callBonus = await getCloserCallBonus(professionalId, config, start, end);
 
   // Días naturales del mes (UTC) — base para la regla de 3 del descuento.
   const daysInMonth = Math.round((end.getTime() - start.getTime()) / 86400000);
@@ -174,13 +184,13 @@ export async function computeMonthlySalary(
     (config.renewalOwnPct / 100) * renewalOwnRevenue +
     (config.renewalOthersPct / 100) * renewalOthersRevenue;
   const newSales = (config.newSaleCommissionPct / 100) * newSaleRevenue;
-  const grossTotal = fixed + patients + renewals + newSales;
+  const grossTotal = fixed + patients + renewals + newSales + callBonus.amount;
 
-  // Regla de 3 sobre el bruto del mes — se descuenta lo correspondiente a los
-  // días de vacaciones que caen dentro del mes.
+  // Regla de 3 sobre la compensación habitual. El plus de llamadas ya
+  // realizadas se conserva íntegro.
   const vacation =
     vacationDaysInMonth > 0 && daysInMonth > 0
-      ? -((grossTotal / daysInMonth) * vacationDaysInMonth)
+      ? -(((grossTotal - callBonus.amount) / daysInMonth) * vacationDaysInMonth)
       : 0;
 
   // Regularizaciones de meses anteriores: se añaden después del descuento
@@ -194,10 +204,12 @@ export async function computeMonthlySalary(
   }));
   const adjustmentTotal = adjustmentRows.reduce((sum, row) => sum + row.amountCents, 0) / 100;
   const total = grossTotal + vacation + adjustmentTotal;
-  const breakdown = { fixed, patients, renewals, newSales, vacation, adjustments: adjustmentTotal };
+  // The call bonus pays work already performed; it is not discounted again for leave.
+  const breakdown = { fixed, patients, renewals, newSales, calls: callBonus.amount, vacation, adjustments: adjustmentTotal };
 
 
   return {
+    callBonus,
     adjustments,
     config,
     activePatients,

@@ -351,6 +351,9 @@ model Compensation {
   perActivePatient     Float    @default(0)   // € por paciente activo
   renewalOwnPct        Float    @default(0)   // % sobre renovaciones de SUS pacientes
   renewalOthersPct     Float    @default(0)   // % sobre renovaciones del resto del equipo
+  callBlockAmount      Float    @default(0)   // € por bloque completo de llamadas propias
+  callsPerBlock        Int      @default(0)   // 0 desactiva el plus
+  callBonusStartMonth  String?               // YYYY-MM, evita aplicarlo a meses anteriores
   newSaleCommissionPct Float    @default(0)   // % sobre importe de ventas nuevas
   newSaleScope         String   @default("own") // "own" (cerradas por él) | "all"
   // Retención IRPF por defecto en las facturas de este profesional.

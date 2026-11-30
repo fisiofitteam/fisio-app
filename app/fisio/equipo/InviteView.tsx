@@ -278,6 +278,10 @@ function ExtraRolesModal({ member, onClose, onSaved }: { member: TeamMember; onC
 
 function CompensationModal({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [callBlockAmount, setCallBlockAmount] = useState("0");
+  const [callsPerBlock, setCallsPerBlock] = useState("0");
+  const [callBonusStartMonth, setCallBonusStartMonth] = useState("");
   const [baseSalary, setBaseSalary] = useState("0");
   const [perActivePatient, setPerActivePatient] = useState("0");
   const [renewalOwnPct, setRenewalOwnPct] = useState("0");
@@ -290,9 +294,12 @@ function CompensationModal({ member, onClose }: { member: TeamMember; onClose: (
 
   useEffect(() => {
     fetch(`/api/compensation?professionalId=${member.id}`)
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error("No se pudieron cargar las condiciones"); return r.json(); })
       .then((c) => {
         if (c && !c.error) {
+          setCallBlockAmount(String(c.callBlockAmount ?? 0));
+          setCallsPerBlock(String(c.callsPerBlock ?? 0));
+          setCallBonusStartMonth(c.callBonusStartMonth ?? "");
           setBaseSalary(String(c.baseSalary ?? 0));
           setPerActivePatient(String(c.perActivePatient ?? 0));
           setRenewalOwnPct(String(c.renewalOwnPct ?? 0));
@@ -302,27 +309,34 @@ function CompensationModal({ member, onClose }: { member: TeamMember; onClose: (
           setNotes(c.notes ?? "");
         }
       })
+      .catch(() => setLoadError(true))
       .finally(() => setLoaded(true));
   }, [member.id]);
 
   async function save() {
     setSaving(true);
     setMsg("");
-    const res = await fetch("/api/compensation", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        professionalId: member.id,
-        baseSalary, perActivePatient, renewalOwnPct, renewalOthersPct,
-        newSaleCommissionPct, newSaleScope, notes,
-      }),
-    });
-    if (res.ok) {
-      setMsg("Guardado ✓");
-      setTimeout(onClose, 600);
-    } else {
-      const d = await res.json().catch(() => ({}));
-      setMsg(d.error || "No se pudo guardar");
+    try {
+      const res = await fetch("/api/compensation", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          professionalId: member.id,
+          baseSalary, perActivePatient, renewalOwnPct, renewalOthersPct,
+          newSaleCommissionPct, newSaleScope, notes,
+          callBlockAmount, callsPerBlock, callBonusStartMonth,
+        }),
+      });
+      if (res.ok) {
+        setMsg("Guardado ✓");
+        setTimeout(onClose, 600);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setMsg(d.error || "No se pudo guardar");
+        setSaving(false);
+      }
+    } catch {
+      setMsg("No se pudo guardar. Comprueba la conexión e inténtalo de nuevo.");
       setSaving(false);
     }
   }
@@ -334,10 +348,12 @@ function CompensationModal({ member, onClose }: { member: TeamMember; onClose: (
           <h3 className="font-semibold">Condiciones laborales</h3>
           <button onClick={onClose} className="text-neutral-400 text-xl leading-none">✕</button>
         </div>
-        <p className="text-xs text-neutral-500 mb-4">{member.fullName} · {ROLE_LABELS[member.role] ?? member.role}</p>
+        <p className="text-xs text-neutral-500 mb-4">{member.fullName} · {[member.role, ...member.extraRoles].map(role => ROLE_LABELS[role] ?? role).join(" + ")}</p>
 
         {!loaded ? (
           <p className="text-sm text-neutral-400 italic py-6 text-center">Cargando...</p>
+        ) : loadError ? (
+          <p className="text-sm text-red-600 py-4">No se pudieron cargar las condiciones. Cierra esta ventana y vuelve a abrirla.</p>
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -373,6 +389,21 @@ function CompensationModal({ member, onClose }: { member: TeamMember; onClose: (
             </div>
 
             <div className="border-t border-neutral-100 pt-3">
+              <h4 className="text-sm font-semibold mb-1">Complemento de closer</h4>
+              <p className="text-xs text-neutral-500 mb-3">Se suma al sueldo, los pacientes activos y las renovaciones.</p>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                  <label htmlFor="call-block-amount" className="text-xs text-neutral-500 block mb-1">€ por bloque de llamadas</label>
+                  <input id="call-block-amount" type="number" min="0" step="0.01" className="input text-sm" value={callBlockAmount} onChange={(e) => setCallBlockAmount(e.target.value)} />
+                </div>
+                <div>
+                  <label htmlFor="calls-per-block" className="text-xs text-neutral-500 block mb-1">Cada cuántas llamadas</label>
+                  <input id="calls-per-block" type="number" min="0" step="1" className="input text-sm" value={callsPerBlock} onChange={(e) => setCallsPerBlock(e.target.value)} />
+                </div>
+              </div>
+              <label htmlFor="call-bonus-start" className="text-xs text-neutral-500 block mb-1">Plus por llamadas desde el mes</label>
+              <input id="call-bonus-start" type="month" className="input text-sm" value={callBonusStartMonth} onChange={(e) => setCallBonusStartMonth(e.target.value)} />
+              <p className="text-[11px] text-neutral-500 mt-2 mb-3">Bloques completos por mes, sin acumular sobrantes. Cuenta sus llamadas con venta, pérdida, reserva o follow-up, según fecha de cita. Excluye canceladas, no presentados y pendientes. Deja el importe en 0 para desactivarlo.</p>
               <label className="text-xs text-neutral-500 block mb-1">Comisión por venta nueva</label>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex items-center gap-1">
@@ -380,11 +411,11 @@ function CompensationModal({ member, onClose }: { member: TeamMember; onClose: (
                   <span className="text-sm text-neutral-500">%</span>
                 </div>
                 <select className="input text-sm" value={newSaleScope} onChange={(e) => setNewSaleScope(e.target.value as "own" | "all")}>
-                  <option value="own">Cerradas por él/ella</option>
+                  <option value="own">Solo SUS ventas</option>
                   <option value="all">Totales (todas)</option>
                 </select>
               </div>
-              <p className="text-[11px] text-neutral-400 mt-1">% sobre el importe € de ventas nuevas pagadas en el mes.</p>
+              <p className="text-[11px] text-neutral-400 mt-1">% sobre el importe contratado de las ventas nuevas atribuidas al mes. «Solo SUS ventas» usa el closer asignado a la venta.</p>
             </div>
 
             <div>

@@ -2,21 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { SalaryResult } from "@/lib/compensation";
 
-type Salary = {
-  config: { baseSalary: number; perActivePatient: number; renewalOwnPct: number; renewalOthersPct: number; newSaleCommissionPct: number };
-  adjustments?: Array<{ id: string; description: string; amount: number }>;
-  breakdown: { fixed: number; patients: number; renewals: number; newSales: number; vacation: number };
-  activePatients: number;
-  renewalOwnCount: number;
-  renewalOwnRevenue: number;
-  newSaleCount: number;
-  newSaleRevenue: number;
-  daysInMonth: number;
-  vacationDaysInMonth: number;
-  grossTotal: number;
-  total: number;
-};
+type Salary = SalaryResult;
 
 const eur = (n: number) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 0 });
 
@@ -81,7 +69,7 @@ export function MySalaryTab({ professionalId }: { professionalId: string }) {
   }, [year, month]);
 
   const hasComp = salary
-    ? salary.config.baseSalary > 0 || salary.config.perActivePatient > 0 || salary.config.renewalOwnPct > 0 || salary.config.renewalOthersPct > 0 || salary.config.newSaleCommissionPct > 0
+    ? salary.config.baseSalary > 0 || salary.config.perActivePatient > 0 || salary.config.renewalOwnPct > 0 || salary.config.renewalOthersPct > 0 || salary.config.newSaleCommissionPct > 0 || salary.config.callBlockAmount > 0
     : false;
 
   return (
@@ -169,7 +157,15 @@ export function MySalaryTab({ professionalId }: { professionalId: string }) {
                   </div>
                 )}
                 {salary.config.newSaleCommissionPct > 0 && (
-                  <div className="flex justify-between"><span className="text-neutral-600">Comisión ventas ({salary.config.newSaleCommissionPct}%)</span><span className="tabular-nums">{eur(salary.breakdown.newSales)}</span></div>
+                  <div className="flex justify-between"><span className="text-neutral-600">Comisión ventas {salary.config.newSaleScope === "own" ? "propias" : "del equipo"} ({salary.config.newSaleCommissionPct}%)</span><span className="tabular-nums">{eur(salary.breakdown.newSales)}</span></div>
+                )}
+                {salary.config.callBlockAmount > 0 && (
+                  <div>
+                    <div className="flex justify-between gap-4"><span className="text-neutral-600">Plus llamadas ({salary.callBonus.completedBlocks} bloques × {eur(salary.config.callBlockAmount)})</span><span className="tabular-nums">{eur(salary.breakdown.calls)}</span></div>
+                    <p className="text-xs text-neutral-500">{salary.callBonus.applicable
+                      ? `${salary.callBonus.eligibleCalls} llamadas · bloques de ${salary.config.callsPerBlock} · ${salary.callBonus.remainingCalls} sin completar bloque este mes`
+                      : `Aplicable desde ${salary.config.callBonusStartMonth ?? "el mes pendiente de configurar"}`}</p>
+                  </div>
                 )}
                 {salary.adjustments?.map(adjustment => (
                   <div key={adjustment.id} className="flex justify-between gap-4">
