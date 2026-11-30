@@ -47,3 +47,5 @@ La validación con datos reales se realiza después del despliegue; no se confun
 Para revertir, restaurar el código anterior conserva todos los datos e históricos. No hay migraciones destructivas. Las revisiones creadas quedan identificadas por su origen `period_review` y su clave de calendario.
 
 La primera prueba real completó los siete análisis del 23–29/11. Detectó una afirmación de capacidad «sin cambios» sin comparación histórica y restos de instrucciones técnicas en el texto. El control de calidad rechaza esa afirmación sin un dato anterior; el original permanece auditado. Se exige un contrato más concreto para propuestas nuevas y se limpia la presentación de marcadores técnicos, conservando las referencias estructuradas.
+
+La segunda prueba mostró la variante «capacidad estable» y nombres de indicadores en inglés. El mismo control cubre ahora estabilidad y tendencias sin dato anterior; la presentación traduce las claves exactas a sus etiquetas de negocio sin modificar cifras ni referencias estructuradas.

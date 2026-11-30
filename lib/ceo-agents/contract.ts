@@ -31,8 +31,11 @@ export const reportSchema = z.object({
 // New output is actionable; archived reports remain valid without these added fields.
 export const generatedReportSchema = reportSchema.extend({ summary: bounded(900), findings: z.array(bounded(500)).max(3), recommendations: z.array(proposalSchema.required()).max(3) });
 export type AgentReport = z.infer<typeof reportSchema>;
-export function businessCopy(text: string) {
-  return text.replace(/\b(?:Citar\s+)?evidenceKeys\s*:\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\.?/gi, "").trim();
+export function businessCopy(text: string, facts: readonly Pick<Fact, "key" | "label">[] = []) {
+  let copy = text.replace(/\b(?:Citar\s+)?evidenceKeys\s*:\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\.?/gi, "");
+  const labels = new Map([["teamMonthEstimate", "coste mensual estimado del equipo"], ["forecast30", "previsión de caja a 30 días"], ...facts.map(f => [f.key, f.label] as [string, string])]);
+  for (const [key, label] of labels) if (key !== label) copy = copy.replace(new RegExp("\\b" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), () => label);
+  return copy.trim();
 }
 export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("review_period"), kind: z.enum(["weekly", "monthly", "quarterly"]), startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
@@ -85,7 +88,8 @@ export function reportEvidenceViolations(report: AgentReport, evidence: Evidence
   const facts = allFacts(evidence), failures: string[] = [];
   if (!facts.some(f => f.key === "previous_capacity" && f.value !== null)) {
     for (const statement of text.split(/[\n.!?]+/)) {
-      if (/capacidad\s+(?:(?:se\s+)?mantiene\s+|permanece\s+|sigue\s+)?sin cambios/i.test(statement) && !/no (?:se puede|podemos|consta|sabemos)|sin comparaci[oó]n/i.test(statement)) failures.push("capacity_change_without_comparison");
+      const capacityTrend = /capacidad\s+(?:(?:actual|asistencial|operativa|te[oó]rica)\s+)?(?:(?:se\s+)?(?:mantiene|mantiene\s+en|mantiene\s+igual|mantiene\s+estable|mantiene\s+sin cambios)|(?:(?:permanece|sigue|es|est[aá])\s+)?(?:sin cambios|estable|constante|igual)|(?:ha\s+)?(?:subido|bajado|aumentado|disminuido)|(?:sube|baja|aumenta|disminuye))/i;
+      if (capacityTrend.test(statement) && !/no (?:se puede|podemos|consta|sabemos)|sin comparaci[oó]n/i.test(statement)) failures.push("capacity_change_without_comparison");
     }
   }
   const number = (raw: string) => { let s = raw.replace(/\s/g, ""); if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, ""); else if (s.includes(",")) s = /,\d{3}$/.test(s) ? s.replace(/,/g, "") : s.replace(",", "."); else if (/\.\d{3}$/.test(s)) s = s.replace(/\./g, ""); return Number(s); };
