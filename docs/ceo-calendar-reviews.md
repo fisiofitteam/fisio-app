@@ -4,7 +4,7 @@
 
 ## Experiencia de uso
 
-El inicio de CEO IA muestra Semana, Mes y Trimestre. Cada vista selecciona un periodo natural cerrado, conserva su fotografía y compara con el periodo natural inmediatamente anterior. Presenta lectura del CEO, cuatro indicadores, tres cambios destacados y hasta tres recomendaciones. Cada recomendación enlaza a sus decisiones de origen; aprobar sigue siendo un registro, no un ejecutor.
+El inicio de CEO IA muestra Semana, Mes y Trimestre. Cada vista selecciona un periodo natural cerrado, conserva su fotografía y compara con el periodo natural inmediatamente anterior. Presenta lectura del CEO, cuatro indicadores, tres cambios destacados y hasta tres recomendaciones. Las propuestas nuevas incluyen siguiente paso, responsable sugerido y criterio para comprobar su resultado. Los informes anteriores siguen siendo legibles sin esos campos; nunca se inventan retroactivamente. Cada recomendación enlaza a sus decisiones de origen; aprobar sigue siendo un registro, no un ejecutor.
 
 Cuatro accesos principales: Revisiones, Decisiones, Hablar con el CEO y Objetivos. Equipo, encargos, memoria, experimentos, finanzas, auditoría e históricos quedan en un menú desplegable. El archivo antiguo y el buzón externo siguen disponibles. Las decisiones muestran por defecto el último cierre del CEO y las registradas por el fundador; el historial y las propuestas departamentales se pueden desplegar.
 
@@ -45,3 +45,5 @@ Pruebas: semanas/meses/trimestres, meses cortos/bisiestos, cambios de hora, camb
 La validación con datos reales se realiza después del despliegue; no se confunde con estas pruebas sintéticas. La comprobación TypeScript global mantiene errores anteriores fuera de este módulo.
 
 Para revertir, restaurar el código anterior conserva todos los datos e históricos. No hay migraciones destructivas. Las revisiones creadas quedan identificadas por su origen `period_review` y su clave de calendario.
+
+La primera prueba real completó los siete análisis del 23–29/11. Detectó una afirmación de capacidad «sin cambios» sin comparación histórica y restos de instrucciones técnicas en el texto. El control de calidad rechaza esa afirmación sin un dato anterior; el original permanece auditado. Se exige un contrato más concreto para propuestas nuevas y se limpia la presentación de marcadores técnicos, conservando las referencias estructuradas.
