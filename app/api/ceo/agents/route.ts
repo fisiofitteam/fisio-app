@@ -5,10 +5,12 @@ import { AgentError, commandSchema } from "@/lib/ceo-agents/contract";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 const json = (v: unknown, status = 200) => NextResponse.json(v, { status, headers: { "Cache-Control": "private, no-store" } });
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") return json({ error: "Datos de agentes desactivados en previews." }, 403);
   const user = await founderSession(); if (!user) return json({ error: "Forbidden" }, 403);
-  try { return json(await agentEngine.overview(user.id)); } catch { return json({ error: "Motor temporalmente no disponible." }, 503); }
+  const source = req.nextUrl.searchParams.get("source");
+  if (source && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(source)) return json({ error: "Referencia inválida." }, 400);
+  try { return json(await agentEngine.overview(user.id, source || undefined)); } catch { return json({ error: "Motor temporalmente no disponible." }, 503); }
 }
 export async function POST(req: NextRequest) {
   if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") return json({ error: "Escritura de agentes desactivada en previews." }, 403);

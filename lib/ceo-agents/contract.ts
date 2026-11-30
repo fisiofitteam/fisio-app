@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReviewPeriod } from "@/lib/ceo-review-periods";
 export const AGENT_IDS = ["cfo", "cmo", "cso", "coo", "cxo", "cto", "ceo"] as const;
 export type AgentId = typeof AGENT_IDS[number];
 export const TOOL_IDS = ["finance", "banking", "commercial", "marketing", "operations", "retention", "technology", "objectives"] as const;
@@ -16,7 +17,7 @@ export const agentId = z.enum(AGENT_IDS);
 export const quality = z.enum(["confirmed", "estimated", "pending", "stale", "unavailable"]);
 export const factSchema = z.object({ key: z.string(), label: z.string(), value: z.number().finite().nullable(), unit: z.enum(["EUR_cents", "count", "percent"]), quality, period: z.string(), asOf: z.string().nullable(), definition: z.string() }).strict();
 export type Fact = z.infer<typeof factSchema>;
-export type Evidence = { version: 1; tools: Partial<Record<ToolId, { facts: Fact[]; limitations: string[] }>> };
+export type Evidence = { version: 1; review?: ReviewPeriod; tools: Partial<Record<ToolId, { facts: Fact[]; limitations: string[] }>> };
 const bounded = (max: number) => z.string().trim().min(1).max(max);
 export const reportSchema = z.object({
   summary: bounded(2400), findings: z.array(bounded(700)).max(8), limitations: z.array(bounded(400)).max(8),
@@ -26,6 +27,7 @@ export const reportSchema = z.object({
 }).strict();
 export type AgentReport = z.infer<typeof reportSchema>;
 export const commandSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("review_period"), kind: z.enum(["weekly", "monthly", "quarterly"]), startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
   z.object({ action: z.literal("run"), requestId: z.uuid(), agentId, question: bounded(1800), priority: z.number().int().min(0).max(2), dependencies: z.array(z.uuid()).max(6) }).strict(),
   z.object({ action: z.literal("council"), requestId: z.uuid(), question: bounded(1800), agents: z.array(agentId.exclude(["ceo"])).min(2).max(6).refine(a => new Set(a).size === a.length) }).strict(),
   z.object({ action: z.literal("chat"), requestId: z.uuid(), text: bounded(3000) }).strict(),
@@ -43,7 +45,7 @@ export function scopeEvidence(evidence: Evidence, id: AgentId): Evidence {
     const ownKeys = new Set(Object.entries(tools).filter(([key]) => key !== "objectives").flatMap(([, tool]) => tool?.facts.map(f => f.key) || []));
     tools.objectives = { ...tools.objectives, facts: tools.objectives.facts.filter(f => ownKeys.has(f.key.replace(/^(?:target_|deviation_)/, ""))) };
   }
-  return { version: 1, tools };
+  return { version: 1, ...(evidence.review ? { review: evidence.review } : {}), tools };
 }
 export function allFacts(e: Evidence) { return Object.values(e.tools).flatMap(t => t?.facts || []); }
 export function safeBusinessText(text: string) {

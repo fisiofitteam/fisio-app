@@ -1,3 +1,6 @@
+import { collectGrokRange } from "@/lib/grok-ceo-period";
+import { reviewWindow, type ReviewPeriod } from "@/lib/ceo-review-periods";
+import { calendarEvidence } from "./review-evidence";
 import { normalizeOpsConfig } from "@/lib/ops-config";
 import { getCloserCallBonus } from "@/lib/closer-call-compensation";
 /** Only this adapter can read business sources. Agent/model code receives this numeric contract, never Prisma or source rows. */
@@ -7,7 +10,7 @@ import { getFinanceLedger } from "@/lib/finance-ledger";
 import { summarizeFinanceLedger } from "@/lib/finance";
 import { bankAggregate } from "@/lib/bank-finance";
 import { completeWindow } from "@/lib/grok-ceo-contract";
-import { directionSettings, parseObject, record } from "@/lib/ceo-direction-contract";
+import { directionSettings, record } from "@/lib/ceo-direction-contract";
 import { allFacts, registry, type AgentId, type Evidence, type Fact, type ToolId } from "./contract";
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
 const cents = (v: unknown) => num(v) === null ? null : Math.round(Number(v) * 100);
@@ -49,24 +52,27 @@ async function teamEstimate(now: Date) {
   }
   return { totalCents: Math.round(total * 100) + (adjustments._sum.amountCents || 0), variableCents: Math.round(variable * 100), period: `${month}: base mensual y variable registrada hasta hoy (criterio UTC de nóminas)` };
 }
-export async function collectEvidence(founderId: string, agent: AgentId, now = new Date()): Promise<Evidence> {
+export async function collectEvidence(founderId: string, agent: AgentId, now = new Date(), review?: ReviewPeriod): Promise<Evidence> {
   const result: Evidence = { version: 1, tools: {} };
   const allowed = registry[agent].tools;
-  const window = completeWindow(30, 0, now), period = `${window.start.toISOString()} / ${window.end.toISOString()}`;
+  const window = review ? reviewWindow(review) : completeWindow(30, 0, now), period = `${window.start.toISOString()} / ${window.end.toISOString()}`;
   const asOf = now.toISOString();
   const fact = (key: string, label: string, value: number | null, unit: Fact["unit"], quality: Fact["quality"] = "confirmed", definition = "", at: string | null = asOf, span = period): Fact => ({ key, label, value, unit, quality: value === null ? "unavailable" : quality, definition, asOf: at, period: span });
   async function tool(id: ToolId, fn: () => Promise<NonNullable<Evidence["tools"][ToolId]>>) {
     if (!allowed.includes(id)) return;
     try { result.tools[id] = await fn(); } catch { result.tools[id] = { facts: [], limitations: [`Fuente ${id} temporalmente no disponible; no equivale a cero.`] }; }
   }
-  // The daily report is already an aggregate server snapshot. Read metrics only, never its free-form narrative.
-  const report = await prisma.ceoReport.findFirst({ where: { periodType: "grok_daily" }, orderBy: { generatedAt: "desc" }, select: { metrics: true, generatedAt: true } });
-  const snapshot = parseObject(report?.metrics), month = record(snapshot.last30), previous = record(snapshot.previous30);
-  const fresh = !!report && now.getTime() - report.generatedAt.getTime() < 48 * 3600000 && now >= report.generatedAt;
+  // Fresh aggregates: reporting cadence must never determine data freshness.
+  const previousWindow = review ? reviewWindow(review, true) : completeWindow(30, 30, now);
+  const needsMetrics = allowed.some(id => ["finance", "commercial", "marketing", "retention"].includes(id));
+  const [currentMetrics, previousMetrics] = await Promise.all([
+    needsMetrics ? collectGrokRange(window.start, window.end).catch(() => null) : null,
+    needsMetrics ? collectGrokRange(previousWindow.start, previousWindow.end).catch(() => null) : null,
+  ]);
+  const month = record(currentMetrics), previous = record(previousMetrics), fresh = currentMetrics !== null;
   const operations = allowed.some(k => k === "operations" || k === "retention") ? operationsAggregate(now).catch(() => null) : Promise.resolve(null);
-  const reportQuality = fresh ? "confirmed" : "stale", reportAt = report?.generatedAt.toISOString() || null;
-  const reportPeriod = typeof month.start === "string" && typeof month.end === "string" ? `${month.start} / ${month.end}` : "Periodo del informe no disponible";
-  const rf = (key: string, label: string, value: unknown, unit: Fact["unit"] = "count", definition = "") => fact(key, label, num(value), unit, reportQuality, definition, reportAt, reportPeriod);
+  const previousPeriod = `${previousWindow.start.toISOString()} / ${previousWindow.end.toISOString()}`;
+  const rf = (key: string, label: string, value: unknown, unit: Fact["unit"] = "count", definition = "") => fact(key, label, num(value), unit, "confirmed", definition, asOf, key.startsWith("previous") ? previousPeriod : period);
   await Promise.all([
     tool("finance", async () => {
       const [ledger, approved, payroll, base, activeTeam, team] = await Promise.all([
@@ -87,6 +93,8 @@ export async function collectEvidence(founderId: string, agent: AgentId, now = n
         fact("teamBaseMonthly", "Base fija mensual configurada", base._count ? cents(base._sum.baseSalary || 0) : null, "EUR_cents", "estimated", `Configuración de ${base._count} miembros de ${activeTeam} activos. Excluye variables, vacaciones e impuestos. No sumar a los gastos pagados.`, asOf, "Mes de configuración actual"),
         fact("teamMonthEstimate", "Coste de equipo estimado del mes", team?.totalCents ?? null, "EUR_cents", "estimated", "Base + clientes activos + comisiones estimadas desde contratos atribuidos + ajustes − ausencias. No nómina validada; no sumar al gasto pagado.", asOf, team?.period || "Mes actual"),
         fact("teamVariableEstimate", "Componente variable estimado", team?.variableCents ?? null, "EUR_cents", "estimated", "Incluido en el coste estimado del equipo; no añadir de nuevo.", asOf, team?.period || "Mes actual"),
+        rf("previous_income30", "Cobrado · periodo anterior", cents(record(previous.finance).income), "EUR_cents"),
+        rf("previous_expense30", "Gastos registrados · periodo anterior", cents(record(previous.finance).expense), "EUR_cents"),
         fact("unverifiedContracts", "Registros financieros por verificar", ledger.legacyUnverified.length, "count", "pending"),
         fact("receivablesOutstanding", "Saldo exigible pendiente de cobro", null, "EUR_cents", "unavailable", "NO se obtiene restando billed30 menos income30: contratos y cobros pertenecen a cohortes distintas."),
         fact("contributionMargin", "Margen de contribución", null, "percent", "unavailable", "Faltan ingreso devengado neto y costes variables atribuidos."),
@@ -109,12 +117,12 @@ export async function collectEvidence(founderId: string, agent: AgentId, now = n
       const s = record(month.sales), p = record(previous.sales);
       const currentClose = num(s.closeRate), previousClose = num(p.closeRate);
       const followups = await prisma.lead.count({ where: { inFollowUp: true, status: { not: "won" } } });
-      return { facts: [fact("followups", "Registros en seguimiento comercial", followups, "count", "confirmed", "Recuento actual; no se leen notas ni datos personales", asOf, "Estado actual"), rf("won30", "Ventas ganadas", s.won), rf("lost30", "Ventas perdidas", s.lost), rf("closeRate30", "Cierre comercial", s.closeRate, "percent", "Ganadas / (ganadas + perdidas) por fecha de decisión"), rf("previousCloseRate30", "Cierre del periodo anterior", p.closeRate, "percent", "30 días inmediatamente anteriores"), rf("deviation_previousCloseRate30", "Variación del cierre frente al periodo anterior", currentClose !== null && previousClose !== null ? currentClose - previousClose : null, "percent", "Tasa actual menos tasa de los 30 días inmediatamente anteriores, en puntos porcentuales. Comparación descriptiva, no causal."), rf("scheduled30", "Citas agendadas", s.scheduled, "count", "Por fecha de cita; distinta cohorte de las decisiones"), rf("noShow30", "No presentados", s.no_show)], limitations: ["No se leen grabaciones, transcripciones ni fichas individuales. Objeciones aún no disponibles como categorías agregadas.", "Comparaciones con muestras pequeñas son exploratorias."] };
+      return { facts: [fact("followups", "Registros en seguimiento comercial", followups, "count", "confirmed", "Recuento actual; no se leen notas ni datos personales", asOf, "Estado actual"), rf("won30", "Ventas ganadas", s.won), rf("previous_won30", "Ventas ganadas · periodo anterior", p.won), rf("lost30", "Ventas perdidas", s.lost), rf("closeRate30", "Cierre comercial", s.closeRate, "percent", "Ganadas / (ganadas + perdidas) por fecha de decisión"), rf("previousCloseRate30", "Cierre del periodo anterior", p.closeRate, "percent", "Periodo completo inmediatamente anterior"), rf("deviation_previousCloseRate30", "Variación del cierre frente al periodo anterior", currentClose !== null && previousClose !== null ? currentClose - previousClose : null, "percent", "Tasa actual menos tasa del periodo completo inmediatamente anterior, en puntos porcentuales. Comparación descriptiva, no causal."), rf("scheduled30", "Citas agendadas", s.scheduled, "count", "Por fecha de cita; distinta cohorte de las decisiones"), rf("noShow30", "No presentados", s.no_show), rf("previous_scheduled30", "Citas agendadas · periodo anterior", p.scheduled), rf("previous_noShow30", "No presentados · periodo anterior", p.no_show), rf("showUpRate30", "Asistencia comercial", s.showUpRate, "percent", "Sobre resultados resueltos y no presentados; no cohorte de citas agendadas"), rf("previous_showUpRate30", "Asistencia · periodo anterior", p.showUpRate, "percent")], limitations: ["No se leen grabaciones, transcripciones ni fichas individuales. Objeciones aún no disponibles como categorías agregadas.", "Comparaciones con muestras pequeñas son exploratorias."] };
     }),
     tool("marketing", async () => {
-      const content = await prisma.contentPiece.aggregate({ where: { status: "published", metricsFilledAt: { gte: window.start, lte: now } }, _sum: { metricsReach: true, metricsSaves: true, metricsShares: true, metricsDmKeyword: true }, _count: true, _min: { metricsFilledAt: true } });
+      const content = await prisma.contentPiece.aggregate({ where: { status: "published", metricsFilledAt: { gte: window.start, lte: window.end } }, _sum: { metricsReach: true, metricsSaves: true, metricsShares: true, metricsDmKeyword: true }, _count: true, _min: { metricsFilledAt: true } });
       const at = content._min.metricsFilledAt?.toISOString() || null, q = at && now.getTime() - Date.parse(at) <= 48 * 3600000 ? "confirmed" : "stale";
-      const contentPeriod = "Acumulados de publicaciones con métricas actualizadas en los últimos 30 días; no alcance único del periodo";
+      const contentPeriod = `Métricas acumuladas de publicaciones cuya medición se actualizó dentro de ${period}; no alcance único ni incrementos de ese periodo`;
       return { facts: [rf("leads30", "Registros CRM creados", month.leadsCreated, "count", "No contactos únicos ni leads cualificados"), rf("previousLeads30", "Registros CRM del periodo anterior", previous.leadsCreated),
         fact("measuredContent", "Publicaciones con métricas recientes", content._count, "count", "confirmed", "Cobertura de la muestra del calendario", asOf, contentPeriod),
         fact("contentReach", "Suma de alcance por publicación", content._sum.metricsReach, "count", q, "No personas únicas: puede repetir audiencia entre publicaciones", at, contentPeriod),
@@ -123,12 +131,12 @@ export async function collectEvidence(founderId: string, agent: AgentId, now = n
         fact("attributedROAS", "ROAS atribuible", null, "percent")], limitations: ["Gasto/atribución publicitaria todavía no conectados a este motor. No inferir CAC/ROAS.", "Métricas del calendario pueden ser manuales o sincronizadas; contenido sin medición no equivale a cero."] };
     }),
     tool("operations", async () => { const o = await operations; return { facts: [fact("capacity", "Plazas configuradas", o?.capacity ?? null, "count", "confirmed", "Capacidad del equipo según configuración", asOf, "Estado actual"), fact("freeCapacity", "Plazas libres teóricas", o?.free ?? null, "count", "confirmed", "Ocupación según criterio configurado: " + (o?.basis || "no disponible"), asOf, "Estado actual"), fact("activeClients", "Clientes activos", o?.activeClients ?? null, "count", "confirmed", "Incluye activos no asignados", asOf, "Estado actual")], limitations: ["Plazas configuradas no prueban horas disponibles ni calidad del servicio. Solo consultas agregadas de suscripciones, sin fichas ni información clínica."] }; }),
-    tool("retention", async () => { const r = record(month.renewals), o = await operations, rate = num(r.renewalRate); return { facts: [rf("renewed30", "Renovaciones ganadas", r.renewed), rf("lostRenewals30", "Renovaciones perdidas", r.lost), rf("renewalRate30", "Tasa de renovación", r.renewalRate, "percent"),
+    tool("retention", async () => { const r = record(month.renewals), o = await operations, rate = num(r.renewalRate); return { facts: [rf("renewed30", "Renovaciones ganadas", r.renewed), rf("lostRenewals30", "Renovaciones perdidas", r.lost), rf("renewalRate30", "Tasa de renovación", r.renewalRate, "percent"), rf("previous_renewalRate30", "Renovación · periodo anterior", record(previous.renewals).renewalRate, "percent"),
       fact("renewalsDue", "Renovaciones próximas", o?.due ?? null, "count", "confirmed", "Último vencimiento activo de clientes asignados; no contratos nuevos", asOf, `Próximos ${o?.days ?? "?"} días`),
-      fact("renewalsExpected", "Escenario de renovaciones esperadas", o && fresh && rate !== null ? Math.round(o.due * rate / 100) : null, "count", "estimated", "Vencimientos próximos × tasa global observada a 30 días. No compromisos ni cobros; hipótesis de persistencia de la tasa.", asOf, `Próximos ${o?.days ?? "?"} días`), fact("renewalsCash", "Cobros futuros por renovación", null, "EUR_cents")], limitations: ["Satisfacción y adherencia agregadas aún no disponibles. Renovaciones esperadas no son compromisos de cobro."] }; }),
+      fact("renewalsExpected", "Escenario de renovaciones esperadas", o && fresh && rate !== null ? Math.round(o.due * rate / 100) : null, "count", "estimated", "Vencimientos próximos × tasa global observada en el periodo analizado. No compromisos ni cobros; hipótesis de persistencia de la tasa.", asOf, `Próximos ${o?.days ?? "?"} días`), fact("renewalsCash", "Cobros futuros por renovación", null, "EUR_cents")], limitations: ["Satisfacción y adherencia agregadas aún no disponibles. Renovaciones esperadas no son compromisos de cobro."] }; }),
     tool("technology", async () => {
-      const [tickets, failed] = await Promise.all([prisma.supportTicket.count({ where: { status: { notIn: ["resolved", "declined"] } } }), prisma.ceoAgentRun.count({ where: { founderId, status: { in: ["failed", "rejected"] }, startedAt: { gte: window.start, lte: now } } })]);
-      return { facts: [fact("openTickets", "Tickets sin resolver", tickets, "count", "confirmed", "Recuento; no se leen textos ni adjuntos"), fact("failedRuns", "Ejecuciones fallidas o retiradas", failed, "count", "confirmed", "Incluye errores técnicos y respuestas retiradas por calidad", asOf, "Últimos 30 días hasta ahora")], limitations: ["No equivale a disponibilidad del servicio. No se inspeccionan logs con datos de usuarios."] };
+      const [tickets, failed] = await Promise.all([prisma.supportTicket.count({ where: { status: { notIn: ["resolved", "declined"] } } }), prisma.ceoAgentRun.count({ where: { founderId, status: { in: ["failed", "rejected"] }, startedAt: { gte: window.start, lte: window.end } } })]);
+      return { facts: [fact("openTickets", "Tickets sin resolver", tickets, "count", "confirmed", "Recuento; no se leen textos ni adjuntos", asOf, "Estado actual"), fact("failedRuns", "Ejecuciones fallidas o retiradas", failed, "count", "confirmed", "Incluye errores técnicos y respuestas retiradas por calidad", asOf, period)], limitations: ["No equivale a disponibilidad del servicio. No se inspeccionan logs con datos de usuarios."] };
     }),
     tool("objectives", async () => {
       const settings = await prisma.ceoDirectionSettings.findUnique({ where: { founderId }, select: { targetsJson: true } });
@@ -142,5 +150,5 @@ export async function collectEvidence(founderId: string, agent: AgentId, now = n
     if (observed && observed.value !== null && target.value !== null && observed.unit === target.unit)
       result.tools.objectives!.facts.push({ ...observed, key: "deviation_" + observed.key, label: "Desviación · " + observed.label, value: observed.value - target.value, definition: "Observado menos mínimo del fundador; conserva la calidad del dato observado." });
   }
-  return result;
+  return review ? calendarEvidence(result, review) : result;
 }

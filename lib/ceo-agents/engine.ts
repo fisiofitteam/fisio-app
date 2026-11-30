@@ -1,3 +1,4 @@
+import { automaticReviewsDue, latestClosedPeriod, periodFromKey, periodFromStart, reviewInstruction, reviewKey, REVIEW_KINDS, reviewNames, type ReviewPeriod } from "@/lib/ceo-review-periods";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { madridDay } from "@/lib/grok-ceo-contract";
@@ -96,6 +97,11 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       } else if (task.agentId !== "ceo" && task.origin === "founder" && !task.parentId) {
         await enqueue(founderId, { agentId: "ceo", title: "Revisa el informe de " + task.agentId.toUpperCase() + ", contrástalo con los objetivos y traslada una recomendación al fundador.", key: task.id + ":delivery", origin: "department_delivery", dependencies: [task.id], parentId: task.id, depth: 1 });
       }
+      const closedPeriod = periodFromKey(task.requestKey);
+      if (task.agentId === "ceo" && closedPeriod && db.teamNotification) {
+        const id = "ceo-review:" + task.id;
+        await db.teamNotification.upsert({ where: { id }, update: {}, create: { id, targetProfessionalId: founderId, type: "ceo_period_review", title: reviewNames[closedPeriod.kind] + " disponible", body: closedPeriod.label + ". Consulta los cambios y las propuestas pendientes.", actionUrl: `/fisio/ceo-ia?period=${closedPeriod.kind}&start=${closedPeriod.startDay}`, refKey: id } });
+      }
       await db.ceoAgentRun.updateMany({ where: { id: run.id, founderId, dispatchedAt: null }, data: { dispatchedAt: new Date() } });
     }
   }
@@ -118,15 +124,16 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
     const taskId = task.id, agentId = task.agentId as AgentId;
     let runId: string | null = null;
     try {
-      const evidence = scopeEvidence(await evidenceSource(founderId, agentId), agentId);
+      const review = periodFromKey(task.requestKey);
+      const evidence = scopeEvidence(await evidenceSource(founderId, agentId, new Date(), review || undefined), agentId);
       const [memory, config, recent, departmentRuns, messages] = await Promise.all([
         memoryContext(founderId, agentId), db.ceoAgentConfig.findUnique({ where: { founderId_agentId: { founderId, agentId } } }),
         db.ceoAgentRun.findMany({ where: { founderId, agentId, status: "completed" }, orderBy: { startedAt: "desc" }, take: 2 }),
-        agentId === "ceo" ? db.ceoAgentRun.findMany({ where: { founderId, status: "completed", ...(deps(task.dependenciesJson).length ? { taskId: { in: deps(task.dependenciesJson) } } : { agentId: { not: "ceo" } }) }, orderBy: { startedAt: "desc" }, take: 6 }) : Promise.resolve([]),
+        agentId === "ceo" ? db.ceoAgentRun.findMany({ where: { founderId, status: "completed", ...(review || deps(task.dependenciesJson).length ? { taskId: { in: deps(task.dependenciesJson) } } : { agentId: { not: "ceo" } }) }, orderBy: { startedAt: "desc" }, take: 6 }) : Promise.resolve([]),
         agentId === "ceo" ? db.ceoAgentMessage.findMany({ where: { founderId }, orderBy: { createdAt: "desc" }, take: 4 }) : Promise.resolve([]),
       ]);
       const digest = (value: string | null) => { const r = parse<AgentReport | null>(value, null); return r ? { summary: r.summary.slice(0, 800), findings: r.findings.slice(0, 3).map(x => x.slice(0, 250)), limitations: r.limitations.slice(0, 3).map(x => x.slice(0, 200)), learning: r.learning.slice(0, 400), recommendations: r.recommendations.map(x => ({ title: x.title, evidenceKeys: x.evidenceKeys })) } : null; };
-      const context = { assignment: task.title, evidence, memory, preferences: config?.instructions || "", previousReviews: recent.map(r => ({ at: r.startedAt, report: digest(r.resultJson) })), departments: departmentRuns.map(r => ({ agentId: r.agentId, allowedSources: registry[r.agentId as AgentId].tools, at: r.startedAt, model: r.model, report: digest(r.resultJson) })), conversation: messages.reverse().map(m => ({ text: m.text.slice(0, 1200), at: m.createdAt })) };
+      const context = { assignment: task.title, review, evidence, memory, preferences: config?.instructions || "", previousReviews: recent.filter(r => !review || parse<Evidence>(r.evidenceJson, { version: 1, tools: {} }).review?.kind === review.kind).map(r => ({ at: r.startedAt, report: digest(r.resultJson) })), departments: departmentRuns.map(r => ({ agentId: r.agentId, allowedSources: registry[r.agentId as AgentId].tools, at: r.startedAt, model: r.model, report: digest(r.resultJson) })), conversation: messages.reverse().map(m => ({ text: m.text.slice(0, 1200), at: m.createdAt })) };
       const fingerprint = hash({ assignment: task.title, departments: departmentRuns.map(r => hash(r.resultJson)).sort(), evidence: JSON.stringify(evidence).replace(/"asOf":"[^"]+"/g, '"asOf":null'), instructions: config?.instructions, memory: memory.filter(m => m.author === "founder" || m.status !== "proposed"), version: 2 });
       const cached = task.origin === "schedule" ? recent.find(r => r.fingerprint === fingerprint && r.model === MODEL && Date.now() - r.startedAt.getTime() < 7 * 86400000) : null;
       runId = randomUUID();
@@ -150,7 +157,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
           if (report.recommendations.some(r => r.evidenceKeys.some(k => !keys.has(k)))) throw new ProviderError("unknown_evidence_reference", result, report, ["unknown_evidence_reference"]);
         } else { report = deterministicReport(evidence, agentId); report.summary = `${registry[agentId].name}: evidencia disponible; análisis bloqueado por el presupuesto mensual o una revisión de consumo pendiente.`; mode = "budget_blocked"; }
       }
-      if (agentId !== "ceo" || task.depth >= 2 || deps(task.dependenciesJson).length) report.assignments = [];
+      if (review || agentId !== "ceo" || task.depth >= 2 || deps(task.dependenciesJson).length) report.assignments = [];
       await db.$transaction(async tx => {
         const ok = await tx.ceoAgentTask.updateMany({ where: { id: taskId, founderId, status: "running", leaseToken: task!.leaseToken }, data: { status: "done", leaseToken: null, leaseUntil: null } });
         if (!ok.count) throw new AgentError("La ejecución perdió su turno; resultado descartado.");
@@ -179,24 +186,39 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       return { status: "failed", taskId, code };
     }
   }
-  async function schedule(founderId: string) {
+  async function enqueueReview(founderId: string, review: ReviewPeriod) {
+    const key = reviewKey(review);
+    const existing = await db.ceoAgentTask.findUnique({ where: { founderId_requestKey: { founderId, requestKey: key + ":ceo" } } });
+    if (existing) return existing;
+    const configs = await db.ceoAgentConfig.findMany({ where: { founderId, enabled: true } });
+    if (!configs.some(c => c.agentId === "ceo")) throw new AgentError("El CEO está pausado. Actívalo en Equipo IA para preparar revisiones.");
+    const ids: string[] = [];
+    for (const id of AGENT_IDS.filter(id => id !== "ceo" && configs.some(c => c.agentId === id)))
+      ids.push((await enqueue(founderId, { agentId: id, title: reviewInstruction(review), key: key + ":" + id, origin: "period_review", priority: 1 })).id);
+    return enqueue(founderId, { agentId: "ceo", title: reviewInstruction(review), key: key + ":ceo", origin: "period_review", priority: 1, dependencies: ids });
+  }
+  async function schedule(founderId: string, now = new Date()) {
     await ensure(founderId);
-    const now = new Date(), configs = await db.ceoAgentConfig.findMany({ where: { founderId, enabled: true } });
-    const tasks: string[] = [];
-    // CEO synthesis follows all departments that are due in this scheduling pass.
-    for (const config of configs.sort((a, b) => Number(a.agentId === "ceo") - Number(b.agentId === "ceo"))) {
-      if (config.lastScheduledAt && now.getTime() - config.lastScheduledAt.getTime() < config.cadenceHours * 3600000) continue;
-      const pending = await db.ceoAgentTask.count({ where: { founderId, agentId: config.agentId, status: { in: ["queued", "running", "blocked"] } } });
-      if (pending) continue;
-      const slot = Math.floor(now.getTime() / (config.cadenceHours * 3600000));
-      const task = await enqueue(founderId, { agentId: config.agentId as AgentId, title: "Revisión programada: novedades, objetivos, riesgos y resultado de recomendaciones anteriores.", key: `schedule:${config.agentId}:${config.cadenceHours}:${slot}`, origin: "schedule", dependencies: config.agentId === "ceo" ? tasks : [] });
-      tasks.push(task.id);
-      await db.ceoAgentConfig.update({ where: { founderId_agentId: { founderId, agentId: config.agentId } }, data: { lastScheduledAt: now } });
+    // Retire only superseded automatic work. Never cancel founder/chat/council tasks or an in-flight call.
+    const retired = await db.ceoAgentTask.updateMany({ where: { founderId, origin: "schedule", status: { in: ["queued", "blocked"] } }, data: { status: "cancelled", errorCode: "replaced_by_calendar_reviews" } });
+    if (retired.count) await event(db, founderId, founderId, "system", "daily_schedule_retired", { count: retired.count });
+    const enabled = await db.ceoAgentConfig.findUnique({ where: { founderId_agentId: { founderId, agentId: "ceo" } } });
+    if (!enabled?.enabled) return 0;
+    let created = 0;
+    for (const period of automaticReviewsDue(now)) {
+      const exists = await db.ceoAgentTask.findUnique({ where: { founderId_requestKey: { founderId, requestKey: reviewKey(period) + ":ceo" } } });
+      if (!exists) { await enqueueReview(founderId, period); created++; }
     }
-    return tasks.length;
+    return created;
   }
   async function command(founderId: string, c: Command) {
     await ensure(founderId); await quarantineInvalidReports(founderId);
+    if (c.action === "review_period") {
+      let period: ReviewPeriod;
+      try { period = periodFromStart(c.kind, c.startDay); } catch { throw new AgentError("Periodo inválido.", 400); }
+      if (period.startDay < "2020-01-01" || period.startDay > latestClosedPeriod(c.kind).startDay) throw new AgentError("Solo puedes preparar periodos naturales ya cerrados.", 400);
+      return enqueueReview(founderId, period);
+    }
     if (c.action === "process") return processOne(founderId);
     if (c.action === "run") return enqueue(founderId, { agentId: c.agentId, title: c.question, key: c.requestId, origin: "founder", priority: c.priority, dependencies: c.dependencies });
     if (c.action === "council") {
@@ -240,12 +262,12 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       });
     }
   }
-  async function overview(founderId: string) {
+  async function overview(founderId: string, sourceRunId?: string) {
     await ensure(founderId); await quarantineInvalidReports(founderId);
     const [configs, runs, tasks, memories, events, messages, budget] = await Promise.all([
       db.ceoAgentConfig.findMany({ where: { founderId } }), db.ceoAgentRun.findMany({ where: { founderId }, orderBy: { startedAt: "desc" }, take: 60 }),
       db.ceoAgentTask.findMany({ where: { founderId }, orderBy: { createdAt: "desc" }, take: 100 }),
-      db.ceoBusinessMemory.findMany({ where: { founderId }, orderBy: { updatedAt: "desc" }, take: 100 }), db.ceoAgentEvent.findMany({ where: { founderId }, orderBy: { createdAt: "desc" }, take: 100 }),
+      db.ceoBusinessMemory.findMany({ where: { founderId, ...(sourceRunId ? { sourceRunId } : {}) }, orderBy: { updatedAt: "desc" }, take: 100 }), db.ceoAgentEvent.findMany({ where: { founderId }, orderBy: { createdAt: "desc" }, take: 100 }),
       db.ceoAgentMessage.findMany({ where: { founderId }, orderBy: { createdAt: "desc" }, take: 30 }), db.ceoAgentBudget.findUnique({ where: { founderId_month: { founderId, month: monthKey() } } }),
     ]);
     return { agents: AGENT_IDS.map(id => ({ id, ...registry[id], config: configs.find(c => c.agentId === id) })),
@@ -253,6 +275,27 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       runs: runs.map(({ evidenceJson, resultJson, ...r }) => ({ ...r, evidence: parse<Evidence>(evidenceJson, { version: 1, tools: {} }), result: r.status === "completed" ? parse<AgentReport | null>(resultJson, null) : null })),
       tasks: tasks.map(({ requestHash: _, leaseToken: _token, dependenciesJson, ...t }) => ({ ...t, dependencies: deps(dependenciesJson) })), memories, events: events.map(({ detailJson, ...e }) => ({ ...e, detail: parse(detailJson, {}) })), messages };
   }
-  return { ensure, enqueue, command, processOne, schedule, overview };
+  async function reviews(founderId: string) {
+    await ensure(founderId); await quarantineInvalidReports(founderId);
+    const heads = await db.ceoAgentTask.findMany({ where: { founderId, agentId: "ceo", origin: "period_review" }, orderBy: { createdAt: "desc" }, take: 36 });
+    const taskIds = [...new Set(heads.flatMap(t => [t.id, ...deps(t.dependenciesJson)]))];
+    const [tasks, runs, decisions, active] = await Promise.all([
+      db.ceoAgentTask.findMany({ where: { founderId, id: { in: taskIds } } }),
+      db.ceoAgentRun.findMany({ where: { founderId, taskId: { in: taskIds }, status: "completed" }, orderBy: { startedAt: "desc" } }),
+      db.ceoBusinessMemory.findMany({ where: { founderId, kind: "decision", scope: "shared", status: { notIn: ["quarantined", "rejected"] } }, orderBy: { updatedAt: "desc" }, take: 80 }),
+      db.ceoAgentConfig.findMany({ where: { founderId, enabled: true }, select: { agentId: true } }),
+    ]);
+    return { latest: REVIEW_KINDS.map(kind => latestClosedPeriod(kind)), activeAgents: active.map(c => c.agentId), reviews: heads.flatMap(t => {
+      const period = periodFromKey(t.requestKey); if (!period) return [];
+      const run = runs.find(r => r.taskId === t.id);
+      const members = deps(t.dependenciesJson).map(id => tasks.find(t => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t);
+      return [{ period, taskId: t.id, status: t.status, attempts: t.attempts, errorCode: t.errorCode, generatedAt: run?.finishedAt?.toISOString() || null,
+        runId: run?.id || null, model: run?.model || null, report: run ? parse<AgentReport | null>(run.resultJson, null) : null,
+        evidence: run ? parse<Evidence>(run.evidenceJson, { version: 1, tools: {} }) : null,
+        departments: members.map(m => ({ id: m.id, agentId: m.agentId, status: m.status, attempts: m.attempts })),
+        decisions: decisions.filter(d => d.sourceRunId === run?.id).map(d => ({ id: d.id, title: d.title, status: d.status })) }];
+    }) };
+  }
+  return { ensure, enqueue, command, processOne, schedule, overview, reviews };
 }
 export const agentEngine = createAgentEngine();

@@ -9,6 +9,8 @@ assert.equal(ceoIaLegacyDestination("?report="+id, "#buzon-ceo"), "/fisio/ceo-ia
 assert.equal(ceoIaLegacyDestination("", "#buzon-ceo"), "/fisio/ceo-ia/comunicaciones");
 assert.equal(ceoIaLegacyDestination("?report=https://example.com&redirect=//example.com", "#other"), "/fisio/ceo-ia/informes");
 assert.equal(ceoIaSections.filter(s=>!s.founderOnly).length, 2);
+assert.equal(ceoIaSections.filter(s => s.primary).length, 4);
+assert(ceoIaSections.filter(s => s.primary).every(s => !s.href.endsWith("/actividad") && !s.href.endsWith("/agentes")));
 const opts = { withResumenes: true };
 const ceo = itemsForRoles("ceo", [], opts);
 const entry = ceo.find(i=>i.id==="ceo-ia")!;

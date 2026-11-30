@@ -1,3 +1,4 @@
+import { periodFromKey, type ReviewPeriod } from "../lib/ceo-review-periods";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -171,6 +172,39 @@ async function main() {
     await engine.processOne(other);
     assert.equal((await db.ceoAgentTask.findUnique({ where: { id: interrupted.id } })).status, "failed");
     assert.equal((await db.ceoAgentBudget.findFirst({ where: { founderId: other } })).spentMicros, 100000);
+    // Calendar scheduling: one durable council per closed period, independent of old hourly cadences.
+    const reviewOwner = "calendar-owner", reviewOther = "calendar-other";
+    const seenPeriods: ReviewPeriod[] = [];
+    const reviewEngine = createAgentEngine(db, async (_owner, _agent, _now, period) => {
+      assert(period, "calendar task must pass its immutable period to evidence"); seenPeriods.push(period);
+      return { ...structuredClone(evidence), review: period };
+    }, infer);
+    await reviewEngine.ensure(reviewOwner);
+    const legacy = await reviewEngine.enqueue(reviewOwner, { agentId: "cfo", title: "Old daily", key: "legacy", origin: "schedule" });
+    const preserved = await reviewEngine.enqueue(reviewOwner, { agentId: "ceo", title: "Founder task", key: "manual", origin: "founder" });
+    const monday = new Date("2026-11-30T08:00:00Z");
+    assert.equal(await reviewEngine.schedule(reviewOwner, monday), 1);
+    assert.equal(await reviewEngine.schedule(reviewOwner, monday), 0);
+    assert.equal((await db.ceoAgentTask.findUnique({ where: { id: legacy.id } })).status, "cancelled");
+    assert.equal((await db.ceoAgentTask.findUnique({ where: { id: preserved.id } })).status, "queued", "founder work is preserved");
+    await db.ceoAgentTask.update({ where: { id: preserved.id }, data: { status: "done" } });
+    assert.equal(await db.ceoAgentTask.count({ where: { founderId: reviewOwner, origin: "period_review" } }), 7);
+    for (let i = 0; i < 7; i++) assert.equal((await reviewEngine.processOne(reviewOwner)).status, "completed");
+    assert.equal(seenPeriods.length, 7); assert(seenPeriods.every(p => p.startDay === "2026-11-23"));
+    const reviewView = await reviewEngine.reviews(reviewOwner);
+    assert.equal(reviewView.reviews.length, 1); assert.equal(reviewView.reviews[0].status, "done");
+    assert.equal(reviewView.reviews[0].departments.length, 6);
+    assert.equal((await reviewEngine.reviews(reviewOther)).reviews.length, 0);
+    assert.equal(await reviewEngine.schedule(reviewOwner, new Date("2026-12-01T08:00:00Z")), 1);
+    assert.equal(await db.ceoAgentTask.count({ where: { founderId: reviewOwner, origin: "period_review" } }), 14);
+    const monthTasks = await db.ceoAgentTask.findMany({ where: { founderId: reviewOwner, requestKey: { startsWith: "review:monthly:" } } });
+    assert(monthTasks.every((t: any) => periodFromKey(t.requestKey)?.startDay === "2026-11-01"));
+    await assert.rejects(reviewEngine.command(reviewOwner, { action: "review_period", kind: "monthly", startDay: "2099-01-01" }));
+    await assert.rejects(reviewEngine.command(reviewOwner, { action: "review_period", kind: "quarterly", startDay: "2026-11-01" }));
+    const pausedOwner = "paused-review-owner"; await reviewEngine.ensure(pausedOwner);
+    await db.ceoAgentConfig.update({ where: { founderId_agentId: { founderId: pausedOwner, agentId: "ceo" } }, data: { enabled: false } });
+    assert.equal(await reviewEngine.schedule(pausedOwner, monday), 0);
+    console.log("Calendar councils: idempotency, period propagation, isolation, legacy retirement, paused CEO and future rejection passed.");
     console.log("CEO agents: contracts, privacy, provider errors, durable queue, concurrency, isolation, council, founder decisions, experiments, budget and crash recovery passed (synthetic SQLite only).");
   } finally { process.env.XAI_API_KEY = savedKey; if (savedKey === undefined) delete process.env.XAI_API_KEY; await db.$disconnect(); rmSync(dir, { recursive: true, force: true }); }
 }
