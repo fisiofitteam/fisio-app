@@ -51,6 +51,7 @@ async function main() {
     if(id.endsWith("/lib/session"))return {getActiveProfessional:async()=>current};
     if(id.endsWith("/lib/bank-finance"))return {bankAggregate:async()=>bank};
     if(id.endsWith("/lib/grok-ceo"))return {collectGrokPeriod:async()=>month};
+    if(id.endsWith("/lib/grok-ceo-period"))return {collectGrokRange:async()=>({...month,finance:{income:9200}})};
     return original.call(this,id,...args);
   };
   process.env.GROK_CEO_FOUNDER_ID="founder";
@@ -85,21 +86,25 @@ async function main() {
   assert.equal((await route.PUT(request("PUT",{...settings,targets:[]}))).status,409);
   assert.equal((await route.GET(request("GET"))).status,200);
   const overview=await service.directionOverview("founder");assert.equal(overview.priorities.length,1);assert.equal(overview.targetStates[0].state,"below");
+  assert.equal(overview.observations.find(o=>o.key==="income30")?.value,9200,"Targets use fresh aggregates, not the retired daily report");
+  assert.equal(overview.report,null,"Old daily recommendations do not reappear as current priorities");
   const aggregate=JSON.stringify(await service.directionAggregate());for(const forbidden of ["private-note","private-result","Revisar conversión","baselineJson","founderId"])assert(!aggregate.includes(forbidden));
   assert.equal(state.teamNotification.length,0,"Tracking does not send messages or delegate actions");
 
-  // New report snapshots are server-owned and never trusted from Grok's request.
+  // Legacy daily publication is acknowledged without new reports or notification noise.
   const reportRoute=await import("../app/api/integrations/grok-ceo/report/route");
   state.ceoReport=[];process.env.GROK_CEO_WRITE_TOKEN="synthetic-test-token-".repeat(3);
   const payload={reportDay,resumenEjecutivo:"Resumen sintético",luces:[],sombras:[],accionesRecomendadas:["Revisar conversión"],alertas:[],tendencias:[],seguimiento:[],decisionesFounder:[]};
   const publish=(body:unknown)=>new NextRequest("https://app.fisiofitteam.com/api/integrations/grok-ceo/report",{method:"POST",headers:{"Content-Type":"application/json",authorization:"Bearer "+process.env.GROK_CEO_WRITE_TOKEN},body:JSON.stringify(body)});
   assert.equal((await reportRoute.POST(publish({...payload,banking:{currentBalanceCents:999999}}))).status,400);
-  assert.equal((await reportRoute.POST(publish(payload))).status,201);
-  assert.equal(JSON.parse(state.ceoReport[0].metrics).banking.currentBalanceCents,600000);
-  assert.equal((await reportRoute.POST(publish(payload))).status,200);assert.equal(state.teamNotification.length,1);
+  const retired=await reportRoute.POST(publish(payload)); assert.equal(retired.status,200);
+  assert.equal((await retired.json()).published,false);
+  assert.equal(state.ceoReport.length,0); assert.equal(state.teamNotification.length,0);
+  assert.equal((await reportRoute.POST(publish(payload))).status,200);
+  state.ceoReport=[report]; // Existing archived reports retain their visibility protections.
   const latest=await import("../app/api/ceo/grok-latest/route");
   current={id:"other",role:"ceo"};assert.equal((await (await latest.GET()).json()).report.metrics.banking,undefined);
   current={id:"founder",role:"ceo"};assert.equal((await (await latest.GET()).json()).report.metrics.banking.currentBalanceCents,600000);
-  console.log("CEO direction: founder isolation, objective quality, source-bound priorities, retries, concurrent review, immutable memory, private aggregates and bank report snapshots OK");
+  console.log("CEO direction: founder isolation, objective quality, source-bound priorities, retries, concurrent review, immutable memory, private aggregates fresh aggregates, retired daily publishing and archived bank snapshot isolation OK");
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

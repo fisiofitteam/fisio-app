@@ -30,7 +30,7 @@
     "test:direction": "node --import tsx scripts/test-ceo-direction.ts",
     "test:compensation": "node --import tsx scripts/test-closer-compensation.ts",
     "db:migrate:compensation": "node scripts/migrate-closer-compensation.cjs",
-    "test:agents": "node --import tsx scripts/test-ceo-agents.ts"
+    "test:agents": "node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.102.0",

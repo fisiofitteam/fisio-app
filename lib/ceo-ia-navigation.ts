@@ -1,17 +1,17 @@
 export const CEO_IA_ROOT = "/fisio/ceo-ia";
 export const ceoIaSections = [
-  { href: CEO_IA_ROOT, label: "Resumen", founderOnly: false },
-  { href: CEO_IA_ROOT + "/agentes", label: "Equipo IA", founderOnly: true },
-  { href: CEO_IA_ROOT + "/encargos", label: "Encargos y consejo", founderOnly: true },
-  { href: CEO_IA_ROOT + "/decisiones", label: "Decisiones", founderOnly: true },
-  { href: CEO_IA_ROOT + "/memoria", label: "Memoria", founderOnly: true },
-  { href: CEO_IA_ROOT + "/experimentos", label: "Experimentos", founderOnly: true },
-  { href: CEO_IA_ROOT + "/finanzas", label: "Finanzas", founderOnly: true },
-  { href: CEO_IA_ROOT + "/actividad", label: "Actividad y costes", founderOnly: true },
-  { href: CEO_IA_ROOT + "/informes", label: "Informes", founderOnly: false },
-  { href: CEO_IA_ROOT + "/comunicaciones", label: "Comunicaciones", founderOnly: true },
-  { href: CEO_IA_ROOT + "/objetivos", label: "Objetivos y seguimiento", founderOnly: true },
-  { href: CEO_IA_ROOT + "/semanal", label: "Estrategia semanal", founderOnly: true },
+  { href: CEO_IA_ROOT, label: "Revisiones", founderOnly: false, primary: true },
+  { href: CEO_IA_ROOT + "/agentes", label: "Equipo IA", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/encargos", label: "Encargos y consejo", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/decisiones", label: "Decisiones", founderOnly: true, primary: true },
+  { href: CEO_IA_ROOT + "/memoria", label: "Memoria", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/experimentos", label: "Experimentos", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/finanzas", label: "Finanzas", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/actividad", label: "Actividad y costes", founderOnly: true, primary: false },
+  { href: CEO_IA_ROOT + "/informes", label: "Archivo y departamentos", founderOnly: false, primary: false },
+  { href: CEO_IA_ROOT + "/comunicaciones", label: "Hablar con el CEO", founderOnly: true, primary: true },
+  { href: CEO_IA_ROOT + "/objetivos", label: "Objetivos", founderOnly: true, primary: true },
+  { href: CEO_IA_ROOT + "/semanal", label: "Archivo semanal anterior", founderOnly: true, primary: false },
 ] as const;
 export function ceoIaLegacyDestination(search: string, hash: string) {
   const report = new URLSearchParams(search).get("report");

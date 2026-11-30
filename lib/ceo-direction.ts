@@ -1,3 +1,5 @@
+import { collectGrokRange } from "@/lib/grok-ceo-period";
+import { completeWindow } from "@/lib/grok-ceo-contract";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { bankAggregate } from "@/lib/bank-finance";
@@ -8,11 +10,15 @@ export class DirectionError extends Error { constructor(message: string, public 
 const hash = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
 const close = (status: string) => status === "done" || status === "discarded";
 async function currentEvidence() {
-  const [banking, report] = await Promise.all([
+  const now = new Date(), window = completeWindow(30, 0, now);
+  const [banking, current] = await Promise.all([
     bankAggregate().catch(() => ({ status: "unavailable", currentBalanceCents: null })),
-    prisma.ceoReport.findFirst({ where: { periodType: "grok_daily" }, orderBy: { generatedAt: "desc" }, select: { id: true, generatedAt: true, metrics: true, narrative: true } }),
+    collectGrokRange(window.start, window.end).catch(() => null),
   ]);
-  return { banking, report, observations: directionObservations(banking, report) };
+  const snapshot = current ? { id: "live-30d:" + now.toISOString(), generatedAt: now, metrics: JSON.stringify({ last30: current }) } : null;
+  // Existing priority records stay available, but retired daily reports no longer
+  // supply current KPI values or suggested priorities. New decisions live in CEO reviews.
+  return { banking, report: null as { id: string; generatedAt: Date; narrative: string } | null, observations: directionObservations(banking, snapshot) };
 }
 function observationsFromJson(json: string | null): Observation[] {
   try { const list: unknown = JSON.parse(json || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }

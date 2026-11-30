@@ -16,10 +16,10 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
   const decisions = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
   return <div className="space-y-4">
     <div><h2 className="text-xl font-semibold">Comunicaciones</h2><p className="mt-1 text-sm text-neutral-500">Encargos, respuestas y decisiones con tu CEO IA, en un único buzón.</p></div>
-    {report && <p className="text-xs text-neutral-500">Decisiones vinculadas a: {report.periodLabel}</p>}
     {id && !report && <p className="text-sm text-amber-800">El informe de origen ya no está disponible. Puedes consultar el historial o enviar un nuevo encargo.</p>}
     <CeoAgentWorkspace mode="chat" />
-    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">Buzón anterior · informes y respuestas del bot externo</summary>
+    <details open={!!id} className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">Buzón anterior · informes y respuestas del bot externo</summary>
+    {report && <p className="text-xs text-neutral-500 my-3">Archivo vinculado a: {report.periodLabel}</p>}
     <GrokCeoExchangePanel key={report?.id || "general"} reportId={report?.id} decisions={decisions} /></details>
   </div>;
 }

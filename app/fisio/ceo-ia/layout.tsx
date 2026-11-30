@@ -15,7 +15,7 @@ export default async function CeoIaLayout({ children }: { children: React.ReactN
       <div className="flex items-center gap-3 mt-3">
         <div className="rounded-xl bg-neutral-900 p-3 text-amber-400"><BrainCircuit size={26} /></div>
         <div><h1 className="text-2xl font-semibold tracking-tight">CEO IA</h1>
-          <p className="text-sm text-neutral-500 mt-1">Tu espacio de análisis, comunicaciones y dirección de FisioFitCross.</p></div>
+          <p className="text-sm text-neutral-500 mt-1">Revisiones semanales, cierres y decisiones para dirigir FisioFitCross.</p></div>
       </div>
     </header>
     <CeoIaNavigation isFounder={isFounder} />

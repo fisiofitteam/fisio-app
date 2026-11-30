@@ -1,0 +1,47 @@
+# CEO IA: revisiones de dirección por calendario
+
+30 de noviembre de 2026. Cambio solicitado por el fundador: menos navegación y ruido diario; dirección semanal, mensual y trimestral. Mantiene el presupuesto de 10 USD/mes, las restricciones de fuentes y la aprobación humana.
+
+## Experiencia de uso
+
+El inicio de CEO IA muestra Semana, Mes y Trimestre. Cada vista selecciona un periodo natural cerrado, conserva su fotografía y compara con el periodo natural inmediatamente anterior. Presenta lectura del CEO, cuatro indicadores, tres cambios destacados y hasta tres recomendaciones. Cada recomendación enlaza a sus decisiones de origen; aprobar sigue siendo un registro, no un ejecutor.
+
+Cuatro accesos principales: Revisiones, Decisiones, Hablar con el CEO y Objetivos. Equipo, encargos, memoria, experimentos, finanzas, auditoría e históricos quedan en un menú desplegable. El archivo antiguo y el buzón externo siguen disponibles. Las decisiones muestran por defecto el último cierre del CEO y las registradas por el fundador; el historial y las propuestas departamentales se pueden desplegar.
+
+## Programación real
+
+- Semanal: lunes, desde las 08:00 de Madrid; cubre lunes a domingo anteriores.
+- Mensual: día 1, desde las 08:00; cubre el mes natural anterior, de cualquier duración.
+- Trimestral: 1 de enero, abril, julio y octubre, desde las 08:00; cubre el trimestre natural anterior.
+
+El cron existente del producto revisa la cola cada hora, en el minuto 35. La hora indicada es el inicio permitido, no una garantía de publicación a las 08:00. Procesa hasta ocho encargos dentro del tiempo permitido; el CEO publica después de las dependencias. Ante fallos, el panel muestra reintentos explícitos, conservando el límite de tres intentos y el coste. No hay reintentos de pago silenciosos.
+
+Cada periodo tiene una clave idempotente y sus seis departamentos activos, seguidos por una síntesis. Los departamentos o el CEO pausados no se activan automáticamente. Se conservan encargos manuales y conversaciones entre revisiones. Los campos históricos de cadencia en horas permanecen almacenados por compatibilidad, pero dejan de gobernar el programa automático.
+
+El arranque automático toma cierres con fecha de preparación desde el 30/11/2026: semana 23–29/11, noviembre desde el 1/12 y T4 desde el 1/1/2027. No genera de golpe meses o trimestres anteriores. Pueden prepararse manualmente desde el selector. No se aceptan periodos abiertos ni fechas que no coincidan con su inicio natural.
+
+Se retiran únicamente encargos automáticos antiguos en cola o bloqueados (`origin=schedule`). No se borran ejecuciones, decisiones, costes ni encargos del fundador. No se cancela una llamada en curso.
+
+## Fuentes, comparaciones y alcance
+
+Los agentes y los objetivos consultan agregados actuales directamente; ya no dependen de que exista un informe diario reciente. Se reutiliza el cálculo de negocio por intervalo exacto, con límites en Europe/Madrid y cambios de horario incluidos. No se suman ventanas móviles ni tasas de informes diarios para construir meses o trimestres.
+
+Las cifras del periodo se distinguen de saldo, capacidad, equipo configurado y previsiones actuales, guardadas al preparar la revisión. No se reconstruye un saldo histórico de cierre que no esté disponible. Se mantienen las limitaciones de conciliación y margen: cierre de dirección no equivale a cierre contable certificado. No se comparan objetivos móviles de 30 días con el total de una semana, un mes o un trimestre. Sin muestra comercial resuelta, una tasa queda no disponible, no en cero.
+
+Los indicadores de contenido son acumulados de publicaciones cuya medición se actualizó en el intervalo; no se presentan como alcance único ni crecimiento medido durante ese intervalo. La evidencia y sus límites están desplegables bajo el resumen.
+
+## Canal anterior y coordinación
+
+El POST autenticado de informes del bot externo reconoce las entregas válidas con `published:false` y `daily_publication_retired`, sin crear un nuevo informe ni una notificación diaria. El GET de métricas declara la nueva política. Los permisos y los canales de lectura/intercambio se conservan. Las notificaciones nuevas se deduplican por consejo y enlazan al periodo correspondiente.
+
+No se cambia la automatización de vigilancia/coordinación AUT-001 ni su horario, alcance o permisos. El motor de producto es independiente.
+
+## Verificación y despliegue
+
+Sin migración de base de datos: se reutilizan tareas, ejecuciones, memoria, notificaciones y auditoría existentes.
+
+Pruebas: semanas/meses/trimestres, meses cortos/bisiestos, cambios de hora, cambio de año, preparación desde las 08:00, idempotencia, propagación del periodo a los siete agentes, dependencia del CEO, aislamiento por fundador, pausas, rechazo de futuros, retiro selectivo de tareas antiguas, fuentes actuales para objetivos, retiro de publicación diaria, límites de previews y referencias de decisiones. Se mantienen las suites de seguridad/presupuesto del motor y navegación histórica.
+
+La validación con datos reales se realiza después del despliegue; no se confunde con estas pruebas sintéticas. La comprobación TypeScript global mantiene errores anteriores fuera de este módulo.
+
+Para revertir, restaurar el código anterior conserva todos los datos e históricos. No hay migraciones destructivas. Las revisiones creadas quedan identificadas por su origen `period_review` y su clave de calendario.

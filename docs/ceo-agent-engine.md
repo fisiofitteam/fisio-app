@@ -2,6 +2,10 @@
 
 Fecha de auditoría: 27 de noviembre de 2026. Base: fisio-app `3611608` (PR #85). Mandato de desarrollo activo del fundador, separado de AUT-001 y de la automatización de coordinación. Presupuesto de API autorizado en esta sesión: máximo 10 USD/mes. La clave se configura exclusivamente en Vercel.
 
+## Actualización del 30/11/2026
+
+La cadencia diaria del producto se sustituye por revisiones semanales, cierres mensuales y trimestrales. Se simplifica la navegación y las fuentes ya no dependen de informes diarios. Especificación vigente: [Revisiones por calendario](./ceo-calendar-reviews.md). Los detalles de cadencia diaria siguientes describen el despliegue inicial del 27/11.
+
 ## Auditoría de lo existente
 
 | Área | Evidencia anterior al cambio | Estado real |
