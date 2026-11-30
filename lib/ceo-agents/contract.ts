@@ -19,13 +19,21 @@ export const factSchema = z.object({ key: z.string(), label: z.string(), value: 
 export type Fact = z.infer<typeof factSchema>;
 export type Evidence = { version: 1; review?: ReviewPeriod; tools: Partial<Record<ToolId, { facts: Fact[]; limitations: string[] }>> };
 const bounded = (max: number) => z.string().trim().min(1).max(max);
+const proposalSchema = z.object({ title: bounded(180), rationale: bounded(900), evidenceKeys: z.array(z.string().max(80)).max(12), reviewDays: z.number().int().min(1).max(90),
+  nextStep: bounded(400).optional(), ownerRole: z.enum([...AGENT_IDS, "founder"]).optional(), successCheck: bounded(350).optional(),
+}).strict();
 export const reportSchema = z.object({
   summary: bounded(2400), findings: z.array(bounded(700)).max(8), limitations: z.array(bounded(400)).max(8),
-  recommendations: z.array(z.object({ title: bounded(180), rationale: bounded(900), evidenceKeys: z.array(z.string().max(80)).max(12), reviewDays: z.number().int().min(1).max(90) }).strict()).max(3),
+  recommendations: z.array(proposalSchema).max(3),
   learning: bounded(1000),
   assignments: z.array(z.object({ agentId: z.enum(["cfo", "cmo", "cso", "coo", "cxo", "cto"]), question: bounded(600) }).strict()).max(3),
 }).strict();
+// New output is actionable; archived reports remain valid without these added fields.
+export const generatedReportSchema = reportSchema.extend({ summary: bounded(900), findings: z.array(bounded(500)).max(3), recommendations: z.array(proposalSchema.required()).max(3) });
 export type AgentReport = z.infer<typeof reportSchema>;
+export function businessCopy(text: string) {
+  return text.replace(/\b(?:Citar\s+)?evidenceKeys\s*:\s*[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*\.?/gi, "").trim();
+}
 export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("review_period"), kind: z.enum(["weekly", "monthly", "quarterly"]), startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
   z.object({ action: z.literal("run"), requestId: z.uuid(), agentId, question: bounded(1800), priority: z.number().int().min(0).max(2), dependencies: z.array(z.uuid()).max(6) }).strict(),
@@ -73,8 +81,13 @@ export function deterministicReport(e: Evidence, id: AgentId): AgentReport {
 
 /** Fail closed on invented financial arithmetic. All calculations belong in evidence adapters. */
 export function reportEvidenceViolations(report: AgentReport, evidence: Evidence): string[] {
-  const text = [report.summary, ...report.findings, ...report.limitations, ...report.assignments.map(a => a.question), ...report.recommendations.flatMap(r => [r.title, r.rationale]), report.learning].join("\n");
+  const text = [report.summary, ...report.findings, ...report.limitations, ...report.assignments.map(a => a.question), ...report.recommendations.flatMap(r => [r.title, r.rationale, r.nextStep || "", r.successCheck || ""]), report.learning].join("\n");
   const facts = allFacts(evidence), failures: string[] = [];
+  if (!facts.some(f => f.key === "previous_capacity" && f.value !== null)) {
+    for (const statement of text.split(/[\n.!?]+/)) {
+      if (/capacidad\s+(?:(?:se\s+)?mantiene\s+|permanece\s+|sigue\s+)?sin cambios/i.test(statement) && !/no (?:se puede|podemos|consta|sabemos)|sin comparaci[oó]n/i.test(statement)) failures.push("capacity_change_without_comparison");
+    }
+  }
   const number = (raw: string) => { let s = raw.replace(/\s/g, ""); if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, ""); else if (s.includes(",")) s = /,\d{3}$/.test(s) ? s.replace(/,/g, "") : s.replace(",", "."); else if (/\.\d{3}$/.test(s)) s = s.replace(/\./g, ""); return Number(s); };
   for (const m of text.matchAll(/([-+]?\d[\d.,]*(?:\s\d{3})*)\s*(EUR\b|euros?\b|€|%|\bpp\b|puntos? porcentuales?\b)/gi)) {
     const v = number(m[1]), monetary = /EUR|€/i.test(m[2]);
