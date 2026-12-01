@@ -183,7 +183,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
         }
         await event(tx, founderId, taskId, "system", "analysis_failed", { code, ...(error instanceof ProviderError && error.violations.length ? { violations: error.violations } : {}) });
       });
-      if (code === "financial_evidence_validation" && task.origin === "period_review" && agentId === "ceo") {
+      if (code === "financial_evidence_validation" && task.origin === "period_review") {
         try { return await recoverReview(founderId, taskId); } catch { /* Keep the original failure if no safe excerpt can be produced. */ }
       }
       return { status: "failed", taskId, code };
@@ -191,23 +191,25 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
   }
   async function recoverReview(founderId: string, taskId: string) {
     const result = await db.$transaction(async tx => {
-      const task = await tx.ceoAgentTask.findFirst({ where: { id: taskId, founderId, agentId: "ceo", origin: "period_review", status: "failed", errorCode: "financial_evidence_validation" } });
+      const task = await tx.ceoAgentTask.findFirst({ where: { id: taskId, founderId, agentId: { in: [...AGENT_IDS] }, origin: "period_review", status: "failed", errorCode: "financial_evidence_validation" } });
       if (!task) throw new AgentError("No hay una revisión propia recuperable.");
+      const agentId = task.agentId as AgentId;
       const dependencies = deps(task.dependenciesJson);
       if (dependencies.length !== await tx.ceoAgentTask.count({ where: { founderId, id: { in: dependencies }, status: "done" } })) throw new AgentError("Faltan informes del equipo.");
-      const source = await tx.ceoAgentRun.findFirst({ where: { founderId, taskId, model: MODEL, status: { in: ["failed", "rejected"] }, errorCode: "financial_evidence_validation" }, orderBy: { startedAt: "desc" } });
+      const source = await tx.ceoAgentRun.findFirst({ where: { founderId, taskId, agentId, model: MODEL, status: { in: ["failed", "rejected"] }, errorCode: "financial_evidence_validation" }, orderBy: { startedAt: "desc" } });
       const parsed = reportSchema.safeParse(parse(source?.resultJson || null, null));
       const evidence = parse<Evidence>(source?.evidenceJson || null, { version: 1, tools: {} });
       const period = periodFromKey(task.requestKey);
-      if (!source || !parsed.success || !period || !evidence.review || reviewKey(evidence.review) !== reviewKey(period)) throw new AgentError("No hay evidencia conservada para este cierre.");
-      const excerpt = verifiedReviewExcerpt(parsed.data, scopeEvidence(evidence, "ceo"));
+      if (!source || !parsed.success || !period || !task.requestKey.endsWith(":" + agentId) || !evidence.review || reviewKey(evidence.review) !== reviewKey(period)) throw new AgentError("No hay evidencia conservada para este cierre.");
+      const scoped = scopeEvidence(evidence, agentId);
+      const excerpt = verifiedReviewExcerpt(parsed.data, scoped, agentId);
       if (!excerpt) throw new AgentError("No se puede obtener una síntesis parcial verificada.");
       const claimed = await tx.ceoAgentTask.updateMany({ where: { id: taskId, founderId, status: "failed", attempts: task.attempts }, data: { status: "done", errorCode: null } });
       if (!claimed.count) throw new AgentError("La revisión ha cambiado; actualiza.");
       const runId = randomUUID(), report = excerpt.report;
-      await tx.ceoAgentRun.create({ data: { id: runId, founderId, taskId, agentId: "ceo", status: "completed", model: "verified_excerpt", fingerprint: hash({ source: source.id, policy: "verified_excerpt_v1" }), evidenceJson: source.evidenceJson, resultJson: JSON.stringify(report), finishedAt: new Date(), costMicros: 0, costKind: "none" } });
-      for (const r of report.recommendations) await tx.ceoBusinessMemory.create({ data: { id: randomUUID(), founderId, scope: "shared", kind: "decision", title: r.title, detail: [r.rationale, r.nextStep ? "Siguiente paso: " + r.nextStep : "", r.ownerRole ? "Responsable propuesto: " + (r.ownerRole === "founder" ? "Fundador" : registry[r.ownerRole].name) : "", r.successCheck ? "Cómo comprobar el resultado: " + r.successCheck : "", "Propuesta conservada de una síntesis parcial tras retirar apartados sin evidencia."].filter(Boolean).join("\n\n"), author: "ceo", sourceRunId: runId, status: "proposed", reviewAt: new Date(Date.now() + r.reviewDays * 86400000) } });
-      await event(tx, founderId, taskId, "system", "verified_review_excerpt", { sourceRunId: source.id, runId, omittedSections: excerpt.omitted, originalPreserved: true, additionalApiCalls: 0 });
+      await tx.ceoAgentRun.create({ data: { id: runId, founderId, taskId, agentId, status: "completed", model: "verified_excerpt", fingerprint: hash({ source: source.id, policy: "verified_excerpt_v2", agentId }), evidenceJson: JSON.stringify(scoped), resultJson: JSON.stringify(report), finishedAt: new Date(), costMicros: 0, costKind: "none" } });
+      for (const r of report.recommendations) await tx.ceoBusinessMemory.create({ data: { id: randomUUID(), founderId, scope: agentId === "ceo" ? "shared" : agentId, kind: "decision", title: r.title, detail: [r.rationale, r.nextStep ? "Siguiente paso: " + r.nextStep : "", r.ownerRole ? "Responsable propuesto: " + (r.ownerRole === "founder" ? "Fundador" : registry[r.ownerRole].name) : "", r.successCheck ? "Cómo comprobar el resultado: " + r.successCheck : "", "Propuesta conservada de una síntesis parcial tras retirar apartados sin evidencia."].filter(Boolean).join("\n\n"), author: agentId, sourceRunId: runId, status: "proposed", reviewAt: new Date(Date.now() + r.reviewDays * 86400000) } });
+      await event(tx, founderId, taskId, "system", "verified_review_excerpt", { sourceRunId: source.id, runId, agentId, omittedSections: excerpt.omitted, originalPreserved: true, additionalApiCalls: 0 });
       return { status: "completed", taskId, runId, mode: "verified_excerpt" };
     }, { isolationLevel: "Serializable" });
     try { await dispatchCompleted(founderId); } catch { await event(db, founderId, taskId, "system", "dispatch_pending", {}); }
@@ -320,7 +322,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       return [{ period, taskId: t.id, status: t.status, attempts: t.attempts, errorCode: t.errorCode, generatedAt: run?.finishedAt?.toISOString() || null,
         runId: run?.id || null, model: run?.model || null, report: run ? parse<AgentReport | null>(run.resultJson, null) : null,
         evidence: run ? parse<Evidence>(run.evidenceJson, { version: 1, tools: {} }) : null,
-        departments: members.map(m => ({ id: m.id, agentId: m.agentId, status: m.status, attempts: m.attempts })),
+        departments: members.map(m => ({ id: m.id, agentId: m.agentId, status: m.status, attempts: m.attempts, errorCode: m.errorCode, partial: runs.find(r => r.taskId === m.id)?.model === "verified_excerpt" })),
         decisions: decisions.filter(d => d.sourceRunId === run?.id).map(d => ({ id: d.id, title: d.title, status: d.status })) }];
     }) };
   }
