@@ -52,6 +52,14 @@ La segunda prueba mostró la variante «capacidad estable» y nombres de indicad
 
 ## Síntesis parcial ante un rechazo de evidencia
 
-Si el CEO de un cierre introduce afirmaciones rechazadas, se conservan únicamente secciones completas que pasan las mismas comprobaciones. Una propuesta inválida se retira entera, sin corregir su cifra ni inventar otra. Si falla el resumen, se sustituye por un aviso neutro y los indicadores siguen visibles. El resultado se etiqueta como síntesis parcial; no se presenta como un análisis íntegro. El original rechazado, sus costes y los apartados omitidos permanecen auditados.
+Si el CEO o un departamento de un cierre introduce afirmaciones rechazadas, se conservan únicamente secciones completas que pasan las mismas comprobaciones. Una propuesta inválida se retira entera, sin corregir su cifra ni inventar otra. Si falla el resumen, se sustituye por un aviso neutro y los indicadores siguen visibles. El resultado se etiqueta como síntesis parcial; no se presenta como un análisis íntegro. El original rechazado, sus costes y los apartados omitidos permanecen auditados.
 
 Se crea una ejecución derivada sin llamada ni coste adicional y solo propuestas pendientes de decisión. No se rebaja la validación, no se reinician los tres intentos, no se modifican decisiones aprobadas ni se ejecutan operaciones. La recuperación exige cierre del mismo fundador, fallo de evidencia, original conservado, periodo coincidente y dependencias terminadas. Los fallos anteriores ofrecen un botón para esta misma recuperación; los nuevos cierres la intentan automáticamente tras el rechazo.
+
+## Incidencia CMO del cierre de noviembre (1/12/2026)
+
+El CMO agotó tres intentos por porcentajes sin respaldo en su evidencia (38 % y, en un intento, 80 %). La síntesis del CEO quedó bloqueada por esa dependencia. La recuperación parcial inicial solo admitía al CEO; desde esta corrección se aplica también a los departamentos de cierres naturales.
+
+Cada recuperación valida y conserva únicamente las fuentes del propio rol, guarda la memoria en su departamento, mantiene el autor y el coste del original, y no reinicia intentos ni llama de nuevo al proveedor. El CEO recibe el informe parcial con sus limitaciones. El panel permite recuperar el departamento pendiente, distingue «Listo · informe parcial» y avisa cuando la síntesis utiliza un departamento parcial. Los fallos dejan de mostrarse como trabajo simplemente en curso.
+
+Se refuerza la instrucción para no usar porcentajes de memorias o informes anteriores como evidencia actual, ni inventar metas numéricas en criterios de éxito. Las pruebas reproducen el bloqueo mensual, la recuperación tras tres intentos, el aislamiento de evidencia y memoria del CMO, y la continuación de la síntesis del CEO sin repetir los demás departamentos. No se modifican fuentes, permisos, presupuesto, validación de gastos ni la automatización de coordinación.

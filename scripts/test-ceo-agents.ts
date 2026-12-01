@@ -254,6 +254,56 @@ async function main() {
     assert.equal((await db.ceoAgentTask.findUnique({ where: { id: oldTask.id } })).attempts, 3, "recovery does not reset retry limits");
     assert((await engine.overview(recoveryOwner)).events.some(e => e.action === "verified_review_excerpt"));
     assert((await engine.overview(recoveryOwner)).memories.every(m => m.status === "proposed"), "no founder approval or execution");
+    // A department uses only its own evidence, including when its rejected source contained extra tools.
+    const marketingPeriod = periodFromKey("review:monthly:2026-11-01:cmo")!;
+    const marketingEvidence: Evidence = { version: 1, review: marketingPeriod, tools: {
+      marketing: { facts: [{ ...evidence.tools.finance!.facts[0], key: "periodLeads", label: "Leads del mes", value: 100, unit: "count" }], limitations: [] },
+      commercial: { facts: [], limitations: [] },
+      finance: { facts: [{ ...evidence.tools.finance!.facts[0], key: "financeOnlyRate", label: "Dato ajeno", value: 38, unit: "percent" }], limitations: [] },
+    } };
+    const marketingReport: AgentReport = { ...report, summary: "La renovación es del 38%.", recommendations: [
+      { ...report.recommendations[0], title: "Revisar captación", ownerRole: "cmo", evidenceKeys: ["periodLeads"] },
+      { ...report.recommendations[0], title: "Dato fuera de alcance", evidenceKeys: ["financeOnlyRate"], successCheck: "Alcanzar 38%." },
+    ] };
+    let departmentCalls = 0, deliveredPartial = false;
+    const departmental = createAgentEngine(db, async () => structuredClone(marketingEvidence), async body => {
+      departmentCalls++;
+      if (body.input[0].content.includes("Eres CMO")) return { report: structuredClone(marketingReport), model: MODEL, costMicros: 1200, inputTokens: 10, outputTokens: 10 };
+      const context = JSON.parse(body.input[1].content);
+      deliveredPartial = context.departments.some((d: any) => d.agentId === "cmo" && d.model === "verified_excerpt" && d.report.limitations.some((l: string) => l.includes("parcial")));
+      return { report: { ...structuredClone(report), recommendations: [] }, model: MODEL, costMicros: 1200, inputTokens: 10, outputTokens: 10 };
+    });
+    const deptOwner = "monthly-department-owner";
+    const cmoTask = await departmental.enqueue(deptOwner, { agentId: "cmo", title: "Marketing mensual", key: "review:monthly:2026-11-01:cmo", origin: "period_review" });
+    const ceoTask = await departmental.enqueue(deptOwner, { agentId: "ceo", title: "Cierre mensual", key: "review:monthly:2026-11-01:ceo", origin: "period_review", dependencies: [cmoTask.id] });
+    assert.equal((await departmental.processOne(deptOwner)).mode, "verified_excerpt");
+    assert.equal(departmentCalls, 1, "department recovery must not call the provider");
+    const deptView = (await departmental.reviews(deptOwner)).reviews[0];
+    assert.equal(deptView.departments[0].partial, true); assert.equal(deptView.departments[0].status, "done");
+    const cmoRun = await db.ceoAgentRun.findFirst({ where: { taskId: cmoTask.id, status: "completed" } });
+    assert.equal(cmoRun.agentId, "cmo"); assert.equal(cmoRun.costMicros, 0); assert(!JSON.parse(cmoRun.evidenceJson).tools.finance);
+    assert.equal(JSON.parse(cmoRun.resultJson).recommendations.length, 1); assert(!JSON.stringify(JSON.parse(cmoRun.resultJson)).includes("38%"));
+    assert(JSON.parse(cmoRun.resultJson).summary.includes("CMO"));
+    const cmoMemories = await db.ceoBusinessMemory.findMany({ where: { sourceRunId: cmoRun.id } });
+    assert(cmoMemories.length); assert(cmoMemories.every((m: any) => m.scope === "cmo" && m.author === "cmo" && m.status === "proposed"));
+    assert.equal((await departmental.processOne(deptOwner)).status, "completed");
+    assert(deliveredPartial, "CEO must receive the partial report with its limitations");
+    assert.equal((await db.ceoAgentTask.findUnique({ where: { id: ceoTask.id } })).status, "done");
+    assert.equal(departmentCalls, 2, "only one CMO request and the pending CEO synthesis");
+    const oldDeptOwner = "legacy-cmo-owner";
+    const oldCmo = await departmental.enqueue(oldDeptOwner, { agentId: "cmo", title: "Cierre anterior", key: "review:monthly:2026-11-01:cmo", origin: "period_review" });
+    await db.ceoAgentTask.update({ where: { id: oldCmo.id }, data: { status: "failed", attempts: 3, errorCode: "financial_evidence_validation" } });
+    const oldCmoRun = await db.ceoAgentRun.create({ data: { id: randomUUID(), founderId: oldDeptOwner, taskId: oldCmo.id, agentId: "cmo", model: MODEL, status: "failed", errorCode: "financial_evidence_validation", fingerprint: "old-cmo", costMicros: 1200, resultJson: JSON.stringify(marketingReport), evidenceJson: JSON.stringify(marketingEvidence) } });
+    await assert.rejects(departmental.command(other, { action: "recover_review", id: oldCmo.id }));
+    const beforeDepartmentRecovery = departmentCalls;
+    await departmental.command(oldDeptOwner, { action: "recover_review", id: oldCmo.id });
+    assert.equal(departmentCalls, beforeDepartmentRecovery); assert.equal((await db.ceoAgentTask.findUnique({ where: { id: oldCmo.id } })).attempts, 3);
+    assert.equal((await db.ceoAgentRun.findUnique({ where: { id: oldCmoRun.id } })).status, "failed");
+    assert.equal((await db.ceoAgentRun.findUnique({ where: { id: oldCmoRun.id } })).costMicros, 1200);
+    const recoveredCmo = await db.ceoAgentRun.findFirst({ where: { taskId: oldCmo.id, status: "completed" } });
+    assert(!JSON.parse(recoveredCmo.evidenceJson).tools.finance, "recovery cannot borrow another department's numeric evidence");
+    await assert.rejects(departmental.command(oldDeptOwner, { action: "recover_review", id: oldCmo.id }));
+    console.log("Monthly CMO: automatic and exhausted-retry recovery, department scope/memory, original/cost preservation, partial delivery and CEO unblocking passed.");
     console.log("Partial review recovery: original/cost preserved, same evidence guard, no new API call, dependencies, isolation and retry limits passed.");
     console.log("Calendar councils: idempotency, period propagation, isolation, legacy retirement, paused CEO and future rejection passed.");
     console.log("CEO agents: contracts, privacy, provider errors, durable queue, concurrency, isolation, council, founder decisions, experiments, budget and crash recovery passed (synthetic SQLite only).");
