@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { patientCommunityPostWhere } from "@/lib/community-access";
 import { patientDisplayedTasks, patientShoulderTitle, patientShoulderWeek } from "@/lib/patient-shoulder-session";
 import { prisma } from "@/lib/prisma";
 import { PatientHomeDark } from "@/components/PatientHomeDark";
@@ -129,7 +130,7 @@ export default async function PatientHome({ params }: { params: { id: string } }
     const sinceP = patient.communityLastSeenAt ?? patient.startedAt ?? new Date(0);
     const [preventionNewPosts, preventionNewComments, preventionNewReactions, currentChallengeP] = await Promise.all([
       prisma.communityFeedPost.count({
-        where: { published: true, createdAt: { gt: sinceP }, NOT: { patientAuthorId: patient.id } },
+        where: { ...patientCommunityPostWhere(patient), createdAt: { gt: sinceP }, NOT: { patientAuthorId: patient.id } },
       }),
       prisma.communityComment.count({
         where: { createdAt: { gt: sinceP }, post: { patientAuthorId: patient.id }, NOT: { patientId: patient.id } },
@@ -393,7 +394,7 @@ export default async function PatientHome({ params }: { params: { id: string } }
     const sinceR = patient.communityLastSeenAt ?? patient.startedAt ?? new Date(0);
     const [rolledNewPosts, rolledNewComments, rolledNewReactions, currentChallenge] = await Promise.all([
       prisma.communityFeedPost.count({
-        where: { published: true, createdAt: { gt: sinceR }, NOT: { patientAuthorId: patient.id } },
+        where: { ...patientCommunityPostWhere(patient), createdAt: { gt: sinceR }, NOT: { patientAuthorId: patient.id } },
       }),
       prisma.communityComment.count({
         where: { createdAt: { gt: sinceR }, post: { patientAuthorId: patient.id }, NOT: { patientId: patient.id } },
@@ -570,7 +571,7 @@ export default async function PatientHome({ params }: { params: { id: string } }
   const [newPostsCount, newCommentsCount, newReactionsCount] = await Promise.all([
     prisma.communityFeedPost.count({
       where: {
-        published: true,
+        ...patientCommunityPostWhere(patient),
         createdAt: { gt: since },
         // No contamos sus propios posts
         NOT: { patientAuthorId: patient.id },
