@@ -1,34 +1,31 @@
 import type { Prisma } from "@prisma/client";
 import type { CommunityActor } from "./community-actor";
+import { isReviewPatientEmail, reviewPatientEmails } from "./review-patient-access";
 
 type CommunityPatient = { id: string; email: string | null };
 type CommunityReader = Pick<Prisma.TransactionClient, "patient" | "communityFeedPost">;
 
 export function isCommunityDemoPatient(patient: CommunityPatient): boolean {
-  const email = process.env.DEMO_PATIENT_EMAIL?.trim().toLowerCase();
-  return !!email && patient.email?.trim().toLowerCase() === email;
+  return isReviewPatientEmail(patient.email);
 }
 
-// The review account has its own wall. Normal patients never see its test posts.
-// Professional moderation remains available in the team panel.
+// Each review account has its own wall. Normal patients never see test posts.
 export function patientCommunityPostWhere(patient: CommunityPatient): Prisma.CommunityFeedPostWhereInput {
-  if (isCommunityDemoPatient(patient)) {
-    return { published: true, patientAuthorId: patient.id };
-  }
-  const email = process.env.DEMO_PATIENT_EMAIL?.trim().toLowerCase();
+  if (isCommunityDemoPatient(patient)) return { published: true, patientAuthorId: patient.id };
+  const emails = reviewPatientEmails();
   return {
     published: true,
-    ...(email ? {
+    ...(emails.length ? {
       OR: [
         { patientAuthorId: null },
         { patientAuthor: { email: null } },
-        { patientAuthor: { email: { not: email } } },
+        { patientAuthor: { email: { notIn: emails, mode: "insensitive" } } },
       ],
     } : {}),
   };
 }
 
-// Apply the same boundary to direct comment/reaction requests, not only the UI.
+// Protect direct comment/reaction requests as well as the visible feed.
 export async function canAccessCommunityPost(db: CommunityReader, actor: CommunityActor, postId: string): Promise<boolean> {
   if (actor.kind === "professional") return true;
   const patient = await db.patient.findUnique({

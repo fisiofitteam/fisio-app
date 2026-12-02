@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PatientNav } from "@/components/PatientNav";
 import { PatientChallengeClient } from "@/components/PatientChallengeClient";
+import { reviewChallengeResultsWhere } from "@/lib/review-patient-access";
 
 export const dynamic = "force-dynamic";
 
 export default async function PatientChallengePage({ params }: { params: { id: string } }) {
   const patient = await prisma.patient.findUnique({
     where: { id: params.id },
-    select: { id: true, fullName: true, programMode: true, programType: true },
+    select: { id: true, email: true, fullName: true, programMode: true, programType: true },
   });
   if (!patient) notFound();
 
@@ -18,6 +19,7 @@ export default async function PatientChallengePage({ params }: { params: { id: s
     where: { year_month: { year: now.getFullYear(), month: now.getMonth() } },
     include: {
       results: {
+        where: reviewChallengeResultsWhere(patient),
         include: { patient: { select: { id: true, fullName: true, photoUrl: true } } },
         orderBy: { recordedAt: "asc" },
       },
