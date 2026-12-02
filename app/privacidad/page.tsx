@@ -123,7 +123,7 @@ export default function PrivacidadPage() {
             </li>
             <li>
               <strong>Identificador para notificaciones</strong>: si activas los
-              avisos en iPhone, guardamos el token que facilita Apple asociado a
+              avisos en iPhone o Android, guardamos el token que facilita Apple o Google asociado a
               tu sesión. Se utiliza para entregar tus avisos, sin seguimiento
               publicitario.
             </li>
@@ -142,7 +142,7 @@ export default function PrivacidadPage() {
             </li>
             <li>
               <strong>Notificaciones push opcionales</strong>: enviar los avisos
-              de tu cuenta cuando autorizas las notificaciones en el iPhone.
+              de tu cuenta cuando autorizas las notificaciones en tu dispositivo.
               Puedes desactivarlas desde Ajustes en la app o en el sistema.
             </li>
             <li>
@@ -189,8 +189,8 @@ export default function PrivacidadPage() {
               FisioFit App).
             </li>
             <li>
-              <strong>Apple Push Notification service (APNs)</strong>: para
-              enviar avisos al iPhone compartimos el token del dispositivo, un
+              <strong>Apple Push Notification service (APNs)</strong> y <strong>Google Firebase Cloud Messaging (FCM)</strong>: para
+              enviar avisos a iPhone y Android compartimos el token del dispositivo, un
               mensaje genérico y el identificador del aviso. Los detalles
               clínicos y financieros permanecen dentro de la app y requieren
               iniciar sesión.
@@ -211,7 +211,7 @@ export default function PrivacidadPage() {
           </p>
           <p>
             La entrega de notificaciones push se realiza a través de la
-            infraestructura de Apple (APNs).
+            infraestructura de Apple (APNs) y Google (FCM), según el dispositivo.
           </p>
         </Section>
 

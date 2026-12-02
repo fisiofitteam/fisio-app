@@ -1,5 +1,7 @@
-export function validPushToken(token: unknown): token is string {
-  return typeof token === "string" && /^[a-f0-9]{64,512}$/i.test(token) && token.length % 2 === 0;
+export function validPushToken(token: unknown, platform = "ios"): token is string {
+  if (typeof token !== "string") return false;
+  if (platform === "android") return /^[a-zA-Z0-9_:\-]{32,4096}$/.test(token);
+  return platform === "ios" && /^[a-f0-9]{64,512}$/i.test(token) && token.length % 2 === 0;
 }
 
 export function safePushPath(value: unknown, fallback: string): string {

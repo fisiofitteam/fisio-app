@@ -1,13 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { apnsConfigured, sendPush } from "@/lib/apns";
+import { pushConfigured, sendNativePush } from "@/lib/push-transport";
 import { deliveryRetry, teamPushVisible } from "@/lib/push-policy";
 
-export async function dispatchPush(transport = sendPush) {
-  if (!apnsConfigured()) return { configured: false, sent: 0 };
+export async function dispatchPush(transport = sendNativePush) {
+  const platforms = ["ios", "android"].filter(pushConfigured);
+  if (!platforms.length) return { configured: false, sent: 0 };
   const started = Date.now(), now = new Date(), cutoff = new Date(started - 86400_000);
   const stats = { configured: true, sent: 0, failed: 0, skipped: 0 };
-  const devices = await prisma.pushDevice.findMany({ where: { enabled: true, session: { expiresAt: { gt: now } } }, include: { session: { include: { patient: true, professional: true } } }, orderBy: { lastScannedAt: "asc" }, take: 200 });
+  const devices = await prisma.pushDevice.findMany({ where: { enabled: true, platform: { in: platforms }, session: { expiresAt: { gt: now } } }, include: { session: { include: { patient: true, professional: true } } }, orderBy: { lastScannedAt: "asc" }, take: 200 });
   for (const device of devices) {
     if (Date.now() - started > 45_000) break;
     const since = new Date(Math.max(+device.registeredAt, +cutoff));
@@ -34,7 +35,7 @@ export async function dispatchPush(transport = sendPush) {
         (source === "patient" ? p && "patientId" in liveNotification && liveNotification.patientId === p.id && (!liveNotification.expiresAt || liveNotification.expiresAt > new Date()) && (n.type !== "daily_reminder" || p.dailyReminderEnabled) : pro && "targetRole" in liveNotification && teamPushVisible(liveNotification, pro));
       if (!eligible) { await prisma.pushReceipt.updateMany({ where: { id, lease }, data: { status: "skipped", lease: null, leaseUntil: null } }); stats.skipped++; continue; }
       // Private details remain behind login; no clinical or financial content on the lock screen.
-      const result = await transport({ token: current!.token, title: "FisioFit", body: n.type === "daily_reminder" ? "Tienes actividades pendientes para hoy. Abre la app para consultarlas." : "Tienes un nuevo aviso. Abre la app para consultarlo.", data: { notificationId: n.id }, collapseId: id });
+      const result = await transport({ platform: current!.platform, token: current!.token, title: "FisioFit", body: n.type === "daily_reminder" ? "Tienes actividades pendientes para hoy. Abre la app para consultarlas." : "Tienes un nuevo aviso. Abre la app para consultarlo.", data: { notificationId: n.id }, collapseId: id });
       const delay = result.ok ? null : deliveryRetry(result.status, row.attempts);
       await prisma.pushReceipt.updateMany({ where: { id, lease }, data: { status: result.ok ? "sent" : delay === null ? "failed" : "pending", lease: null, leaseUntil: null, nextAttemptAt: new Date(Date.now() + (delay ?? 0)), lastError: result.ok ? null : result.reason } });
       if (result.ok) stats.sent++; else stats.failed++;
