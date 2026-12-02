@@ -54,7 +54,7 @@ export default function PrivacidadPage() {
           Política de Privacidad
         </h1>
         <p style={{ color: "#737373", marginTop: 0, marginBottom: 32, fontSize: 13 }}>
-          Última actualización: 4 de junio de 2026
+          Última actualización: 2 de diciembre de 2026
         </p>
 
         <Section title="1. Quién es el responsable del tratamiento">
@@ -121,6 +121,12 @@ export default function PrivacidadPage() {
               secciones visitas, sesiones completadas. Los usamos para mejorar el
               producto y dar seguimiento de tu adherencia.
             </li>
+            <li>
+              <strong>Identificador para notificaciones</strong>: si activas los
+              avisos en iPhone, guardamos el token que facilita Apple asociado a
+              tu sesión. Se utiliza para entregar tus avisos, sin seguimiento
+              publicitario.
+            </li>
           </ul>
         </Section>
 
@@ -133,6 +139,11 @@ export default function PrivacidadPage() {
             <li>
               <strong>Comunicación contigo</strong>: emails de seguimiento,
               recordatorios, WhatsApp con tu fisio asignado.
+            </li>
+            <li>
+              <strong>Notificaciones push opcionales</strong>: enviar los avisos
+              de tu cuenta cuando autorizas las notificaciones en el iPhone.
+              Puedes desactivarlas desde Ajustes en la app o en el sistema.
             </li>
             <li>
               <strong>Facturación y obligaciones legales</strong>: emisión de
@@ -173,9 +184,16 @@ export default function PrivacidadPage() {
               con el equipo comercial).
             </li>
             <li>
-              <strong>Apple</strong> y <strong>Google</strong> (solo datos
+              <strong>Apple</strong> y <strong>Google</strong> (datos
               técnicos de la tienda de apps cuando descargas o actualizas
               FisioFit App).
+            </li>
+            <li>
+              <strong>Apple Push Notification service (APNs)</strong>: para
+              enviar avisos al iPhone compartimos el token del dispositivo, un
+              mensaje genérico y el identificador del aviso. Los detalles
+              clínicos y financieros permanecen dentro de la app y requieren
+              iniciar sesión.
             </li>
           </ul>
           <p>
@@ -186,10 +204,14 @@ export default function PrivacidadPage() {
 
         <Section title="5. Dónde se almacenan tus datos">
           <p>
-            Todos tus datos personales se almacenan en servidores ubicados en la{" "}
+            La base de datos principal y el hosting de la app se alojan en la{" "}
             <strong>Unión Europea</strong> (Frankfurt para el hosting principal
             de la app y Países Bajos para la base de datos). Los datos están
             cifrados en tránsito (HTTPS) y en reposo.
+          </p>
+          <p>
+            La entrega de notificaciones push se realiza a través de la
+            infraestructura de Apple (APNs).
           </p>
         </Section>
 
@@ -212,6 +234,12 @@ export default function PrivacidadPage() {
               automáticamente tras <strong>2 años</strong> de inactividad.
             </li>
           </ul>
+          <p>
+            El registro del dispositivo para notificaciones está asociado a tu
+            sesión y se elimina cuando la cierras. Desactivar los avisos detiene
+            los envíos. Los registros técnicos de entrega se conservan hasta
+            siete días.
+          </p>
         </Section>
 
         <Section title="7. Tus derechos">
