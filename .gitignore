@@ -62,3 +62,7 @@ android/key.properties
 
 # Chrome recorder bundle (rebuild with npm run extension:build)
 extensions/recorder/dist/
+
+# Firebase configuration is provisioned separately for native release builds
+android/app/google-services.json
+*service-account*.json

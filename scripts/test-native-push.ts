@@ -4,6 +4,8 @@ import { generateKeyPairSync, verify } from "node:crypto";
 import { prisma } from "../lib/prisma";
 import { dispatchPush } from "../lib/push-dispatch";
 import { signApnsJwt } from "../lib/apns";
+import { sendFcmPush } from "../lib/fcm";
+import { sendNativePush } from "../lib/push-transport";
 import { validPushToken, safePushPath, teamPushVisible, deliveryRetry } from "../lib/push-policy";
 
 test("APNs JWT uses ES256 P1363, key ID and team issuer", () => {
@@ -21,6 +23,9 @@ test("APNs JWT uses ES256 P1363, key ID and team issuer", () => {
 test("tokens, links and retry policy reject malformed or external input", () => {
   assert(validPushToken("a0".repeat(32)));
   for (const token of [null, "1234", "z".repeat(64), "a".repeat(65)]) assert(!validPushToken(token));
+  assert(validPushToken("AbCdEf_123:" + "XyZ-abc".repeat(20), "android"));
+  for (const token of [null, "short", "a b".repeat(30), "x".repeat(4097), "x\n".repeat(30)]) assert(!validPushToken(token, "android"));
+  assert(!validPushToken("aa".repeat(32), "web"));
   assert.equal(safePushPath("/fisio/soporte?id=123", "/fisio"), "/fisio/soporte?id=123");
   for (const path of ["https://evil.test", "//evil.test", "/\\evil.test", "/fisio/%5cevil", "/fisio/%", "/fisio/../../paciente/other", "/paciente/other"]) assert.equal(safePushPath(path, "/fisio"), "/fisio");
   assert.equal(deliveryRetry(400, 1), null);
@@ -28,6 +33,65 @@ test("tokens, links and retry policy reject malformed or external input", () => 
   assert.equal(deliveryRetry(503, 5), null);
   assert(deliveryRetry(429, 1)! > 0);
   assert(deliveryRetry(undefined, 1)! > 0);
+});
+
+test("FCM exchanges Vercel identity for scoped temporary credentials and handles errors without exposing tokens", async t => {
+  const keys = ["FCM_PROJECT_ID", "FCM_CLIENT_EMAIL", "FCM_WORKLOAD_IDENTITY_PROVIDER", "VERCEL_OIDC_TOKEN", "VERCEL_OIDC_TOKEN_FILE"];
+  const old = { ...process.env };
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; for (const key of keys) { if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key]; } });
+  process.env.FCM_PROJECT_ID = "test-fisiofit";
+  process.env.FCM_CLIENT_EMAIL = "sender@test-fisiofit.iam.gserviceaccount.com";
+  process.env.FCM_WORKLOAD_IDENTITY_PROVIDER = "projects/123456/locations/global/workloadIdentityPools/fisiofit-vercel/providers/vercel";
+  process.env.VERCEL_OIDC_TOKEN = `e30.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.synthetic-signature`;
+  delete process.env.VERCEL_OIDC_TOKEN_FILE;
+  const requests: { url: string; init: RequestInit }[] = [];
+  let code = 200, fcmError = "";
+  globalThis.fetch = async (input: any, init: any) => {
+    requests.push({ url: String(input), init });
+    if (String(input) === "https://sts.googleapis.com/v1/token") {
+      const body = new URLSearchParams(init.body);
+      assert.equal(body.get("subject_token"), process.env.VERCEL_OIDC_TOKEN);
+      assert.equal(body.get("audience"), "//iam.googleapis.com/" + process.env.FCM_WORKLOAD_IDENTITY_PROVIDER);
+      assert.equal(body.get("grant_type"), "urn:ietf:params:oauth:grant-type:token-exchange");
+      assert.equal(init.headers.Authorization, undefined);
+      return Response.json({ access_token: "synthetic-federated-token", expires_in: 3600 });
+    }
+    if (String(input) === "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/sender@test-fisiofit.iam.gserviceaccount.com:generateAccessToken") {
+      assert.equal(init.headers.Authorization, "Bearer synthetic-federated-token");
+      assert.deepEqual(JSON.parse(init.body), { scope: ["https://www.googleapis.com/auth/firebase.messaging"], lifetime: "3600s" });
+      return Response.json({ accessToken: "synthetic-oauth-token", expireTime: new Date(Date.now() + 3600_000).toISOString() });
+    }
+    assert.equal(init.headers.Authorization, "Bearer synthetic-oauth-token");
+    return Response.json(code === 200 ? { name: "sent" } : { error: { message: "PRIVATE_TOKEN", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: fcmError }] } }, { status: code });
+  };
+  const message = { platform: "android", token: "AbCdEf:" + "XyZ".repeat(50), title: "FisioFit", body: "Aviso", data: { notificationId: "notice-a" }, collapseId: "unique-notification" };
+  assert.deepEqual(await sendNativePush(message), { ok: true, status: 200 });
+  assert.equal(requests[2].url, "https://fcm.googleapis.com/v1/projects/test-fisiofit/messages:send");
+  const payload = JSON.parse(String(requests[2].init.body)).message;
+  assert.equal(payload.token, message.token);
+  assert.equal(payload.android.restricted_package_name, "com.fisiofitteam.app");
+  assert.equal(payload.android.notification.channel_id, "fisiofit_alerts");
+  assert.deepEqual(payload.data, { notificationId: "notice-a" });
+  assert.equal(payload.android.notification.tag, message.collapseId);
+  await sendFcmPush(message);
+  assert.equal(requests.filter(r => r.url.includes("sts.googleapis")).length, 1);
+  code = 404; fcmError = "UNREGISTERED";
+  assert.deepEqual(await sendFcmPush(message), { ok: false, status: 410, reason: "Unregistered" });
+  code = 429; fcmError = "QUOTA_EXCEEDED";
+  assert(deliveryRetry((await sendFcmPush(message)).status, 1)! > 0);
+  code = 400; fcmError = "PRIVATE TOKEN invalid";
+  assert.deepEqual(await sendFcmPush(message), { ok: false, status: 400, reason: "FCM_HTTP_400" });
+  code = 401;
+  await sendFcmPush(message);
+  code = 200;
+  await sendFcmPush(message);
+  assert.equal(requests.filter(r => r.url.includes("sts.googleapis")).length, 2);
+  globalThis.fetch = async () => { throw new Error("PRIVATE_TOKEN"); };
+  assert.deepEqual(await sendFcmPush(message), { ok: false, reason: "FCM_CONNECTION_ERROR" });
+  assert.deepEqual(await sendNativePush({ ...message, platform: "web" }), { ok: false, status: 400, reason: "UNSUPPORTED_PLATFORM" });
+  process.env.FCM_WORKLOAD_IDENTITY_PROVIDER = "https://untrusted.test/token";
+  assert.deepEqual(await sendFcmPush(message), { ok: false, status: 400, reason: "FCM_INVALID_CONFIG" });
 });
 
 test("team recipient and preference rules do not widen direct recipients", () => {
@@ -62,11 +126,12 @@ function matches(row: any, where: any = {}): boolean {
 test("dispatch isolates accounts, deduplicates concurrent runs, respects logout and retries safely", async t => {
   // Node 20 has no mock.property; restore environment explicitly.
   const old = { ...process.env };
-  for (const key of ["APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"]) process.env[key] = "test";
-  t.after(() => { for (const key of ["APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID"]) { if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key]; } });
+  const envKeys = ["APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_BUNDLE_ID", "FCM_PROJECT_ID", "FCM_CLIENT_EMAIL", "FCM_WORKLOAD_IDENTITY_PROVIDER"];
+  for (const key of envKeys) process.env[key] = "test";
+  t.after(() => { for (const key of envKeys) { if (old[key] === undefined) delete process.env[key]; else process.env[key] = old[key]; } });
   const now = Date.now();
   const patient = { id: "patient-a", dailyReminderEnabled: true };
-  const device: any = { id: "device-a", token: "aa".repeat(32), enabled: true, registeredAt: new Date(now - 10000), session: { patient, professional: null, expiresAt: new Date(now + 600000) } };
+  const device: any = { id: "device-a", platform: "ios", token: "aa".repeat(32), enabled: true, registeredAt: new Date(now - 10000), session: { patient, professional: null, expiresAt: new Date(now + 600000) } };
   let liveDevice: any = device;
   let receipts: any[] = [];
   const notification: any = { id: "notification-a", patientId: patient.id, type: "daily_reminder", createdAt: new Date(now - 1000), readAt: null, expiresAt: null, title: "PRIVATE", body: "PRIVATE" };
@@ -90,6 +155,7 @@ test("dispatch isolates accounts, deduplicates concurrent runs, respects logout 
   const transport = async (payload: any) => { sent.push(payload); return { ok: true, status: 200 }; };
   await Promise.all([dispatchPush(transport), dispatchPush(transport)]);
   assert.equal(sent.length, 1);
+  assert.equal(sent[0].platform, "ios");
   assert.deepEqual(sent[0].data, { notificationId: notification.id });
   assert(!JSON.stringify(sent[0]).includes("PRIVATE"));
   await dispatchPush(transport);
@@ -114,4 +180,12 @@ test("dispatch isolates accounts, deduplicates concurrent runs, respects logout 
   await dispatchPush(async () => ({ ok: false, status: 410, reason: "Unregistered" }));
   assert.equal(liveDevice.enabled, false);
   assert.equal(receipts[0].status, "failed");
+  receipts = [];
+  liveDevice.enabled = true;
+  liveDevice.platform = "android";
+  liveDevice.token = "AbCdEf:" + "XyZ".repeat(50);
+  await dispatchPush(transport);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].platform, "android");
+  assert.equal(sent[1].token, liveDevice.token);
 });

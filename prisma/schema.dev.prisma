@@ -1608,6 +1608,7 @@ model Session {
 
 model PushDevice {
   id String @id @default(cuid())
+  platform String @default("ios")
   token String @unique
   sessionId String
   session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)

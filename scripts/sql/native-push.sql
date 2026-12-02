@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS "PushDevice" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL
 );
+ALTER TABLE "PushDevice" ADD COLUMN IF NOT EXISTS "platform" TEXT NOT NULL DEFAULT 'ios';
 CREATE UNIQUE INDEX IF NOT EXISTS "PushDevice_token_key" ON "PushDevice"("token");
 CREATE INDEX IF NOT EXISTS "PushDevice_sessionId_idx" ON "PushDevice"("sessionId");
 CREATE INDEX IF NOT EXISTS "PushDevice_enabled_lastScannedAt_idx" ON "PushDevice"("enabled", "lastScannedAt");
