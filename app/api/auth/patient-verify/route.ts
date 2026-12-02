@@ -1,3 +1,4 @@
+import { reviewPatientLoginWhere } from "@/lib/review-patient-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyCode, createSessionForPatient, setSessionCookie } from "@/lib/auth";
@@ -12,15 +13,11 @@ export async function POST(req: NextRequest) {
 
   const normalized = email.toLowerCase().trim();
 
-  // ─── Modo demo para Apple Review ───
-  // Si email+código coinciden con los configurados en env vars, saltamos el
-  // check de LoginCode y logueamos directamente al paciente con ese email.
-  // Para usuarios normales este bloque no se ejecuta (env vars vacías).
-  const demoEmail = process.env.DEMO_PATIENT_EMAIL?.toLowerCase().trim();
-  const demoCode = process.env.DEMO_PATIENT_CODE?.trim();
-  if (demoEmail && demoCode && normalized === demoEmail && String(code).trim() === demoCode) {
+  // Separate fixed-code review accounts; ordinary patient login stays below.
+  const reviewWhere = reviewPatientLoginWhere(normalized, code);
+  if (reviewWhere) {
     const patient = await prisma.patient.findFirst({
-      where: { email: { equals: normalized, mode: "insensitive" } },
+      where: reviewWhere,
     });
     if (!patient) {
       return NextResponse.json({ error: "Paciente demo no encontrado" }, { status: 500 });

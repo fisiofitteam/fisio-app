@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateNumericCode, hashCode } from "@/lib/auth";
 import { emailLoginCode } from "@/lib/email";
+import { isReviewPatientEmail } from "@/lib/review-patient-access";
 
 const CODE_EXPIRY_MINUTES = 10;
 const COOLDOWN_SECONDS = 30; // entre peticiones del mismo email
@@ -12,14 +13,9 @@ export async function POST(req: NextRequest) {
 
   const normalized = email.toLowerCase().trim();
 
-  // ─── Modo demo para Apple Review ───
-  // Si está configurado DEMO_PATIENT_EMAIL y el lead pide código para ese
-  // email exacto, NO enviamos email ni creamos LoginCode (el reviewer no
-  // tiene buzón). Devolvemos OK para que el cliente avance a la pantalla
-  // de "introducir código" — el reviewer usará el DEMO_PATIENT_CODE fijo
-  // que se documenta en App Store Connect.
-  const demoEmail = process.env.DEMO_PATIENT_EMAIL?.toLowerCase().trim();
-  if (demoEmail && normalized === demoEmail) {
+  // Review accounts use the fixed code supplied privately to the store.
+  // No mailbox access or disposable login code is needed.
+  if (isReviewPatientEmail(normalized)) {
     return NextResponse.json({ ok: true });
   }
 

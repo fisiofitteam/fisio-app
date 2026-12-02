@@ -1,3 +1,4 @@
+import { reviewPatientLoginWhere } from "@/lib/review-patient-access";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -16,15 +17,14 @@ export async function POST(req: NextRequest) {
 
   const normalized = email.toLowerCase().trim();
 
-  // ─── Modo demo Apple Review (fallback en el login de equipo) ───
+  // ─── Acceso de revisión de las tiendas (fallback en el login de equipo) ───
   // Si las credenciales son las del paciente demo, logueamos como ese paciente
   // y devolvemos el redirect a su panel. Esto cubre el caso en que un reviewer
   // confunde la puerta de entrada ("Equipo" vs "Paciente"). Para el resto de
   // usuarios este bloque no hace nada.
-  const demoEmail = process.env.DEMO_PATIENT_EMAIL?.toLowerCase().trim();
-  const demoCode = process.env.DEMO_PATIENT_CODE?.trim();
-  if (demoEmail && demoCode && normalized === demoEmail && String(password).trim() === demoCode) {
-    const patient = await prisma.patient.findUnique({ where: { email: normalized } });
+  const reviewWhere = reviewPatientLoginWhere(normalized, password);
+  if (reviewWhere) {
+    const patient = await prisma.patient.findFirst({ where: reviewWhere });
     if (patient) {
       const ua = req.headers.get("user-agent") || undefined;
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;

@@ -19,6 +19,7 @@ function matches(row: any, where: any): boolean {
     if (key === "OR") return value.some((part: any) => matches(row, part));
     if (value && typeof value === "object") {
       if ("not" in value) return row[key] !== null && row[key] !== value.not;
+      if ("notIn" in value) return row[key] !== null && !value.notIn.includes(row[key]?.toLowerCase());
       return matches(row[key], value);
     }
     return row[key] === value;
