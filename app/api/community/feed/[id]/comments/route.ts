@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCommunityActor } from "@/lib/community-actor";
+import { canAccessCommunityPost } from "@/lib/community-access";
 
 const COMMENT_INCLUDE = {
   patient: { select: { fullName: true, photoUrl: true } },
@@ -36,6 +37,9 @@ function serialize(c: any): SerializedComment {
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const actor = await getCommunityActor();
   if (!actor) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await canAccessCommunityPost(prisma, actor, params.id))) {
+    return NextResponse.json({ error: "Publicación no disponible" }, { status: 404 });
+  }
 
   const comments = await prisma.communityComment.findMany({
     where: { postId: params.id },
@@ -50,6 +54,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const actor = await getCommunityActor();
   if (!actor) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await canAccessCommunityPost(prisma, actor, params.id))) {
+    return NextResponse.json({ error: "Publicación no disponible" }, { status: 404 });
+  }
 
   const b = await req.json().catch(() => ({}));
   const body = typeof b?.body === "string" ? b.body.trim() : "";

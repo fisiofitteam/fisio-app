@@ -1,13 +1,14 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PatientCommunity } from "@/components/PatientCommunity";
+import { patientCommunityPostWhere } from "@/lib/community-access";
 
 export const dynamic = "force-dynamic";
 
 export default async function PatientCommunityPage({ params }: { params: { id: string } }) {
   const patient = await prisma.patient.findUnique({
     where: { id: params.id },
-    select: { id: true, fullName: true, photoUrl: true, programType: true, communityLastSeenAt: true },
+    select: { id: true, email: true, fullName: true, photoUrl: true, programType: true, communityLastSeenAt: true },
   });
   if (!patient) notFound();
 
@@ -24,7 +25,7 @@ export default async function PatientCommunityPage({ params }: { params: { id: s
   // Clases se separaron a /paciente/[id]/clases — aquí solo carga el feed.
   const [posts, myReactions] = await Promise.all([
     prisma.communityFeedPost.findMany({
-      where: { published: true },
+      where: patientCommunityPostWhere(patient),
       orderBy: [{ pinned: "desc" }, { createdAt: "desc" }],
       include: {
         author: { select: { fullName: true, photoUrl: true } },
