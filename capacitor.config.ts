@@ -53,6 +53,7 @@ const config: CapacitorConfig = {
 
   // Plugins.
   plugins: {
+    PushNotifications: { presentationOptions: ["badge", "sound", "banner", "list"] },
     SplashScreen: {
       // Mostrar splash 1.5s mientras la web carga. Auto-hide cuando JS está listo.
       launchShowDuration: 1500,

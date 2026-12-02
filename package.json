@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -30,7 +30,9 @@
     "test:direction": "node --import tsx scripts/test-ceo-direction.ts",
     "test:compensation": "node --import tsx scripts/test-closer-compensation.ts",
     "db:migrate:compensation": "node scripts/migrate-closer-compensation.cjs",
-    "test:agents": "node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts"
+    "test:agents": "node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts",
+    "test:push": "node --import tsx scripts/test-native-push.ts",
+    "db:migrate:push": "node scripts/migrate-native-push.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.102.0",
@@ -39,6 +41,7 @@
     "@capacitor/cli": "^8.4.0",
     "@capacitor/core": "^8.4.0",
     "@capacitor/ios": "^8.4.0",
+    "@capacitor/push-notifications": "8.1.3",
     "@capacitor/splash-screen": "^8.0.1",
     "@capacitor/status-bar": "^8.0.2",
     "@dnd-kit/core": "^6.1.0",

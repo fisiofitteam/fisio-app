@@ -1,3 +1,4 @@
+import { NativePushSettings } from "@/components/NativePush";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -97,6 +98,7 @@ export default async function PatientSettingsPage({ params }: { params: { id: st
             <span className="text-lg">🔔</span>
             <h2 className="font-semibold text-sm">Notificaciones</h2>
           </div>
+      <NativePushSettings />
           <PatientDailyReminderToggle initial={patient.dailyReminderEnabled} />
         </section>
 

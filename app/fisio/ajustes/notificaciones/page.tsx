@@ -1,3 +1,4 @@
+import { NativePushSettings } from "@/components/NativePush";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +29,7 @@ export default async function NotificationsSettingsPage() {
         </p>
       </header>
 
+      <NativePushSettings />
       <NotificationPrefsEditor types={types} initialPrefs={prefs} />
     </main>
   );
