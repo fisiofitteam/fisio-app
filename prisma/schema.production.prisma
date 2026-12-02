@@ -1850,6 +1850,41 @@ model Session {
   @@index([professionalId])
   @@index([patientId])
   @@index([expiresAt])
+  pushDevices PushDevice[]
+
+}
+
+model PushDevice {
+  id String @id @default(cuid())
+  token String @unique
+  sessionId String
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  enabled Boolean @default(true)
+  registeredAt DateTime @default(now())
+  lastScannedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  receipts PushReceipt[]
+  @@index([sessionId])
+  @@index([enabled, lastScannedAt])
+}
+model PushReceipt {
+  id String @id
+  deviceId String
+  device PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  notificationId String
+  source String
+  status String @default("pending")
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  lease String?
+  leaseUntil DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([deviceId, source, notificationId])
+  @@index([deviceId, status])
+  @@index([createdAt])
 }
 
 // Códigos de un solo uso para login del paciente (6 dígitos numéricos)
@@ -2099,6 +2134,8 @@ model PatientNotification {
 
   @@index([patientId])
   @@index([readAt])
+  dedupeKey String? @unique
+
 }
 
 // ============================================================================

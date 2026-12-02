@@ -8,14 +8,13 @@
  * local Madrid es exactamente 7. Eso cubre verano (UTC+2 → 05:00 UTC) e
  * invierno (UTC+1 → 06:00 UTC) con un solo handler.
  *
- * Canales: push real iOS (APNs) si el paciente tiene PatientPushToken activo,
+ * Canales: push iOS mediante push-dispatch para dispositivos de sesión activos,
  * + fila en PatientNotification (campanita in-app) siempre.
  *
  * Protección: Vercel envía `Authorization: Bearer ${CRON_SECRET}`.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendPush } from "@/lib/apns";
 import { startOfDayUtc } from "@/lib/ceo-personal";
 import { activePatientCondition } from "@/lib/patient-active";
 
@@ -41,6 +40,7 @@ async function handler(req: NextRequest) {
   const auth = req.headers.get("authorization") ?? "";
   const isTest = req.nextUrl.searchParams.get("test") === "1";
   const isLocal = process.env.NODE_ENV !== "production";
+  if (!cronSecret && !isLocal) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (cronSecret) {
     if (auth !== `Bearer ${cronSecret}` && !(isTest && isLocal)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -73,15 +73,13 @@ async function handler(req: NextRequest) {
     select: {
       id: true,
       fullName: true,
-      pushTokens: { where: { active: true }, select: { id: true, token: true, platform: true } },
     },
   });
 
   const results: Array<{
     patientId: string;
     inApp: boolean;
-    pushSent: number;
-    pushFailed: number;
+    pushQueued: boolean;
     taskCount?: number;
     reason?: string;
   }> = [];
@@ -104,7 +102,7 @@ async function handler(req: NextRequest) {
       } catch {}
     }
     if (taskCount === 0) {
-      results.push({ patientId: p.id, inApp: false, pushSent: 0, pushFailed: 0, reason: "sin tareas hoy" });
+      results.push({ patientId: p.id, inApp: false, pushQueued: false, reason: "sin tareas hoy" });
       continue;
     }
 
@@ -113,8 +111,11 @@ async function handler(req: NextRequest) {
     const body = `Hoy te toca: ${taskCount} ${taskWord} de tu programa.`;
 
     // 1) Notificación in-app (campanita) — siempre.
-    await prisma.patientNotification.create({
-      data: {
+    await prisma.patientNotification.upsert({
+      where: { dedupeKey: `daily:${p.id}:${todayMadrid.toISOString().slice(0, 10)}` },
+      update: {},
+      create: {
+        dedupeKey: `daily:${p.id}:${todayMadrid.toISOString().slice(0, 10)}`,
         patientId: p.id,
         type: "daily_reminder",
         title,
@@ -122,45 +123,16 @@ async function handler(req: NextRequest) {
       },
     });
 
-    // 2) Push real iOS por cada token activo del paciente.
-    let pushSent = 0, pushFailed = 0;
-    const tokensToDeactivate: string[] = [];
-    for (const t of p.pushTokens) {
-      if (t.platform !== "ios") continue; // Android lo añadiremos en otra fase.
-      const r = await sendPush({
-        token: t.token,
-        title,
-        body,
-        data: { url: `/paciente/${p.id}/sesion-hoy` },
-        sound: "default",
-      });
-      if (r.ok) {
-        pushSent++;
-        await prisma.patientPushToken.update({ where: { id: t.id }, data: { lastUsedAt: new Date() } });
-      } else {
-        pushFailed++;
-        // Si APNs dice que el token ya no es válido, lo desactivamos.
-        if (r.reason === "BadDeviceToken" || r.reason === "Unregistered" || r.status === 410) {
-          tokensToDeactivate.push(t.id);
-        }
-      }
-    }
-    if (tokensToDeactivate.length > 0) {
-      await prisma.patientPushToken.updateMany({
-        where: { id: { in: tokensToDeactivate } },
-        data: { active: false },
-      });
-    }
+    // Delivery runs through the session-bound, deduplicated push dispatcher.
 
-    results.push({ patientId: p.id, inApp: true, pushSent, pushFailed, taskCount });
+    results.push({ patientId: p.id, inApp: true, pushQueued: true, taskCount });
   }
 
   return NextResponse.json({
     ok: true,
     processed: patients.length,
     notified: results.filter((r) => r.inApp).length,
-    pushSent: results.reduce((a, r) => a + r.pushSent, 0),
-    pushFailed: results.reduce((a, r) => a + r.pushFailed, 0),
+    pushQueued: results.filter(r => r.pushQueued).length,
     results,
   });
 }

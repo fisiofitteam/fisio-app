@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { NativePushProvider } from "@/components/NativePush";
 
 export const metadata: Metadata = {
   title: "FisioFit App",
@@ -45,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="bg-neutral-50 text-neutral-900 min-h-screen">
-        {children}
+        <NativePushProvider>{children}</NativePushProvider>
       </body>
     </html>
   );
