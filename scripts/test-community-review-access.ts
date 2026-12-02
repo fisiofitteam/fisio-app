@@ -46,12 +46,14 @@ const db: any = {
 };
 const oldLoad = (Module as any)._load;
 const oldEmail = process.env.DEMO_PATIENT_EMAIL;
+const oldPlayEmail = process.env.PLAY_REVIEW_PATIENT_EMAIL;
 (Module as any)._load = function(id: string, ...args: any[]) {
   if (id === "@/lib/community-actor") return { getCommunityActor: async () => current };
   if (id === "@/lib/prisma") return { prisma: db };
   return oldLoad.call(this, id, ...args);
 };
 async function main() {
+  delete process.env.PLAY_REVIEW_PATIENT_EMAIL;
   process.env.DEMO_PATIENT_EMAIL = " Review@Example.Test ";
   const comments = require("../app/api/community/feed/[id]/comments/route");
   const react = require("../app/api/community/feed/[id]/react/route");
@@ -93,5 +95,6 @@ async function main() {
 }
 main().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => {
   (Module as any)._load = oldLoad;
+  if (oldPlayEmail === undefined) delete process.env.PLAY_REVIEW_PATIENT_EMAIL; else process.env.PLAY_REVIEW_PATIENT_EMAIL = oldPlayEmail;
   if (oldEmail === undefined) delete process.env.DEMO_PATIENT_EMAIL; else process.env.DEMO_PATIENT_EMAIL = oldEmail;
 });
