@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { CONSENT_VERSION, profileSchema, registrationSchema, selfTestSchema } from "@/lib/public-wod/contracts";
 import { clearCookie, expiresAt, failure, hashToken, json, newToken, profileDTO, rateLimit, readJson, requireOrigin, requireProfile, setCookie, touchProfile } from "@/lib/public-wod/server";
+import { closeOpenWodCheckout } from "@/lib/public-wod/payments";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
@@ -39,6 +40,6 @@ export async function PATCH(req: NextRequest) {
   } catch (e) { return failure(e); }
 }
 export async function DELETE(req: NextRequest) {
-  try { requireOrigin(req); const row = await requireProfile(); await prisma.publicWodProfile.delete({ where: { id: row.id } }); clearCookie(); return json({ ok: true }); }
+  try { requireOrigin(req); const row = await requireProfile(); await closeOpenWodCheckout(row); await prisma.publicWodProfile.delete({ where: { id: row.id } }); clearCookie(); return json({ ok: true }); }
   catch (e) { return failure(e); }
 }

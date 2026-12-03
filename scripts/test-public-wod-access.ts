@@ -19,7 +19,8 @@ const db = {
   },
 };
 let charge = { refunded: false, disputed: false };
-const stripe = { paymentIntents: { retrieve: async () => ({ status: "succeeded", latest_charge: charge }) } };
+let checkoutStatus = "open", expired = 0;
+const stripe = { checkout: { sessions: { retrieve: async (id: string) => ({ id, status: checkoutStatus }), expire: async () => { expired++; } } }, paymentIntents: { retrieve: async () => ({ status: "succeeded", latest_charge: charge }) } };
 const original = (Module as any)._load;
 (Module as any)._load = function (name: string, ...args: any[]) {
   if (name.endsWith("/lib/prisma") || name.endsWith("/lib/prisma.ts")) return { prisma: db };
@@ -31,7 +32,10 @@ async function main() {
   assert(validCommunityKey("s".repeat(43), (await getWodAccessConfig()).communityKey));
   assert(!validCommunityKey("wrong", "s".repeat(43)));
   assert(!validCommunityKey("", ""));
-  const { fulfillWodPayment, revokeWodPayment, isPaidWodSession } = await import("../lib/public-wod/payments");
+  const { fulfillWodPayment, revokeWodPayment, isPaidWodSession, closeOpenWodCheckout } = await import("../lib/public-wod/payments");
+  await closeOpenWodCheckout({}); assert.equal(expired, 0);
+  await closeOpenWodCheckout({ checkoutSessionId: "cs_test_expected" }); assert.equal(expired, 1);
+  checkoutStatus = "complete"; await closeOpenWodCheckout({ checkoutSessionId: "cs_test_expected" }); assert.equal(expired, 1);
   const session: any = { id: "cs_test_expected", metadata: { productType: WOD_PRODUCT, profileId: row.id }, client_reference_id: row.id, mode: "payment", status: "complete", payment_status: "paid", currency: "eur", amount_total: 2700, payment_intent: "pi_test_expected", customer_details: { email: "QA@EXAMPLE.TEST" } };
   assert(!isPaidWodSession(session, "someone-else"));
   for (const patch of [{ amount_total: 1 }, { amount_total: 0 }, { currency: "usd" }, { payment_status: "unpaid" }, { status: "open" }, { mode: "subscription" }, { client_reference_id: "someone-else" }, { metadata: { productType: "sale", profileId: row.id } }]) {

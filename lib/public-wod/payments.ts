@@ -27,3 +27,11 @@ export async function fulfillWodPayment(session: Stripe.Checkout.Session) {
 export async function revokeWodPayment(paymentId: string) {
   await prisma.publicWodProfile.updateMany({ where: { paymentIntentId: paymentId }, data: { paidAccessAt: null, paymentRevokedAt: new Date() } });
 }
+
+// A free activation or profile deletion must not leave a payable Checkout open.
+export async function closeOpenWodCheckout(row: { checkoutSessionId?: string | null }) {
+  if (!row.checkoutSessionId) return;
+  if (!stripe) throw new Error("Stripe unavailable while closing Checkout");
+  const session = await stripe.checkout.sessions.retrieve(row.checkoutSessionId);
+  if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
+}
