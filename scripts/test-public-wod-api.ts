@@ -3,13 +3,15 @@ import Module from "node:module";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 const profiles = new Map<string, any>(), entries = new Map<string, any>(), rates = new Map<string, any>(), cookieJar = new Map<string, string>();
-let seq = 0, actor: any = null;
+let seq = 0, actor: any = null, accessConfig: any = null;
 const id = () => `test-record-${++seq}`;
 const db: any = {
+  landingConfig: { findUnique: async () => accessConfig ? { content: JSON.stringify(accessConfig) } : null },
   publicWodProfile: {
     create: async ({ data }: any) => { const row = { id: id(), createdAt: new Date(), updatedAt: new Date(), lastUsedAt: new Date(), selfTestJson: null, sourceJson: "{}", marketingConsentAt: null, ...data }; profiles.set(row.id, row); return row; },
-    findUnique: async ({ where }: any) => [...profiles.values()].find(row => where.id ? row.id === where.id : row.tokenHash === where.tokenHash) || null,
+    findUnique: async ({ where }: any) => [...profiles.values()].find(row => where.id ? row.id === where.id : where.recoveryTokenHash ? row.recoveryTokenHash === where.recoveryTokenHash : row.tokenHash === where.tokenHash) || null,
     update: async ({ where, data }: any) => { const row = profiles.get(where.id); if (!row) throw new Error("missing"); Object.assign(row, data); return row; },
+    updateMany: async ({ where, data }: any) => { const row = profiles.get(where.id); if (!row || row.recoveryTokenHash !== where.recoveryTokenHash || row.recoveryExpiresAt <= where.recoveryExpiresAt.gt) return { count: 0 }; Object.assign(row, data); return { count: 1 }; },
     delete: async ({ where }: any) => { const row = profiles.get(where.id); profiles.delete(where.id); for (const e of entries.values()) if (e.profileId === where.id) entries.delete(e.id); return row; },
   },
   publicWodEntry: {
@@ -69,6 +71,32 @@ async function main() {
   actor = { id: "setter", role: "setter", extraRoles: [] };
   assert.equal((await staffRoute.GET(new NextRequest(`${origin}/api/wod-leads?id=${first.profile.id}`))).status, 403);
   assert.equal((await staffRoute.DELETE(new NextRequest(`${origin}/api/wod-leads`, { method: "DELETE", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ id: first.profile.id }) }))).status, 403);
+  // The trial gates new generation, while history/feedback remain accessible.
+  accessConfig = { enabled: true, trialDays: 7, communityUrl: "https://chat.whatsapp.com/test", communityKey: "s".repeat(43) };
+  accessConfig.trialDays = 0;
+  assert.equal((await adaptRoute.POST(req("adapt", { ...body, requestId: "00000000-0000-4000-8000-000000000002" }))).status, 402, "new registration alone must not grant access");
+  accessConfig.trialDays = 7;
+  profiles.get(first.profile.id).createdAt = new Date(Date.now() - 8 * 86400000);
+  assert.equal((await adaptRoute.POST(req("adapt", { ...body, requestId: "00000000-0000-4000-8000-000000000002" }))).status, 402);
+  assert.equal((await profileRoute.GET(req("profile", undefined, "GET"))).status, 200);
+  assert.equal((await feedbackRoute.POST(req("feedback", feedback))).status, 200);
+  const communityRoute = await import("../app/api/public-wod/community/route");
+  assert.equal((await communityRoute.POST(req("community", { key: "wrong", email: "qa@example.test" }))).status, 400);
+  const redeemed = await communityRoute.POST(req("community", { key: "s".repeat(43), email: "qa@example.test" }));
+  assert.equal(redeemed.status, 200); assert.equal((await redeemed.json()).access.permanent, true);
+  profiles.get(first.profile.id).expiresAt = new Date(Date.now() - 200 * 86400000);
+  assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: keyA }))).status, 200, "permanent licence survives inactivity");
+  assert.equal((await adaptRoute.POST(req("adapt", { ...body, requestId: "00000000-0000-4000-8000-000000000002" }))).status, 200);
+  const recoverRoute = await import("../app/api/public-wod/recover/route");
+  const recoveryToken = "r".repeat(43), originalProfile = profiles.get(first.profile.id);
+  originalProfile.recoveryTokenHash = createHash("sha256").update(recoveryToken).digest("hex");
+  originalProfile.recoveryExpiresAt = new Date(Date.now() - 1000);
+  assert.equal((await recoverRoute.POST(req("recover", { action: "redeem", key: recoveryToken }))).status, 400);
+  originalProfile.recoveryExpiresAt = new Date(Date.now() + 60000);
+  const restored = await recoverRoute.POST(req("recover", { action: "redeem", key: recoveryToken }));
+  assert.equal(restored.status, 200);
+  assert.equal((await recoverRoute.POST(req("recover", { action: "redeem", key: recoveryToken }))).status, 400, "email recovery can be used only once");
+  assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: keyA }))).status, 401, "old private link is rotated after recovery");
   assert.equal((await profileRoute.DELETE(req("profile", {}, "DELETE"))).status, 200); assert.equal(entries.size, 0); assert.equal(profiles.size, 1);
   assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: keyA }))).status, 401);
   console.log("PASS: consent, CSRF, hashed sessions, same-phone isolation, history/feedback ownership, idempotency, completed-at follow-up gating, clinical/commercial permissions, deletion and revoked recovery links.");

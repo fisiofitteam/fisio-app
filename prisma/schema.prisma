@@ -4380,6 +4380,16 @@ model PublicWodProfile {
   whatsappClickedAt     DateTime?
   followUpStatus        String   @default("NEW")
   managedById           String?
+  trialStartedAt        DateTime @default(now())
+  communityAccessAt     DateTime?
+  paidAccessAt          DateTime?
+  checkoutSessionId     String?  @unique
+  paidSessionId         String?  @unique
+  paymentIntentId       String?  @unique
+  paymentRevokedAt      DateTime?
+  accessEmail           String?
+  recoveryTokenHash     String?  @unique
+  recoveryExpiresAt     DateTime?
   entries               PublicWodEntry[]
 
   @@index([createdAt])

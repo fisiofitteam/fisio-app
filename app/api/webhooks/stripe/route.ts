@@ -34,6 +34,9 @@ import {
 import { activateSaleAsPatient, applyRenewalCheckoutPaid } from "@/lib/paypal/activation";
 import { recordInstallmentReceipt, type InstallmentContract } from "@/lib/installment-receipts";
 
+import { fulfillWodPayment, revokeWodPayment } from "@/lib/public-wod/payments";
+import { WOD_PRODUCT } from "@/lib/public-wod/access";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -71,7 +74,9 @@ export async function POST(req: NextRequest) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
         const productType = session.metadata?.productType;
-        if (session.mode === "subscription" && productType === "prevention") {
+        if (productType === WOD_PRODUCT) {
+          await fulfillWodPayment(session);
+        } else if (session.mode === "subscription" && productType === "prevention") {
           await handlePreventionCheckoutCompleted(session);
         } else if (productType === "sale") {
           await handleSaleCheckoutCompleted(session);
@@ -88,10 +93,21 @@ export async function POST(req: NextRequest) {
       }
       case "checkout.session.async_payment_succeeded": {
         const session=event.data.object as Stripe.Checkout.Session;
+        if(session.metadata?.productType===WOD_PRODUCT) { await fulfillWodPayment(session); break; }
         if(session.metadata?.productType==="sale" && session.metadata.saleId){
           const scoped=await prisma.sale.findUnique({where:{id:session.metadata.saleId},select:{isReservation:true,grossAmountCents:true}});
           if(scoped?.isReservation || scoped?.grossAmountCents!=null)await handleSaleCheckoutCompleted(session);
         }
+        break;
+      }
+      case "charge.refunded": {
+        const charge = event.data.object as Stripe.Charge;
+        if (charge.refunded && charge.payment_intent) await revokeWodPayment(typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent.id);
+        break;
+      }
+      case "charge.dispute.created": {
+        const dispute = event.data.object as Stripe.Dispute;
+        if (dispute.payment_intent) await revokeWodPayment(typeof dispute.payment_intent === "string" ? dispute.payment_intent : dispute.payment_intent.id);
         break;
       }
       // Cuota mensual de una subscription (Sale o RenewalCheckout).

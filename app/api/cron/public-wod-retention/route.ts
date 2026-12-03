@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   if (!expected || expected.length !== actual.length || !timingSafeEqual(expected, actual)) return json({ error: "Unauthorized" }, 401);
   try {
     const [profiles, counters] = await prisma.$transaction([
-      prisma.publicWodProfile.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
+      prisma.publicWodProfile.deleteMany({ where: { expiresAt: { lt: new Date() }, communityAccessAt: null, paidAccessAt: null } }),
       prisma.publicWodRateLimit.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
     ]);
     return json({ removedProfiles: profiles.count, removedCounters: counters.count });

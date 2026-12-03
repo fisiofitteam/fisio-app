@@ -1,0 +1,14 @@
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "trialStartedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "communityAccessAt" TIMESTAMP(3);
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "paidAccessAt" TIMESTAMP(3);
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "checkoutSessionId" TEXT;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "paidSessionId" TEXT;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "paymentIntentId" TEXT;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "paymentRevokedAt" TIMESTAMP(3);
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "accessEmail" TEXT;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "recoveryTokenHash" TEXT;
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "recoveryExpiresAt" TIMESTAMP(3);
+CREATE UNIQUE INDEX IF NOT EXISTS "PublicWodProfile_checkoutSessionId_key" ON "PublicWodProfile"("checkoutSessionId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PublicWodProfile_paidSessionId_key" ON "PublicWodProfile"("paidSessionId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PublicWodProfile_paymentIntentId_key" ON "PublicWodProfile"("paymentIntentId");
+CREATE UNIQUE INDEX IF NOT EXISTS "PublicWodProfile_recoveryTokenHash_key" ON "PublicWodProfile"("recoveryTokenHash");
