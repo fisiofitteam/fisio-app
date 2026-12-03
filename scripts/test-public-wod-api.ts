@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { catalog } from "./fixtures/public-wod-catalog";
 import Module from "node:module";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
@@ -6,6 +7,7 @@ const profiles = new Map<string, any>(), entries = new Map<string, any>(), rates
 let seq = 0, actor: any = null, accessConfig: any = null;
 const id = () => `test-record-${++seq}`;
 const db: any = {
+  movementCategory: { findMany: async () => catalog },
   landingConfig: { findUnique: async () => accessConfig ? { content: JSON.stringify(accessConfig) } : null },
   publicWodProfile: {
     create: async ({ data }: any) => { const row = { id: id(), createdAt: new Date(), updatedAt: new Date(), lastUsedAt: new Date(), selfTestJson: null, sourceJson: "{}", marketingConsentAt: null, ...data }; profiles.set(row.id, row); return row; },

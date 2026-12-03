@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { COOKIE, requireProfile } from "@/lib/public-wod/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -9,6 +11,10 @@ export default async function HomePage() {
   const user = await getSessionUser();
   if (user?.kind === "professional") redirect("/fisio");
   if (user?.kind === "patient") redirect(`/paciente/${user.patient.id}`);
+
+  let publicWodSession = false;
+  if (cookies().has(COOKIE)) { try { await requireProfile(); publicWodSession = true; } catch { /* expired public access returns to the access choices */ } }
+  if (publicWodSession) redirect("/adaptador-wod");
 
   // Modo desarrollo: si está activado FISIO_DEV_BYPASS, mantenemos
   // la landing de "switch user" para trastear rápido
@@ -26,10 +32,11 @@ export default async function HomePage() {
     );
   }
 
-  // Producción: dos puertas (equipo / paciente) con el chrome de marca
+  // Entradas independientes para equipo, pacientes y adaptador público.
   return (
-    <PublicShell title="¿Quién entra?" subtitle="Elige tu tipo de acceso para continuar." heroSubtitle="App interna · Equipo y pacientes.">
+    <PublicShell title="¿Quién entra?" subtitle="Elige tu tipo de acceso para continuar." heroSubtitle="Entrenamiento y recuperación · FisioFit Team.">
       <div className="space-y-3">
+        <Link href="/adaptador-wod/entrar" className="block rounded-xl border border-amber-300 bg-amber-50 p-[18px] text-neutral-950 no-underline transition-all hover:scale-[1.01]"><div className="flex items-center gap-3"><span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-300 text-xl">⚡</span><div className="flex-1"><div className="text-[15px] font-semibold">Adaptador de WODs</div><div className="text-xs text-neutral-600">Tu perfil de hombro · Acceso con tu enlace personal</div></div><span aria-hidden="true">→</span></div></Link>
         <Link
           href="/login"
           className="block transition-all hover:scale-[1.01]"

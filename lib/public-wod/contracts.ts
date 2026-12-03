@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { SHOULDER_CATEGORIES, calibrationOption } from "./calibration";
 
-export const PUBLIC_WOD_VERSION = "hombro-v1-2026-11-25";
+export const PUBLIC_WOD_VERSION = "hombro-library-v2-2026-12-03";
 export const CONSENT_VERSION = "wod-hombro-2026-11-25";
 export const WHATSAPP_NUMBER = "34621495367";
 export const GROUPS = [
@@ -23,8 +24,8 @@ export const SAFETY_FLAGS = [
   { id: "neuro", label: "Pérdida de sensibilidad, hormigueo persistente o pérdida nueva de fuerza" },
   { id: "fever", label: "Fiebre o malestar general junto con dolor de hombro" },
 ] as const;
-export const EQUIPMENT = ["barbell", "dumbbell", "rings", "box", "bike"] as const;
-export const EQUIPMENT_LABELS: Record<typeof EQUIPMENT[number], string> = { barbell: "Barra", dumbbell: "Mancuernas", rings: "Anillas", box: "Cajón / banco", bike: "Bici estática" };
+export const EQUIPMENT = ["barbell", "dumbbell", "rings", "box", "bike", "band", "pullup", "kettlebell", "abmat"] as const;
+export const EQUIPMENT_LABELS: Record<typeof EQUIPMENT[number], string> = { barbell: "Barra", dumbbell: "Mancuernas", rings: "Anillas", box: "Cajón / banco", bike: "Bici estática", band: "Bandas elásticas", pullup: "Barra de dominadas", kettlebell: "Kettlebells", abmat: "Abmat" };
 const tolerance = z.enum(["comfortable", "dose", "pain", "unknown"]);
 export const profileSchema = z.object({
   adult: z.literal(true),
@@ -35,16 +36,25 @@ export const profileSchema = z.object({
   diagnosis: z.string().trim().max(600),
   restrictions: z.enum(["none", "yes", "unsure"]),
   restrictionNotes: z.string().trim().max(600),
+  restrictionScope: z.enum(["advice", "movements", "pause", "unsure"]).optional(),
+  restrictedGroups: z.array(z.enum(["overhead", "pull", "push", "support"])).max(4).optional(),
+  calibration: z.partialRecord(z.enum(["patron_oh", "empuje_vertical", "empuje_horizontal", "gimnasticos_de_empuje", "gimnasticos_traccion"]), z.string().max(30)).optional(),
   trainingDays: z.number().int().min(0).max(7),
   experience: z.enum(["new", "1to3", "over3"]),
-  equipment: z.array(z.enum(EQUIPMENT)).max(5),
+  equipment: z.array(z.enum(EQUIPMENT)).max(EQUIPMENT.length),
   goal: z.string().trim().min(3).max(400),
   tried: z.string().trim().max(600),
   intent: z.enum(["adapt", "help", "unsure"]),
   groups: z.object({ overhead: tolerance, pull: tolerance, push: tolerance, support: tolerance }),
   safetyFlags: z.array(z.enum(["chest", "trauma", "sudden", "neuro", "fever"])).max(5),
   safetyReviewed: z.literal(true),
-}).strict();
+}).strict().superRefine((data, ctx) => {
+  for (const category of SHOULDER_CATEGORIES) {
+    const answer = data.calibration?.[category.slug];
+    if (answer && !["none", "unknown", "comfortable"].includes(answer) && !calibrationOption(category.slug, answer)) ctx.addIssue({code:"custom",path:["calibration",category.slug],message:"Revisa la variante que toleras."});
+  }
+  if (data.restrictions !== "none" && data.restrictionScope === "movements" && !data.restrictedGroups?.length) ctx.addIssue({code:"custom",path:["restrictedGroups"],message:"Indica los movimientos que debes evitar."});
+});
 export type ShoulderProfile = z.infer<typeof profileSchema>;
 export const selfTestSchema = z.object({
   wallSlide: z.enum(["comfortable", "limited", "pain", "skip"]),
@@ -95,7 +105,7 @@ export const feedbackSchema = z.object({
   if (data.exercises.some(e => e.performed === "changed" && !e.actual)) ctx.addIssue({ code: "custom", path: ["exercises"], message: "Indica qué variante realizaste." });
 });
 export type Feedback = z.infer<typeof feedbackSchema>;
-export type ResultLine = { key: string; movementId?: string; proposedMovementId?: string; level?: number; original: string; status: "context" | "keep" | "adjust" | "replace" | "confirm" | "review"; instruction: string; reason: string; alternatives?: AlternativeId[] };
+export type ResultLine = { key: string; movementId?: string; proposedMovementId?: string; level?: number; original: string; status: "context" | "keep" | "adjust" | "replace" | "confirm" | "review"; instruction: string; reason: string; alternatives?: AlternativeId[]; movementName?: string; substitution?: string; dose?: string; warning?: string; categoryName?: string; libraryLevelId?: string; libraryRuleId?: string };
 export type WodResult = { version: string; gate: "none" | "review" | "urgent" | "emergency"; message: string; dailyAdvice: string; lines: ResultLine[] };
 export type EntryDTO = { id: string; createdAt: string; rawText: string; readiness: string; painBefore: number; completedAt: string | null; result: WodResult; feedback: Feedback | null };
 export type WodAccess = { trialDays: 0 | 7; allowed: boolean; permanent: boolean; source: string; trialEndsAt: string; enabled: boolean };

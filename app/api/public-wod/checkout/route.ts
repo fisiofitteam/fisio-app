@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   try {
     requireOrigin(req); const row = await requireProfile(); await rateLimit(req, "checkout", 10, 3600, row.id);
     if (hasPermanentAccess(row)) return json({ active: true });
-    if (clinicalGate(profileSchema.parse(JSON.parse(row.profileJson)), "none").gate !== "none") throw new PublicWodError(409, "Aclara primero las indicaciones de tu profesional antes de comprar el adaptador.");
+    if (clinicalGate(profileSchema.parse(JSON.parse(row.profileJson)), "none").gate !== "none") throw new PublicWodError(409, "Revisa la pausa de entrenamiento o las señales de alarma indicadas en tu perfil antes de comprar.");
     const config = await getWodAccessConfig();
     if (!config.enabled || !config.stripePriceId || !stripe || !process.env.STRIPE_WEBHOOK_SECRET) throw new PublicWodError(503, "La compra todavía no está disponible. Inténtalo más tarde.");
     if (row.checkoutSessionId) {
