@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hasRole } from "@/lib/auth";
 import { canReadWodHealth, entryDTO, failure, json, PublicWodError, readJson, requireOrigin, requireWodStaff } from "@/lib/public-wod/server";
+import { closeOpenWodCheckout } from "@/lib/public-wod/payments";
 export const dynamic = "force-dynamic";
 const statuses = ["NEW", "CONTACTED", "FOLLOW_UP", "CALL_BOOKED", "WON", "CLOSED"] as const;
 export async function GET(req: NextRequest) {
@@ -52,6 +53,9 @@ export async function DELETE(req: NextRequest) {
     requireOrigin(req); const user = await requireWodStaff();
     if (!hasRole(user, "ceo")) throw new PublicWodError(403, "Solo dirección puede borrar registros.");
     const input = z.object({ id: z.string().min(10).max(80) }).strict().parse(await readJson(req));
+    const row = await prisma.publicWodProfile.findUnique({ where: { id: input.id }, select: { checkoutSessionId: true } });
+    if (!row) throw new PublicWodError(404, "No se encuentra este perfil.");
+    await closeOpenWodCheckout(row);
     await prisma.publicWodProfile.delete({ where: { id: input.id } }); return json({ ok: true });
   } catch (e) { return failure(e); }
 }
