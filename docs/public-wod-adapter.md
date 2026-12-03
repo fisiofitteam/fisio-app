@@ -28,7 +28,7 @@ Al cambiar las orientaciones/descripciones de un nivel, revisar también la preg
 
 ## Inicio y uso en la app
 
-Tras entrar se muestra Inicio, con el próximo WOD, registros pendientes y una guía de tres pasos. La descarga de iPhone enlaza a la ficha oficial de FisioFit App. Android conserva acceso web.
+Tras entrar se muestra Inicio con cuatro botones grandes, siguiendo la pantalla de pacientes: Adaptar WOD, Mis sensaciones, Mi historial y Mi perfil. Mis sensaciones abre el registro pendiente; cada sección permite volver al inicio sin un submenú de pestañas. Se conserva la guía de tres pasos. Las tarjetas de adaptación muestran la propuesta, dosis y observaciones; el motivo técnico sigue guardado para el equipo, pero no se muestra en el resultado público. La descarga de iPhone enlaza a la ficha oficial de FisioFit App. Android conserva acceso web.
 
 La puerta pública `/adaptador-wod/entrar`, enlazada desde la pantalla inicial de la app, permite pegar el enlace personal o solicitar recuperación por email. No utiliza las credenciales de pacientes. La sesión pública válida redirige desde la raíz al adaptador en aperturas posteriores. No requiere cambios del binario nativo ni comparte automáticamente cookies entre Safari y la app. El copiado muestra también el enlace seleccionable si falla el portapapeles.
 
