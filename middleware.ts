@@ -59,7 +59,7 @@ export function middleware(req: NextRequest) {
   }
 
   // Exact public surface for external WOD users. Staff/setup endpoints stay protected.
-  if (pathname === "/adaptador-wod" || pathname === "/adaptador-wod/entrar" || pathname === "/adaptador-wod/privacidad" || pathname === "/adaptador-wod/condiciones" ||
+  if (pathname === "/" || pathname === "/adaptador-wod" || pathname === "/adaptador-wod/entrar" || pathname === "/adaptador-wod/privacidad" || pathname === "/adaptador-wod/condiciones" ||
       /^\/api\/public-wod\/(profile|session|adapt|from-image|feedback|contact|checkout|confirm-payment|community|recover)\/?$/.test(pathname) ||
       pathname === "/api/cron/public-wod-retention") {
     const res = NextResponse.next();

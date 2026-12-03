@@ -9,7 +9,7 @@ export function clinicalGate(profile: ShoulderProfile, safetyToday: string): Pic
   // Ordinary advice does not prohibit training. Only an explicit current pause does.
   const legacyPause = !profile.restrictionScope && /(?:no (?:puedo |debo )?entrenar|no (?:hagas|hacer) ejercicio|reposo (?:absoluto|total)|prohibido entrenar)/i.test(profile.restrictionNotes);
   if (profile.restrictions !== "none" && (profile.restrictionScope === "pause" || legacyPause)) return {gate:"review",message:"Has indicado que tu profesional te ha pedido parar el entrenamiento. Respeta esa pausa. Puedes conservar tu historial y actualizar esta respuesta cuando cambien las indicaciones."};
-  return {gate:"none",message: profile.restrictions !== "none" ? "Tus indicaciones profesionales siguen vigentes. Usa estas propuestas dentro de lo que te hayan permitido; haber recibido consejos no bloquea tu adaptador." : "Adaptaciones de la biblioteca de FisioFit según las variantes que has indicado que toleras. Revisa la respuesta durante y después del entrenamiento."};
+  return {gate:"none",message: profile.restrictions !== "none" ? "Usa estas propuestas dentro de las indicaciones que te haya dado tu profesional." : "Adaptaciones de la biblioteca de FisioFit según las variantes que has indicado que toleras. Revisa la respuesta durante y después del entrenamiento."};
 }
 function groupsFor(category: LibraryCategory, overhead: boolean): Group[] {
   const known = SHOULDER_CATEGORIES.find(c=>c.slug===category.slug);
@@ -52,7 +52,18 @@ export function adaptPublicWod(profile: ShoulderProfile, selfTest: SelfTest | nu
     const reason=[`Biblioteca FisioFit · ${category.name} · ${/^nivel\s*\d+/i.exec(level.name)?.[0] || level.name}.`,learned.reason,lowerToday?"Reducimos un escalón por tus sensaciones de hoy.":"",!answer?"Completa las variantes de Mi perfil para afinar tu punto de partida.":""].filter(Boolean).join(" ");
     if(!rule) return {...base,status:"keep",instruction:"Mantén la variante que ya toleras. No aumentes la carga o el volumen por el hecho de que aparezca en el WOD.",reason};
     if(rule.state==="BLOCKED" && !rule.substitutionText) return {...base,proposedMovementId:undefined,libraryRuleId:rule.id,status:"review",instruction:"Esta pauta limita el gesto y no contiene una sustitución. Consulta este bloque con el equipo.",dose:rule.loadConstraint||undefined,warning:rule.physioWarning||undefined,reason};
-    return {...base,libraryRuleId:rule.id,status:rule.state==="BLOCKED"?"replace":rule.state==="CONDITIONAL"||rule.loadConstraint||rule.substitutionText?"adjust":"keep",instruction:rule.substitutionText || (rule.loadConstraint ? "Mantén el ejercicio con este ajuste de carga o volumen." : "Mantén la variante que ya toleras."),substitution:rule.substitutionText||undefined,dose:rule.loadConstraint||undefined,warning:rule.physioWarning||undefined,reason};
+    const materialText = [rule.substitutionText,rule.loadConstraint,rule.physioWarning].filter(Boolean).join(" ").toLowerCase();
+    const materialChecks = [
+      {id:"box",name:"cajón o banco",test:/caj[oó]n|banco/},
+      {id:"band",name:"banda elástica",test:/banda|goma/},
+      {id:"rings",name:"anillas",test:/anillas|ring rows|ring push/},
+      {id:"dumbbell",name:"mancuernas",test:/mancuerna|dumbbell|dumbell|\bdb\b/},
+      {id:"kettlebell",name:"kettlebell",test:/ket+lebell|kettlebell|\bkb\b/},
+      {id:"abmat",name:"abmat",test:/abmat/},
+    ] as const;
+    const missingMaterial=materialChecks.filter(item=>item.test.test(materialText) && !profile.equipment.includes(item.id) && !(item.id==="abmat" && /sin (?:un )?abmat/.test(materialText)));
+    const materialNote=missingMaterial.length ? `La pauta menciona ${missingMaterial.map(item=>item.name).join(", ")}, que no has marcado en tu material. Si eliges esa variante, necesitas ese material; puedes actualizarlo en Mi perfil.` : "";
+    return {...base,libraryRuleId:rule.id,status:rule.state==="BLOCKED"?"replace":rule.state==="CONDITIONAL"||rule.loadConstraint||rule.substitutionText?"adjust":"keep",instruction:rule.substitutionText || (rule.loadConstraint ? "Mantén el ejercicio con este ajuste de carga o volumen." : "Mantén la variante que ya toleras."),substitution:rule.substitutionText||undefined,dose:rule.loadConstraint||undefined,warning:[rule.physioWarning,materialNote].filter(Boolean).join(" ")||undefined,reason};
   });
   return {version:PUBLIC_WOD_VERSION,...gate,dailyAdvice,lines};
 }

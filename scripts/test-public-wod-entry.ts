@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { middleware } from "../middleware";
-for (const path of ["/adaptador-wod", "/adaptador-wod/entrar", "/api/public-wod/session"]) {
+for (const path of ["/", "/adaptador-wod", "/adaptador-wod/entrar", "/api/public-wod/session"]) {
   const response=middleware(new NextRequest(`https://app.fisiofitteam.com${path}`));
   assert.equal(response.status,200);assert.equal(response.headers.get("location"),null);
   assert.equal(response.headers.get("referrer-policy"),"no-referrer");
