@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Dumbbell, History, MessageCircle, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import Image from "next/image";
+import { Camera, Check, MessageCircle } from "lucide-react";
+import teamLogo from "@/public/brand/fisiofitteam.png";
 import { ALTERNATIVES, WHATSAPP_NUMBER, type AdaptInput, type AlternativeId, type EntryDTO, type Feedback, type ProfileDTO, type SelfTest, type ShoulderProfile } from "@/lib/public-wod/contracts";
 import { clinicalGate } from "@/lib/public-wod/engine";
 import { Onboarding } from "./Onboarding";
@@ -149,7 +151,7 @@ export function PublicWodApp({ videos, accessConfig }: { videos: Record<string, 
       {feedbackId === entry.id && <FeedbackForm key={entry.id} entry={entry} onSave={saveFeedback} busy={busy} />}
     </article>;
   }
-  return <div className="pw-shell"><header className="pw-header"><a href="/adaptador-wod" className="pw-brand"><Dumbbell size={24} /><span>FISIOFIT<span className="pw-yellow">CROSS</span></span></a><span className="pw-free">{profile?.access?.permanent ? "Acceso de por vida" : accessConfig.enabled ? accessConfig.trialDays === 7 ? "Pruébalo 7 días gratis" : "Acceso de por vida" : "Herramienta gratuita"}</span></header>
+  return <div className={`pw-shell${screen === "welcome" || screen === "loading" ? " pw-landing-shell" : ""}`}><header className="pw-header"><a href="/adaptador-wod" className="pw-brand"><Image src={teamLogo} alt="FisioFit Team" width={500} height={500} sizes="(max-width: 650px) 104px, 120px" priority /></a><span className="pw-free">{profile?.access?.permanent ? "Acceso de por vida" : accessConfig.enabled ? accessConfig.trialDays === 7 ? "Pruébalo 7 días gratis" : "Acceso de por vida" : "Herramienta gratuita"}</span></header>
     <main className="pw-main">
       {error && <div className="pw-notice pw-danger" role="alert">{error}<button className="pw-link" onClick={() => setError("")}>Cerrar aviso</button></div>}
       {notice && <div className="pw-notice pw-success" role="status"><Check size={18} />{notice}</div>}
@@ -184,7 +186,7 @@ export function PublicWodApp({ videos, accessConfig }: { videos: Record<string, 
           {deleteConfirm && <div className="pw-notice pw-danger"><p>Se eliminarán tu perfil, respuestas, historial y el acceso asociado. Si compraste el adaptador, conserva tu recibo y contacta con nosotros antes de borrar si necesitas recuperar tu compra posteriormente. Esta acción no se puede deshacer.</p><div className="pw-actions"><button disabled={busy} onClick={() => work(async () => { await api("profile", "DELETE"); setProfile(null); setAccessKey(""); setResult(null); setScreen("welcome"); setDeleteConfirm(false); setNotice("Tu perfil y sus registros se han eliminado."); })}>Confirmar borrado</button><button className="pw-secondary" onClick={() => setDeleteConfirm(false)}>Cancelar</button></div></div>}
         </section>}
       </>}
-      <footer className="pw-footer"><span>FisioFitCross · Entrena con contexto.</span><a href="/adaptador-wod/privacidad">Privacidad</a><a href="/adaptador-wod/condiciones">Condiciones</a></footer>
+      <footer className="pw-footer"><span>FisioFit Team · Entrena con contexto.</span><a href="/adaptador-wod/privacidad">Privacidad</a><a href="/adaptador-wod/condiciones">Condiciones</a></footer>
     </main>
     {screen === "app" && <a className="pw-contact" href={wa("question")} target="_blank" rel="noreferrer" onClick={() => contact("question")}><MessageCircle size={20} />Tengo dudas sobre mi adaptación</a>}
   </div>;

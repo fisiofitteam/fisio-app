@@ -18,3 +18,51 @@
 .pw-faq summary { font-weight:700; cursor:pointer; }
 .pw-recover { margin-top:28px; }
 @media(max-width:640px) { .pw-pricing { grid-template-columns:1fr; gap:16px; } .pw-price-box { padding:22px; } .pw-hero h1 { font-size:42px; } }
+
+/* Reuse the Método logo and Agenda's photo and yellow gradient. */
+.pw-header { padding-top:12px; padding-bottom:12px; }
+.pw-brand { position:relative; display:block; width:120px; height:80px; overflow:hidden; flex:none; }
+.pw-brand img { position:absolute; top:-20px; left:0; display:block; width:120px; height:120px; max-width:none; object-fit:contain; }
+.pw-landing-shell {
+  --pw-accent:#FCD34D;
+  --pw-gradient:linear-gradient(135deg, #FCD34D 0%, #F59E0B 100%);
+  position:relative;
+  isolation:isolate;
+  background:#0A0A0A;
+}
+/* A fixed layer keeps the box photo consistent on mobile without fixed-background quirks. */
+.pw-landing-shell::before {
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(rgba(10,10,10,.72), rgba(10,10,10,.72)), url('/box.jpg') center / cover no-repeat;
+}
+.pw-landing-shell .pw-header { border-color:#ffffff24; }
+.pw-landing-shell .pw-free { background:#FCD34D0D; border-color:#FCD34D55; color:#FCD34D; }
+.pw-landing-shell .pw-hero h1 span,
+.pw-landing-shell .pw-price {
+  background:var(--pw-gradient);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+}
+.pw-landing-shell button:not(.pw-secondary):not(.pw-link),
+.pw-landing-shell .pw-button:not(.pw-secondary),
+.pw-landing-shell .pw-contact { background:var(--pw-gradient); border-color:#FCD34D; }
+.pw-landing-shell .pw-card,
+.pw-landing-shell .pw-feature-grid article {
+  background:rgba(20,20,20,.85);
+  border-color:#ffffff24;
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+.pw-landing-shell .pw-pricing { border-color:#FCD34D55; }
+.pw-landing-shell .pw-price-box { background:linear-gradient(135deg,#FCD34D14,#F59E0B0A); border:1px solid #FCD34D33; }
+.pw-landing-shell .pw-secondary { background:#14141480; }
+@media(max-width:650px) {
+  .pw-header { padding-top:10px; padding-bottom:10px; }
+  .pw-brand { width:104px; height:68px; }
+  .pw-brand img { width:104px; height:104px; top:-18px; }
+}
