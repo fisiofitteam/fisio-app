@@ -547,19 +547,12 @@ function MonthGrid({
                         // en qué fase está cada pieza sin abrirla.
                         const statusMeta = PIECE_STATUS_BADGE[dp.piece.status] ?? { icon: "•", label: dp.piece.status, color: "#737373" };
                         const goals = parseGoals(dp.piece.goals);
-                        // Las historias no abren editor — con la idea
-                        // principal en el calendario basta. Si es story
-                        // renderizamos un <div> en vez de <Link> para que
-                        // el click no navegue; conserva drag/borrar/mover.
-                        const isStory = dp.piece.format === "story";
-                        const TileTag: any = isStory ? "div" : Link;
-                        const tileProps: any = isStory
-                          ? {}
-                          : { href: `/fisio/contenido/pieza/${dp.piece.id}` };
+                        // Todas las piezas abren su ficha, incluidas las historias,
+                        // para acceder al guion y al enlace del archivo final.
                         return (
-                          <TileTag
+                          <Link
                             key={dp.piece.id}
-                            {...tileProps}
+                            href={`/fisio/contenido/pieza/${dp.piece.id}`}
                             onClick={(e: any) => e.stopPropagation()}
                             draggable
                             onDragStart={(e: any) => {
@@ -642,7 +635,7 @@ function MonthGrid({
                                 ))}
                               </div>
                             )}
-                          </TileTag>
+                          </Link>
                         );
                       })}
                     </div>
