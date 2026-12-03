@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import { EQUIPMENT, EQUIPMENT_LABELS, GROUPS, SAFETY_FLAGS, TOLERANCES, type ShoulderProfile } from "@/lib/public-wod/contracts";
+import { SHOULDER_CATEGORIES, type Calibration } from "@/lib/public-wod/calibration";
+import { EQUIPMENT, EQUIPMENT_LABELS, GROUPS, SAFETY_FLAGS, type ShoulderProfile } from "@/lib/public-wod/contracts";
 
-export function Onboarding({ initial, onSave, onCancel, busy }: { initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) => void; onCancel: () => void; busy: boolean }) {
-  const [step, setStep] = useState(0);
+export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }: { initialStep?: number; initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) => void; onCancel: () => void; busy: boolean }) {
+  const [step, setStep] = useState(initialStep);
   const [health, setHealth] = useState(!!initial);
   const [adult, setAdult] = useState(!!initial);
   const [none, setNone] = useState(initial?.safetyFlags.length === 0);
@@ -14,8 +15,10 @@ export function Onboarding({ initial, onSave, onCancel, busy }: { initial?: Shou
   const [timing, setTiming] = useState<string[]>(initial?.timing || []);
   const [diagnosis, setDiagnosis] = useState(initial?.diagnosis || "");
   const [restrictions, setRestrictions] = useState(initial?.restrictions || "");
+  const [restrictionScope, setRestrictionScope] = useState<ShoulderProfile["restrictionScope"]>(initial?.restrictionScope || (initial?.restrictions !== "none" ? "unsure" : undefined));
+  const [restrictedGroups, setRestrictedGroups] = useState<string[]>(initial?.restrictedGroups || []);
+  const [calibration, setCalibration] = useState<Calibration>(initial?.calibration || {});
   const [restrictionNotes, setRestrictionNotes] = useState(initial?.restrictionNotes || "");
-  const [groups, setGroups] = useState<Record<string, string>>(initial?.groups || {});
   const [trainingDays, setTrainingDays] = useState(initial?.trainingDays?.toString() || "");
   const [experience, setExperience] = useState(initial?.experience || "");
   const [equipment, setEquipment] = useState<string[]>(initial?.equipment || []);
@@ -27,10 +30,10 @@ export function Onboarding({ initial, onSave, onCancel, busy }: { initial?: Shou
   const [marketing, setMarketing] = useState(false);
   const titles = ["Primero, tu situación", "Cuéntanos qué notas", "Cómo responde tu hombro", "Tu entrenamiento", initial ? "Tu objetivo" : "Guarda tu perfil"];
   const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
-  const valid = [health && adult && (none || flags.length > 0) && !flags.length, !!side && !!duration && !!onset && timing.length > 0 && !!restrictions,
-    GROUPS.every(g => !!groups[g.id]), trainingDays !== "" && !!experience, goal.trim().length >= 3 && !!intent && (!!initial || (name.trim().length >= 2 && /^\+[1-9]\d{7,14}$/.test(phone)))][step];
+  const valid = [health && adult && (none || flags.length > 0) && !flags.length, !!side && !!duration && !!onset && timing.length > 0 && !!restrictions && (restrictions === "none" || restrictionScope !== "movements" || restrictedGroups.length > 0),
+    SHOULDER_CATEGORIES.every(c => !!calibration[c.slug]), trainingDays !== "" && !!experience, goal.trim().length >= 3 && !!intent && (!!initial || (name.trim().length >= 2 && /^\+[1-9]\d{7,14}$/.test(phone)))][step];
   function save() {
-    const profile = { adult: true, side, duration, onset, timing, diagnosis, restrictions, restrictionNotes, groups, trainingDays: Number(trainingDays), experience, equipment, goal, tried, intent, safetyFlags: flags, safetyReviewed: true } as ShoulderProfile;
+    const profile = { adult: true, side, duration, onset, timing, diagnosis, restrictions, restrictionScope, restrictedGroups, restrictionNotes, calibration, groups: Object.fromEntries(GROUPS.map(g => { const answers = SHOULDER_CATEGORIES.filter(c => c.group === g.id).map(c => calibration[c.slug]); return [g.id, answers.includes("none") ? "pain" : answers.includes("unknown") ? "unknown" : answers.every(a => a === "comfortable") ? "comfortable" : "dose"]; })), trainingDays: Number(trainingDays), experience, equipment, goal, tried, intent, safetyFlags: flags, safetyReviewed: true } as ShoulderProfile;
     onSave({ profile, name, phone, marketingConsent: marketing, healthConsent: health });
   }
   return <section className="pw-card pw-onboarding">
@@ -54,10 +57,18 @@ export function Onboarding({ initial, onSave, onCancel, busy }: { initial?: Shou
         <label>¿Cómo empezó?<select value={onset} onChange={e => setOnset(e.target.value as typeof onset)} required><option value="">Selecciona</option><option value="gradual">Poco a poco</option><option value="movement">Con un movimiento concreto</option><option value="trauma">Tras un golpe o lesión ya valorados</option><option value="unknown">No lo sé</option></select></label>
         <fieldset><legend>¿Cuándo lo notas? Puedes marcar varias.</legend><div className="pw-options">{[["during", "Durante el entrenamiento"], ["after", "Después"], ["nextday", "Al día siguiente"], ["rest", "También en reposo"]].map(([value, label]) => <label key={value} className="pw-check"><input type="checkbox" checked={timing.includes(value)} onChange={() => setTiming(toggle(timing, value))} />{label}</label>)}</div></fieldset>
         <label>¿Te han dado algún diagnóstico? <span className="pw-muted">Opcional</span><input maxLength={600} value={diagnosis} onChange={e => setDiagnosis(e.target.value)} placeholder="Si no tienes diagnóstico, puedes dejarlo vacío" /></label>
-        <label>¿Tienes restricciones indicadas por un profesional?<select value={restrictions} onChange={e => setRestrictions(e.target.value as typeof restrictions)} required><option value="">Selecciona</option><option value="none">No</option><option value="yes">Sí</option><option value="unsure">No estoy seguro</option></select></label>
-        {restrictions && restrictions !== "none" && <><label>¿Qué te han indicado?<textarea maxLength={600} value={restrictionNotes} onChange={e => setRestrictionNotes(e.target.value)} /></label><p className="pw-notice">Guardaremos tu contexto, pero necesitaremos aclarar esas indicaciones antes de generar cambios automáticos.</p></>}
+        <label>¿Qué te ha indicado tu profesional sobre entrenar?<select value={restrictions === "none" ? "none" : restrictions ? restrictionScope || "unsure" : ""} onChange={e => { setRestrictions(e.target.value === "none" ? "none" : "yes"); setRestrictionScope(e.target.value === "none" ? undefined : e.target.value as ShoulderProfile["restrictionScope"]); }} required><option value="">Selecciona</option><option value="none">No tengo indicaciones concretas</option><option value="advice">Puedo entrenar, ajustando carga o molestias</option><option value="movements">Debo evitar algunos movimientos concretos</option><option value="pause">Me ha indicado parar de entrenar de momento</option><option value="unsure">Tengo indicaciones, pero no sé cómo aplicarlas</option></select></label>
+        {restrictions && restrictions !== "none" && <>
+          {restrictionScope === "movements" && <fieldset><legend>¿Qué grupos te ha indicado evitar?</legend>{GROUPS.map(g => <label className="pw-check" key={g.id}><input type="checkbox" checked={restrictedGroups.includes(g.id)} onChange={() => setRestrictedGroups(toggle(restrictedGroups,g.id))} />{g.name}</label>)}</fieldset>}
+          <label>Cuéntanos la indicación <span className="pw-muted">Opcional</span><textarea maxLength={600} value={restrictionNotes} onChange={e => setRestrictionNotes(e.target.value)} placeholder="Por ejemplo: bajar cargas, evitar un gesto concreto…" /></label>
+          <p className="pw-muted">{restrictionScope === "pause" ? "Respetaremos esa pausa. Puedes guardar tu perfil y volver cuando te permitan entrenar." : "Puedes seguir usando el adaptador. Las recomendaciones habituales no bloquean tu acceso; respeta siempre las limitaciones concretas de tu profesional."}</p>
+        </>}
       </>}
-      {step === 2 && <><p>Piensa en cómo te ha ido recientemente. No necesitas probar estos movimientos ahora.</p>{GROUPS.map(group => <fieldset key={group.id} className="pw-pattern"><legend>{group.name}</legend><p className="pw-muted">{group.examples}</p><div className="pw-options">{TOLERANCES.map(option => <label key={option.id} className={`pw-choice ${groups[group.id] === option.id ? "selected" : ""}`}><input type="radio" name={group.id} checked={groups[group.id] === option.id} onChange={() => setGroups({ ...groups, [group.id]: option.id })} />{option.label}</label>)}</div></fieldset>)}</>}
+      {step === 2 && <><p>Elige lo que ya haces y toleras en cada tipo de ejercicio. No necesitas probar nada ahora. Si dudas entre dos opciones, elige la más sencilla.</p>
+        {SHOULDER_CATEGORIES.map(category => <fieldset key={category.slug} className="pw-pattern"><legend>{category.name}</legend><p className="pw-muted">{category.examples}</p>
+          <label>¿Qué puedes hacer actualmente?<select value={calibration[category.slug] || ""} onChange={e => setCalibration({...calibration,[category.slug]:e.target.value})} required><option value="">Selecciona tu punto de partida</option>{category.options.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}<option value="comfortable">Todo este grupo, sin molestias ni limitaciones</option><option value="none">Todavía me molesta incluso la variante más sencilla</option><option value="unknown">No lo hago / no sé qué variante tolero</option></select></label>
+          {category.options.filter(o => o.id === calibration[category.slug]).map(o => <p className="pw-calibration-detail" key={o.id}>{o.detail}</p>)}
+        </fieldset>)}<p className="pw-muted">Estas respuestas eligen pautas de entrenamiento de nuestra biblioteca. No equivalen a una valoración clínica.</p></>}
       {step === 3 && <>
         <label>¿Cuántos días entrenas a la semana?<select value={trainingDays} onChange={e => setTrainingDays(e.target.value)} required><option value="">Selecciona</option>{Array.from({ length: 8 }, (_, n) => <option value={n} key={n}>{n === 0 ? "Ahora no estoy entrenando" : n}</option>)}</select></label>
         <label>¿Cuánto tiempo llevas haciendo crosstraining?<select value={experience} onChange={e => setExperience(e.target.value as typeof experience)} required><option value="">Selecciona</option><option value="new">Menos de un año</option><option value="1to3">Entre uno y tres años</option><option value="over3">Más de tres años</option></select></label>

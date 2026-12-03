@@ -4,24 +4,33 @@ Herramienta para personas externas: acceso permanente por compra única de 27 �
 
 ## Recorrido
 
-Perfil con nombre, teléfono, consentimiento sanitario, situación del hombro, cuatro grupos de movimiento, equipo disponible y objetivo. El consentimiento comercial es opcional y separado. Se guarda un perfil externo, sin crear pacientes ni asignar niveles clínicos del servicio.
+Perfil con nombre, teléfono, consentimiento sanitario, situación del hombro, cinco familias de ejercicios de hombro (overhead, empuje vertical, empuje horizontal, gimnásticos de empuje y de tracción), equipo disponible y objetivo. El consentimiento comercial es opcional y separado. Se guarda un perfil externo, sin crear pacientes ni asignar niveles clínicos del servicio.
 
-El usuario indica semáforo y dolor previo, pega un WOD o sube foto/captura, revisa el texto y obtiene una propuesta por línea. Los movimientos no reconocidos o ambiguos se conservan y piden aclaración. Las alternativas requieren confirmación de tolerancia previa y equipo disponible; no heredan kilos o repeticiones del original. El autotest de cuatro pruebas existente es opcional y no diagnostica ni desbloquea cargas.
+El usuario indica semáforo y dolor previo, pega un WOD o sube foto/captura, revisa el texto y obtiene una propuesta por línea. Los movimientos no reconocidos o ambiguos se conservan y piden aclaración. Las respuestas sobre variantes ya toleradas se calibran con las descripciones de los niveles de la biblioteca. El servidor lee `MovementCategory` / `CategoryLevelRule` en cada adaptación y conserva sustitución, carga/volumen y observación del equipo. No convierte porcentajes a kilos ni inventa equivalencias. El autotest de cuatro pruebas existente es opcional y no diagnostica ni desbloquea cargas.
 
 Cada WOD conserva su perfil de partida, entrada, resultado y versión del motor. El registro posterior recoge dolor, respuesta general, esfuerzo opcional y, por ejercicio, si hizo lo propuesto, otra variante/dosis o lo omitió y si hubo molestias. La respuesta del día siguiente se habilita tras 18 horas desde el primer registro de finalización. El historial es paginado y persiste entre visitas.
 
 ## Regla de ajuste inicial
 
-El motor usa tres estados internos por movimiento: pedir alternativa, ajustar exigencia y mantener dosis previamente tolerada. No son niveles de paciente ni una progresión clínica validada.
+El punto de partida por familia está en `lib/public-wod/calibration.ts`, transcrito de las orientaciones de nivel existentes a preguntas sobre variantes toleradas. Se resuelve el número de nivel de su nombre, no su campo `order` (hay saltos en la biblioteca). No se crea una ficha de paciente ni se atribuye un diagnóstico. Las reglas se leen en vivo: la interfaz no copia las sustituciones del catálogo.
 
-- El dolor marcado en un ejercicio reduce un paso solo en ese movimiento realizado como se propuso.
-- Un empeoramiento general reduce por prudencia los movimientos realizados, sin atribuir la causa a uno concreto.
-- Se considera empeoramiento también dolor posterior ≥5/10 o aumento ≥2 puntos posterior/al día siguiente respecto al previo.
-- Tres registros consecutivos favorables, con dolor previo/posterior/al día siguiente ≤2/10 y respuesta al día siguiente igual o mejor, recuperan un paso como máximo hasta la tolerancia declarada.
-- Sin respuesta al día siguiente, o si cambió/omitió el ejercicio, no hay crédito para progresar ese movimiento. No se aprende del original cuando se realizó un sustituto.
-- La evolución se calcula con los últimos 100 WODs finalizados, ordenados por finalización. Al llegar a la necesidad de alternativa no se reintroduce automáticamente el movimiento que molestó. La revisión profesional puede ser necesaria.
+- Cada movimiento conserva el nivel y la regla utilizados en su resultado, además del perfil de partida.
+- Una recomendación habitual del profesional permite continuar. Una prohibición concreta se aplica al grupo seleccionado; una pausa explícita de entrenamiento o señales de alarma mantienen el bloqueo pertinente.
+- El semáforo rojo, dolor previo ≥5 o un autotest molesto relevante reducen un escalón para ese entrenamiento; verde no concede un ascenso.
+- El dolor marcado reduce un paso solo en ese movimiento realizado como se propuso. Un empeoramiento general reduce por prudencia los movimientos realizados, sin atribuirles causalidad.
+- Tres registros favorables con respuesta al día siguiente permiten recuperar un paso, sin superar lo que el usuario declaró tolerar. Los cortes de dolor del módulo `learning.ts` siguen siendo parámetros del producto, no un protocolo clínico validado.
+- Se utiliza la identidad `library:<movementId>` para conservar el aprendizaje de ese movimiento al cambiar su variante. Las sesiones marcadas como cambiadas u omitidas no cuentan para progresar. Los registros del motor anterior se conservan y no se reinterpretan como niveles de biblioteca.
+- Las respuestas «no sé» y «me molesta incluso la variante más sencilla» piden aclaración solo para esa familia. El resto del WOD sigue disponible.
+- Los niveles de rodilla y lumbar no se aplican por defecto desde un cuestionario de hombro. Los movimientos de esas familias conservan la variante habitual, con indicación de tolerancia; no reciben un nivel clínico ajeno.
+- Si falta un nivel esperado o una regla bloquea sin sustitución, se informa en esa línea; no se inventa una alternativa.
 
-Estos umbrales son valores conservadores del producto, revisables por el responsable clínico. No se presenta evidencia de que tres registros, 18 horas o estos cortes validen una progresión de crosstraining. Las recomendaciones son cualitativas: no prescriben kilos, porcentajes o dosis nuevas.
+Al cambiar las orientaciones/descripciones de un nivel, revisar también la pregunta correspondiente en `calibration.ts`. La calibración inicial usa el criterio de producto solicitado por dirección y necesita seguimiento clínico de sus resultados.
+
+## Inicio y uso en la app
+
+Tras entrar se muestra Inicio, con el próximo WOD, registros pendientes y una guía de tres pasos. La descarga de iPhone enlaza a la ficha oficial de FisioFit App. Android conserva acceso web.
+
+La puerta pública `/adaptador-wod/entrar`, enlazada desde la pantalla inicial de la app, permite pegar el enlace personal o solicitar recuperación por email. No utiliza las credenciales de pacientes. La sesión pública válida redirige desde la raíz al adaptador en aperturas posteriores. No requiere cambios del binario nativo ni comparte automáticamente cookies entre Safari y la app. El copiado muestra también el enlace seleccionable si falla el portapapeles.
 
 La vigilancia de la respuesta posterior/al día siguiente y la reducción de repeticiones/ritmo o el aumento de descansos se apoyan de forma general en [NHS Inform: ejercicios de hombro](https://www.nhsinform.scot/illnesses-and-conditions/muscle-bone-and-joints/arm-shoulder-and-hand-problems-and-conditions/exercises-for-shoulder-problems/). Las señales de consulta se contrastaron con [NHS: dolor de hombro](https://www.nhs.uk/symptoms/shoulder-pain/). Estas fuentes no validan este algoritmo ni sus sustituciones para WODs.
 
@@ -60,7 +69,7 @@ No ejecutar `prisma db push` sobre producción para esta entrega. La migración 
 
 ## Verificación de esta entrega
 
-- `node --import tsx scripts/test-public-wod.ts`: reglas, señales, ambigüedad, alternativas, ajustes por movimiento y progresión con respuesta diferida.
+- `node --import tsx scripts/test-public-wod.ts`: reglas de biblioteca, calibración por ordinal, BMU, indicaciones profesionales delimitadas, aprendizaje por movimiento, acceso privado en app y validación.
 - `node --import tsx scripts/test-public-wod-api.ts`: origen, autenticación, pertenencia, duplicados, consentimiento, acceso por rol, feedback diferido y revocación/borrado.
 - Regresión: scripts `test-wod-readiness-api.ts`, `test-wod-readiness-rules.cjs` y `test-wod-readiness-client.cjs` existentes.
 - Migración ejecutada dos veces y borrado en cascada comprobado en PostgreSQL local aislado (PGlite).

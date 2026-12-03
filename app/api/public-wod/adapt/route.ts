@@ -2,6 +2,7 @@ import { canAdaptWod } from "@/lib/public-wod/access-server";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { adaptSchema, profileSchema, selfTestSchema } from "@/lib/public-wod/contracts";
+import { getPublicWodCatalog } from "@/lib/public-wod/catalog-server";
 import { adaptPublicWod } from "@/lib/public-wod/engine";
 import type { LearningRecord } from "@/lib/public-wod/learning";
 import { PublicWodError, entryDTO, failure, json, rateLimit, readJson, requireOrigin, requireProfile, touchProfile } from "@/lib/public-wod/server";
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
     const selfTest = row.selfTestJson ? selfTestSchema.parse(JSON.parse(row.selfTestJson)) : null;
     const previous = await prisma.publicWodEntry.findMany({ where: { profileId: row.id, feedbackJson: { not: null }, completedAt: { not: null }, ...(input.entryId ? { id: { not: input.entryId } } : {}) }, orderBy: [{ completedAt: "desc" }, { id: "desc" }], take: 100 });
     const history: LearningRecord[] = previous.reverse().map(entry => ({ input: JSON.parse(entry.inputJson), result: JSON.parse(entry.resultJson), feedback: JSON.parse(entry.feedbackJson!) }));
-    const result = adaptPublicWod(profile, selfTest, input, history);
+    const result = adaptPublicWod(profile, selfTest, input, history, await getPublicWodCatalog());
     const data = { rawText: input.rawText, readiness: input.readiness, inputJson: JSON.stringify(input), profileSnapshot: JSON.stringify({ profile, selfTest }), resultJson: JSON.stringify(result), engineVersion: result.version };
     let entry;
     if (input.entryId) {
