@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "FisioFit App",
   description: "Readaptación para atletas de CrossFit",
   manifest: "/manifest.json",
+  verification: {
+    google: "JjPPGwn_2O_ufaks7IntSKfqVzmD2XgwTzaPfsfkuTc",
+  },
   icons: {
     icon: [
       { url: "/icon-192.svg", type: "image/svg+xml" },
