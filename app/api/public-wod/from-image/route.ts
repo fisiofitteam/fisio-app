@@ -1,3 +1,4 @@
+import { canAdaptWod } from "@/lib/public-wod/access-server";
 import { NextRequest } from "next/server";
 import { readWodImage, WodImageError } from "@/lib/wod-image";
 import { PublicWodError, failure, json, rateLimit, requireOrigin, requireProfile } from "@/lib/public-wod/server";
@@ -6,6 +7,7 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   try {
     requireOrigin(req); const profile = await requireProfile();
+    if (!await canAdaptWod(profile)) return json({ error: "Activa el acceso permanente con tu compra o el código de la comunidad para adaptar nuevos WODs.", accessRequired: true }, 402);
     await rateLimit(req, "image-profile", 12, 3600, profile.id);
     await rateLimit(req, "image-ip", 30, 3600);
     if (!req.headers.get("content-type")?.startsWith("multipart/form-data")) throw new PublicWodError(415, "Envía una imagen.");

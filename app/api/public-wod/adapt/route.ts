@@ -1,3 +1,4 @@
+import { canAdaptWod } from "@/lib/public-wod/access-server";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { adaptSchema, profileSchema, selfTestSchema } from "@/lib/public-wod/contracts";
@@ -7,7 +8,8 @@ import { PublicWodError, entryDTO, failure, json, rateLimit, readJson, requireOr
 export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
-    requireOrigin(req); const row = await requireProfile(); await rateLimit(req, "adapt", 40, 3600, row.id);
+    requireOrigin(req); const row = await requireProfile();
+    if (!await canAdaptWod(row)) return json({ error: "Activa el acceso permanente con tu compra o el código de la comunidad para adaptar nuevos WODs.", accessRequired: true }, 402); await rateLimit(req, "adapt", 40, 3600, row.id);
     const input = adaptSchema.parse(await readJson(req));
     const profile = profileSchema.parse(JSON.parse(row.profileJson));
     const selfTest = row.selfTestJson ? selfTestSchema.parse(JSON.parse(row.selfTestJson)) : null;

@@ -6,6 +6,9 @@ import { getActiveProfessional, hasAnyRole } from "@/lib/auth";
 import { type PublicWodEntry, type PublicWodProfile } from "@prisma/client";
 import { type EntryDTO, type ProfileDTO, profileSchema, selfTestSchema } from "./contracts";
 
+import { accessState, hasPermanentAccess } from "./access";
+import { getWodAccessConfig } from "./access-server";
+
 export const COOKIE = "fisio-public-wod";
 const SESSION_SECONDS = 180 * 86400;
 export const PRIVATE_HEADERS = { "Cache-Control": "private, no-store, max-age=0", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
@@ -46,7 +49,7 @@ export async function requireProfile() {
   const token = cookies().get(COOKIE)?.value;
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PublicWodError(401, "Abre tu enlace de acceso o crea tu perfil para continuar.");
   const profile = await prisma.publicWodProfile.findUnique({ where: { tokenHash: hashToken(token) } });
-  if (!profile || profile.expiresAt <= new Date()) throw new PublicWodError(401, "Tu acceso ha caducado. Abre un enlace válido o crea un nuevo perfil.");
+  if (!profile || (!hasPermanentAccess(profile) && profile.expiresAt <= new Date())) throw new PublicWodError(401, "Tu acceso ha caducado. Abre un enlace válido o crea un nuevo perfil.");
   return profile;
 }
 export async function touchProfile(id: string) {
@@ -58,9 +61,10 @@ export function entryDTO(row: PublicWodEntry): EntryDTO {
   return { id: row.id, createdAt: row.createdAt.toISOString(), rawText: row.rawText, readiness: row.readiness, painBefore: JSON.parse(row.inputJson).painBefore, completedAt: row.completedAt?.toISOString() || null, result: JSON.parse(row.resultJson), feedback: row.feedbackJson ? JSON.parse(row.feedbackJson) : null };
 }
 export async function profileDTO(row: PublicWodProfile, offset = 0): Promise<ProfileDTO> {
+  const config = await getWodAccessConfig();
   const entries = await prisma.publicWodEntry.findMany({ where: { profileId: row.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: 21 });
   return { id: row.id, name: row.name, phone: row.phone, profile: profileSchema.parse(JSON.parse(row.profileJson)), selfTest: row.selfTestJson ? selfTestSchema.parse(JSON.parse(row.selfTestJson)) : null,
-    marketingConsent: !!row.marketingConsentAt, entries: entries.slice(0, 20).map(entryDTO), hasMore: entries.length > 20 };
+    marketingConsent: !!row.marketingConsentAt, access: accessState(row, config.enabled, new Date(), config.trialDays), accessEmail: row.accessEmail || null, entries: entries.slice(0, 20).map(entryDTO), hasMore: entries.length > 20 };
 }
 export async function rateLimit(req: NextRequest, action: string, limit: number, seconds: number, profileId?: string) {
   const ip = req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";

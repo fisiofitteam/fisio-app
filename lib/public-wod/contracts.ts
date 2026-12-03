@@ -98,4 +98,5 @@ export type Feedback = z.infer<typeof feedbackSchema>;
 export type ResultLine = { key: string; movementId?: string; proposedMovementId?: string; level?: number; original: string; status: "context" | "keep" | "adjust" | "replace" | "confirm" | "review"; instruction: string; reason: string; alternatives?: AlternativeId[] };
 export type WodResult = { version: string; gate: "none" | "review" | "urgent" | "emergency"; message: string; dailyAdvice: string; lines: ResultLine[] };
 export type EntryDTO = { id: string; createdAt: string; rawText: string; readiness: string; painBefore: number; completedAt: string | null; result: WodResult; feedback: Feedback | null };
-export type ProfileDTO = { id: string; name: string; phone: string; profile: ShoulderProfile; selfTest: SelfTest | null; marketingConsent: boolean; entries: EntryDTO[]; hasMore: boolean };
+export type WodAccess = { trialDays: 0 | 7; allowed: boolean; permanent: boolean; source: string; trialEndsAt: string; enabled: boolean };
+export type ProfileDTO = { id: string; name: string; phone: string; profile: ShoulderProfile; selfTest: SelfTest | null; marketingConsent: boolean; access: WodAccess; accessEmail: string | null; entries: EntryDTO[]; hasMore: boolean };
