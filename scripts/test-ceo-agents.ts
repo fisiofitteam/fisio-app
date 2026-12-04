@@ -79,11 +79,10 @@ async function main() {
   await assert.rejects(callGrok(body, "synthetic", response({ ...output, model: "different-model" })), (e: any) => e.code === "provider_model_changed");
   await assert.rejects(callGrok(body, "synthetic", response({ ...output, output: [{ type: "function_call", name: "transfer" }] })), (e: any) => e.code === "provider_unexpected_tool");
   const dir = mkdtempSync(path.join(process.cwd(), "node_modules/.ceo-agents-test-"));
-  // Select the isolated models explicitly; future models can follow them in the schema.
-  const models = [...readFileSync("prisma/schema.production.prisma", "utf8").matchAll(/^model (?:CeoAgent\w+|CeoBusinessMemory)\s*\{[\s\S]*?^\}/gm)].map(match => match[0]).join("\n");
+  const models = readFileSync("prisma/schema.production.prisma", "utf8").split("// Business agents:")[1];
   assert(models && !models.includes("model Patient"));
   const schema = path.join(dir, "schema.prisma"), dbPath = path.join(dir, "synthetic.db");
-  writeFileSync(schema, `generator client {\n provider = "prisma-client-js"\n output = "${dir}/client"\n}\ndatasource db {\n provider = "sqlite"\n url = "file:${dbPath}"\n}\n// Business agents:\n${models}`);
+  writeFileSync(schema, `generator client {\n provider = "prisma-client-js"\n output = "${dir}/client"\n}\ndatasource db {\n provider = "sqlite"\n url = "file:${dbPath}"\n}\n// Business agents:${models}`);
   for (const args of [["generate", "--schema", schema], ["db", "push", "--schema", schema, "--skip-generate"]]) {
     const result = spawnSync(path.resolve("node_modules/.bin/prisma"), args, { encoding: "utf8", timeout: 60000 });
     assert.equal(result.status, 0, result.stderr);

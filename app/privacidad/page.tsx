@@ -54,7 +54,7 @@ export default function PrivacidadPage() {
           Política de Privacidad
         </h1>
         <p style={{ color: "#737373", marginTop: 0, marginBottom: 32, fontSize: 13 }}>
-          Última actualización: 4 de diciembre de 2026
+          Última actualización: 2 de diciembre de 2026
         </p>
 
         <Section title="1. Quién es el responsable del tratamiento">
@@ -130,23 +130,6 @@ export default function PrivacidadPage() {
           </ul>
         </Section>
 
-        <Section title="Acceso con Google, Apple o correo">
-          <p>Si eliges entrar con Google o Apple, recibimos un identificador de tu cuenta,
-            tu correo y, cuando el proveedor lo facilita, tu nombre. Apple puede facilitar
-            una dirección de correo de retransmisión que oculta tu dirección personal.
-            Este acceso no nos facilita tu teléfono ni tu contraseña de Google o Apple.</p>
-          <p>También puedes acceder mediante un código enviado a tu correo a través de Resend.
-            Los códigos caducan a los diez minutos. La sesión de acceso rápido dura hasta
-            noventa días; puedes cerrarla desde las opciones de acceso.</p>
-          <p>Guardamos el nombre y el teléfono que nos facilitas para tus consultas y para
-            completar futuras reservas. El permiso para recibir comunicaciones comerciales
-            por WhatsApp es opcional, se solicita por separado y puedes retirarlo desde tu
-            perfil. Retirarlo no impide usar el adaptador ni reservar una cita.</p>
-          <p>Puedes gestionar o eliminar tu cuenta de acceso desde <Link href="/acceder">Tu cuenta FisioFit</Link>.
-            Si tienes un historial vinculado en el adaptador, primero debes eliminar ese perfil
-            desde el propio adaptador. La eliminación del acceso no cancela tus citas.</p>
-        </Section>
-
         <Section title="3. Para qué usamos tus datos">
           <ol>
             <li>
@@ -173,8 +156,8 @@ export default function PrivacidadPage() {
             </li>
           </ol>
           <p>
-            <strong>No vendemos tus datos a terceros.</strong> Las comunicaciones comerciales
-            por WhatsApp requieren el permiso opcional indicado arriba. No hay tracking publicitario en la app.
+            <strong>NO usamos tus datos para publicidad ni los vendemos a
+            terceros.</strong> No hay tracking publicitario en la app.
           </p>
         </Section>
 

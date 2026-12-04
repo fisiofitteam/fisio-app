@@ -1,4 +1,3 @@
-import { identityAccount } from "@/lib/identity/session";
 import { createHash, randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
@@ -48,11 +47,8 @@ export async function readJson(req: NextRequest, max = 18000): Promise<unknown> 
 }
 export async function requireProfile() {
   const token = cookies().get(COOKIE)?.value;
-  let profile = token && /^[A-Za-z0-9_-]{43}$/.test(token) ? await prisma.publicWodProfile.findUnique({ where: { tokenHash: hashToken(token) } }) : null;
-  if (!profile) {
-    const account = await identityAccount();
-    if (account?.wodProfileId) profile = await prisma.publicWodProfile.findUnique({ where: { id: account.wodProfileId } });
-  }
+  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PublicWodError(401, "Abre tu enlace de acceso o crea tu perfil para continuar.");
+  const profile = await prisma.publicWodProfile.findUnique({ where: { tokenHash: hashToken(token) } });
   if (!profile || (!hasPermanentAccess(profile) && profile.expiresAt <= new Date())) throw new PublicWodError(401, "Tu acceso ha caducado. Abre un enlace válido o crea un nuevo perfil.");
   return profile;
 }

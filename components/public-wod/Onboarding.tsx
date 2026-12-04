@@ -1,10 +1,9 @@
 "use client";
-import type { IdentityContact } from "@/components/identity/IdentityAccess";
 import { useState } from "react";
 import { SHOULDER_CATEGORIES, type Calibration } from "@/lib/public-wod/calibration";
 import { EQUIPMENT, EQUIPMENT_LABELS, GROUPS, SAFETY_FLAGS, type ShoulderProfile } from "@/lib/public-wod/contracts";
 
-export function Onboarding({ initial, onSave, onCancel, busy, initialContact, initialStep = 0 }: { initialContact?: IdentityContact | null; initialStep?: number; initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) => void; onCancel: () => void; busy: boolean }) {
+export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }: { initialStep?: number; initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) => void; onCancel: () => void; busy: boolean }) {
   const [step, setStep] = useState(initialStep);
   const [health, setHealth] = useState(!!initial);
   const [adult, setAdult] = useState(!!initial);
@@ -26,9 +25,9 @@ export function Onboarding({ initial, onSave, onCancel, busy, initialContact, in
   const [goal, setGoal] = useState(initial?.goal || "");
   const [tried, setTried] = useState(initial?.tried || "");
   const [intent, setIntent] = useState(initial?.intent || "");
-  const [name, setName] = useState(initialContact?.name || "");
-  const [phone, setPhone] = useState(initialContact?.phone || "+34");
-  const [marketing, setMarketing] = useState(initialContact?.marketingConsent || false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("+34");
+  const [marketing, setMarketing] = useState(false);
   const titles = ["Primero, tu situación", "Cuéntanos qué notas", "Cómo responde tu hombro", "Tu entrenamiento", initial ? "Tu objetivo" : "Guarda tu perfil"];
   const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
   const valid = [health && adult && (none || flags.length > 0) && !flags.length, !!side && !!duration && !!onset && timing.length > 0 && !!restrictions && (restrictions === "none" || restrictionScope !== "movements" || restrictedGroups.length > 0),
@@ -79,10 +78,10 @@ export function Onboarding({ initial, onSave, onCancel, busy, initialContact, in
         <label>¿Qué te gustaría volver a hacer con confianza?<textarea value={goal} onChange={e => setGoal(e.target.value)} maxLength={400} minLength={3} required placeholder="Por ejemplo: volver a hacer snatch sin estar pendiente del hombro" /></label>
         <label>¿Qué has probado hasta ahora? <span className="pw-muted">Opcional</span><textarea value={tried} onChange={e => setTried(e.target.value)} maxLength={600} /></label>
         <label>¿Qué necesitas en este momento?<select value={intent} onChange={e => setIntent(e.target.value as typeof intent)} required><option value="">Selecciona</option><option value="adapt">Orientarme con mis entrenamientos</option><option value="help">También quiero que me contactéis para hablar de mi recuperación</option><option value="unsure">Todavía no lo sé</option></select></label>
-        {!initial && <><div className="pw-divider" /><p>Guarda tu perfil para volver con el siguiente WOD. Recordaremos tus datos para que no tengas que repetirlos.</p>
+        {!initial && <><div className="pw-divider" /><p>Guarda tu perfil para volver con el siguiente WOD. Recibirás un enlace personal de acceso en pantalla.</p>
           <label>Tu nombre<input autoComplete="given-name" value={name} onChange={e => setName(e.target.value)} minLength={2} maxLength={100} required /></label>
           <label>WhatsApp con prefijo internacional<input type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[\s()-]/g, ""))} placeholder="+34600111222" pattern="\+[1-9][0-9]{7,14}" required /></label>
-          <p className="pw-muted">Guardamos tu WhatsApp para tus consultas y futuras reservas. Solo te enviaremos propuestas sobre nuestros servicios si lo eliges abajo.</p>
+          <p className="pw-muted">Usaremos este contacto si pides ayuda. El número no se utiliza como contraseña ni se verifica por SMS.</p>
           <label className="pw-check"><input type="checkbox" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Quiero recibir seguimiento y comunicaciones de FisioFit sobre sus servicios por WhatsApp. Opcional; puedo retirarlo desde mi perfil.</label>
         </>}
       </>}
