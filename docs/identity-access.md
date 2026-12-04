@@ -18,7 +18,7 @@ Variables nuevas, exclusivas de identidad:
 
 | Variable | Valor/configuración |
 | --- | --- |
-| IDENTITY_LOGIN_ENABLED | `false` hasta completar configuración y pruebas reales |
+| IDENTITY_LOGIN_ENABLED | Interruptor de activación; `true` en producción desde el 4 de diciembre de 2026 |
 | IDENTITY_ORIGIN | `https://app.fisiofitteam.com` |
 | IDENTITY_GOOGLE_CLIENT_ID | Cliente OAuth web dedicado a acceso de usuarios |
 | IDENTITY_GOOGLE_CLIENT_SECRET | Secreto del mismo cliente, solo servidor |
@@ -69,4 +69,8 @@ El acceso público usa el proyecto separado `fisiofit-acceso`, dentro de `fisiof
 
 Apple: Sign In with Apple está habilitado en `com.fisiofitteam.app` como App ID principal. Services ID `com.fisiofitteam.app.signin`, equipo `637572H8CD`, clave dedicada `FBWLC2QPV3`; dominio `app.fisiofitteam.com` y callback registrados. El dominio remitente `fisiofitteam.com` está registrado en Private Email Relay con SPF validado. La clave P8 está guardada como secreto de producción en Vercel, junto a las credenciales dedicadas de Google. APNs y FCM no se han modificado.
 
-En este punto las variables están preparadas con `IDENTITY_LOGIN_ENABLED=false`; quedan el despliegue, las pruebas reales de OAuth/correo privado y las nuevas compilaciones nativas. La activación de la capacidad Apple exige regenerar los perfiles de firma para futuras compilaciones.
+La implementación está integrada en main y desplegada en producción con `IDENTITY_LOGIN_ENABLED=true`. La migración aditiva se aplicó correctamente y `/api/identity/providers` devuelve los tres métodos habilitados. El acceso real con Google completó dos recorridos de ida y vuelta; la sesión conserva nombre y correo y la agenda los precarga. No se guardaron teléfono ni consentimiento comercial y no se generaron citas durante esta prueba.
+
+Apple abre correctamente la pantalla de acceso a FisioFit App. Queda pendiente que el titular se autentique para verificar el callback real y Hide My Email. La cancelación está cubierta por pruebas automatizadas; todavía no se ha verificado manualmente en producción. La entrega real del correo de acceso y del relay de Apple también queda pendiente.
+
+La versión nativa 1.2 (5) se compiló desde `7c5a877fe24ac1313afa637158966c5f5fe9de30`, con `npx cap sync` y firma automática actualizada de iOS. Xcode completó el archive y la exportación para App Store Connect; el IPA conserva el bundle `com.fisiofitteam.app` y su esquema de retorno. Gradle completó `bundleRelease` y el AAB supera `jarsigner -verify`. Los binarios están preparados, pero no se han subido a TestFlight/Google Play ni se ha probado el retorno OAuth en un dispositivo real. La actualización nativa permanece en la PR #115 hasta completar esas comprobaciones.
