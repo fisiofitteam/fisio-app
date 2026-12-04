@@ -63,6 +63,10 @@ Se han actualizado SwiftPM, Gradle y el esquema `com.fisiofitteam.app://identity
 
 ## Estado de verificación del entorno (4 diciembre 2026)
 
-La cuenta abierta `fisiofitteam@fisiofitteam.com` recibe «Necesitas acceso adicional» al abrir Google Auth en `fisiofit-app`; faltan `iam.serviceAccounts.list` y `oauthconfig.verification.get`. El diagnóstico IAM confirma que la cuenta actual es Administrador de la organización, mientras el propietario del proyecto figura como usuario borrado (`videoconsultas@fisiofitteam.com`). Se ha preparado, sin guardar, la asignación de Editor de configuración de OAuth y Ver cuentas de servicio a la cuenta actual. No se han cambiado permisos ni se ha creado un proyecto alternativo.
+Con autorización del titular se han guardado OAuth Config Editor, Service Account Viewer y Service Usage Viewer para `fisiofitteam@fisiofitteam.com` en `fisiofit-app`. Su propietario anterior figura como usuario borrado. El proyecto conserva su público interno y sus integraciones existentes.
 
-Apple Developer permite ver el App ID de FisioFit, pero Sign In with Apple está desactivado. No se han creado credenciales ni ampliado permisos. La activación y las pruebas con los proveedores reales siguen pendientes; no hay credenciales IDENTITY configuradas en Vercel.
+El acceso público usa el proyecto separado `fisiofit-acceso`, dentro de `fisiofitteam.com`, para no cambiar Calendar/Drive/Meet. Google Auth está en producción, con público externo y solo `openid`, `userinfo.email` y `userinfo.profile`. El cliente web dedicado usa el callback de esta página. La política de datos de Google se aceptó con autorización expresa del titular. El cliente provisional creado en el proyecto interno no se usa en la app.
+
+Apple: Sign In with Apple está habilitado en `com.fisiofitteam.app` como App ID principal. Services ID `com.fisiofitteam.app.signin`, equipo `637572H8CD`, clave dedicada `FBWLC2QPV3`; dominio `app.fisiofitteam.com` y callback registrados. El dominio remitente `fisiofitteam.com` está registrado en Private Email Relay con SPF validado. La clave P8 está guardada como secreto de producción en Vercel, junto a las credenciales dedicadas de Google. APNs y FCM no se han modificado.
+
+En este punto las variables están preparadas con `IDENTITY_LOGIN_ENABLED=false`; quedan el despliegue, las pruebas reales de OAuth/correo privado y las nuevas compilaciones nativas. La activación de la capacidad Apple exige regenerar los perfiles de firma para futuras compilaciones.
