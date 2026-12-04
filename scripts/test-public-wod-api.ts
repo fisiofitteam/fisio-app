@@ -4,7 +4,7 @@ import Module from "node:module";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 const profiles = new Map<string, any>(), entries = new Map<string, any>(), rates = new Map<string, any>(), cookieJar = new Map<string, string>();
-let seq = 0, actor: any = null, accessConfig: any = null, identity: any = null;
+let seq = 0, actor: any = null, accessConfig: any = null;
 const id = () => `test-record-${++seq}`;
 const db: any = {
   movementCategory: { findMany: async () => catalog },
@@ -24,12 +24,6 @@ const db: any = {
   },
   publicWodRateLimit: { upsert: async ({ where, create }: any) => { const row = rates.get(where.key); if (row) { row.count++; return row; } rates.set(where.key, create); return create; }, deleteMany: async () => ({ count: 0 }) },
 };
-db.$transaction = async (fn: any) => fn(db);
-db.identitySession = { findUnique: async () => identity ? { account: identity, expiresAt: new Date(Date.now() + 60000) } : null };
-db.identityAccount = { updateMany: async ({ where, data }: any) => {
-  if (!identity || (where.id && where.id !== identity.id) || ('wodProfileId' in where && where.wodProfileId !== identity.wodProfileId)) return { count: 0 };
-  Object.assign(identity, data); return { count: 1 };
-} };
 const original = (Module as any)._load;
 (Module as any)._load = function (name: string, ...args: any[]) {
   if (name === "next/headers") return { cookies: () => ({ get: (key: string) => cookieJar.has(key) ? { value: cookieJar.get(key) } : undefined, set: (key: string, value: string) => cookieJar.set(key, value) }) };
@@ -107,28 +101,6 @@ async function main() {
   assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: keyA }))).status, 401, "old private link is rotated after recovery");
   assert.equal((await profileRoute.DELETE(req("profile", {}, "DELETE"))).status, 200); assert.equal(entries.size, 0); assert.equal(profiles.size, 1);
   assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: keyA }))).status, 401);
-  // The new identity gates registration, owns one profile and recovers it without a private-link cookie.
-  process.env.IDENTITY_LOGIN_ENABLED = "true"; process.env.RESEND_API_KEY = "identity-test-only";
-  rates.clear(); cookieJar.clear();
-  assert.equal((await profileRoute.POST(req("profile", registration))).status, 401);
-  identity = { id: "identity-one", name: "Google User", email: "verified@example.test", phone: "", wodProfileId: null, marketingConsentAt: null };
-  cookieJar.set("fisio-identity", "i".repeat(43));
-  const signedUp = await profileRoute.POST(req("profile", registration)); assert.equal(signedUp.status, 201);
-  const owned = await signedUp.json();
-  assert.equal(identity.wodProfileId, owned.profile.id); assert.equal(identity.phone, registration.phone);
-  assert.equal(owned.profile.accessEmail, identity.email); assert.equal(identity.marketingConsentAt, null);
-  assert.equal((await profileRoute.POST(req("profile", registration))).status, 409);
-  cookieJar.delete("fisio-public-wod");
-  assert.equal((await (await profileRoute.GET(req("profile", undefined, "GET"))).json()).id, owned.profile.id);
-  assert.equal((await profileRoute.PATCH(req("profile", { marketingConsent: true }, "PATCH"))).status, 200);
-  assert(identity.marketingConsentAt);
-  assert.equal((await profileRoute.PATCH(req("profile", { marketingConsent: false }, "PATCH"))).status, 200);
-  assert.equal(identity.marketingConsentAt, null);
-  const recovered = await sessionRoute.POST(req("session", { action: "recovery" }));
-  assert.equal(recovered.status, 200); assert.notEqual((await recovered.json()).recoveryKey, owned.recoveryKey);
-  assert.equal((await sessionRoute.POST(req("session", { action: "restore", key: owned.recoveryKey }))).status, 401);
-  process.env.IDENTITY_LOGIN_ENABLED = "false";
-  console.log("PASS: signed-in registration, profile reuse, contact reuse, consent sync and identity-only recovery.");
   console.log("PASS: consent, CSRF, hashed sessions, same-phone isolation, history/feedback ownership, idempotency, completed-at follow-up gating, clinical/commercial permissions, deletion and revoked recovery links.");
 }
 main().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => { (Module as any)._load = original; });

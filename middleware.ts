@@ -46,17 +46,6 @@ const STATIC_PREFIXES = ["/_next", "/api/_internal", "/favicon", "/icon-", "/box
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Public identity endpoints authenticate independently; no staff routes are exposed.
-  if (["/acceder", "/acceder/volver", "/api/identity/providers", "/api/identity/session", "/api/identity/start", "/api/identity/email", "/api/identity/native-exchange", "/api/identity/callback/google", "/api/identity/callback/apple"].includes(pathname.replace(/\/$/, ""))) {
-    const res = NextResponse.next();
-    res.headers.set("Cache-Control", "private, no-store");
-    res.headers.set("Referrer-Policy", "no-referrer");
-    res.headers.set("X-Content-Type-Options", "nosniff");
-    res.headers.set("X-Frame-Options", "DENY");
-    res.headers.set("X-Robots-Tag", "noindex, nofollow");
-    return res;
-  }
-
   // Exact public surface for the methodology. Admin endpoints never share this allowlist.
   if (["/metodo", "/metodo/privacidad", "/metodo/og", "/api/metodo/visit", "/api/metodo/event", "/api/metodo/contact", "/api/cron/metodo-retention"].includes(pathname.replace(/\/$/, ""))) {
     const page = pathname === "/metodo" || pathname.startsWith("/metodo/");

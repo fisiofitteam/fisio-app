@@ -1,5 +1,4 @@
 "use client";
-import { IdentityAccess, identityApi, type IdentityContact } from "@/components/identity/IdentityAccess";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowLeft, Camera, Check, MessageCircle } from "lucide-react";
@@ -30,8 +29,6 @@ const readyOptions = [
   { value: "GREEN", title: "Hoy estoy mejor", detail: "Menos molestias y más descanso." },
 ] as const;
 export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entryOnly?: boolean; videos: Record<string, string>; accessConfig: PublicAccessConfig }) {
-  const [identity, setIdentity] = useState<IdentityContact | null>(null);
-  const [identityEnabled, setIdentityEnabled] = useState(false);
   const [communityKey, setCommunityKey] = useState("");
   const [purchaseRequested, setPurchaseRequested] = useState(false);
   const [loginOpen, setLoginOpen] = useState(entryOnly);
@@ -72,14 +69,10 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
     const key = fragment.get("acceso"), community = fragment.get("comunidad"), recovery = fragment.get("recuperar");
     const search = new URLSearchParams(window.location.search), payment = search.get("pago");
     if (community) setCommunityKey(community);
-    else { const saved = sessionStorage.getItem("fisio-wod-community"); if (saved) { setCommunityKey(saved); sessionStorage.removeItem("fisio-wod-community"); } }
-    if (search.get("comprar") === "1") setPurchaseRequested(true);
     if (search.get("compra") === "cancelada") setNotice("La compra no se ha completado. Puedes volver a intentarlo o utilizar tu código de la comunidad.");
     if (key || community || recovery || payment) { search.delete("pago"); window.history.replaceState(null, "", window.location.pathname + (search.toString() ? `?${search}` : "")); }
     (async () => {
       try {
-        const identityState = await identityApi("session").catch(() => ({ enabled: false, account: null }));
-        setIdentityEnabled(identityState.enabled); setIdentity(identityState.account);
         let current: ProfileDTO;
         if (recovery) { const restored = await api("recover", "POST", { action: "redeem", key: recovery }); current = restored.profile; setAccessKey(restored.recoveryKey); setNotice("Acceso recuperado. Guarda tu nuevo enlace privado; el anterior ha dejado de funcionar."); }
         else current = key ? await api("session", "POST", { action: "restore", key }) : await api("profile");
@@ -88,20 +81,12 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
           try { const confirmed = await api("confirm-payment", "POST", { sessionId: payment }); setProfile(confirmed.profile); setNotice(confirmed.paid ? "Pago confirmado. Tu acceso de por vida está activo." : "El pago aún no está confirmado. Puedes comprobarlo de nuevo desde tu perfil."); }
           catch (e: any) { setError(e.message); }
         }
-      } catch (e: any) { if (e.status !== 401 || key || recovery) setError(e.message); setScreen(search.get("nuevo") === "1" ? "onboarding" : "welcome"); }
+      } catch (e: any) { if (e.status !== 401 || key || recovery) setError(e.message); setScreen("welcome"); }
     })();
   }, []);
   async function work<T>(fn: () => Promise<T>): Promise<T | undefined> {
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setError(""); setNotice("");
     try { return await fn(); } catch (e: any) { setError(e.message || "Ha ocurrido un error. Inténtalo de nuevo."); if (e.status === 402) { try { setProfile(await api("profile")); } catch { /* preserve the original error */ } } } finally { busyRef.current = false; setBusy(false); }
-  }
-  function beginProfile(buy = false) {
-    if (identityEnabled && !identity) {
-      const query = new URLSearchParams(window.location.search); query.set("nuevo", "1"); if (buy) query.set("comprar", "1");
-      if (communityKey) sessionStorage.setItem("fisio-wod-community", communityKey);
-      window.location.assign(`/acceder?returnTo=${encodeURIComponent(`/adaptador-wod?${query}`)}`); return;
-    }
-    if (buy) setPurchaseRequested(true); setScreen("onboarding");
   }
   async function saveProfile(data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) {
     await work(async () => {
@@ -193,8 +178,8 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
       {error && <div className="pw-notice pw-danger" role="alert">{error}<button className="pw-link" onClick={() => setError("")}>Cerrar aviso</button></div>}
       {notice && <div className="pw-notice pw-success" role="status"><Check size={18} />{notice}</div>}
       {screen === "loading" && <p className="pw-loading" role="status">Cargando tu espacio…</p>}
-      {screen === "welcome" && (loginOpen ? <><IdentityAccess returnTo="/adaptador-wod" onSuccess={value => { if (value.hasWodProfile) window.location.reload(); else { setIdentity(value); setLoginOpen(false); } }} /><AccessLogin busy={busy} onRestore={restoreAccess} onEmail={emailAccess} onStart={() => setLoginOpen(false)} /></> : <><div className="pw-return"><span>¿Ya tienes tu perfil?</span><button className="pw-secondary" onClick={() => setLoginOpen(true)}>Entrar en mi adaptador</button></div><WodLanding config={accessConfig} communityKey={communityKey} onStart={() => beginProfile()} onBuy={() => beginProfile(true)} /></>)}
-      {screen === "onboarding" && <Onboarding initialContact={identity} onSave={saveProfile} onCancel={() => setScreen("welcome")} busy={busy} />}
+      {screen === "welcome" && (loginOpen ? <AccessLogin busy={busy} onRestore={restoreAccess} onEmail={emailAccess} onStart={() => setLoginOpen(false)} /> : <><div className="pw-return"><span>¿Ya tienes tu perfil?</span><button className="pw-secondary" onClick={() => setLoginOpen(true)}>Entrar en mi adaptador</button></div><WodLanding config={accessConfig} communityKey={communityKey} onStart={() => setScreen("onboarding")} onBuy={() => { setPurchaseRequested(true); setScreen("onboarding"); }} /></>)}
+      {screen === "onboarding" && <Onboarding onSave={saveProfile} onCancel={() => setScreen("welcome")} busy={busy} />}
       {screen === "app" && profile && <>
         {tab === "home" ? <div className="pw-dashboard-heading"><div className="pw-eyebrow">Tu espacio de entrenamiento</div><h1>Hola, {profile.name.split(" ")[0]}.</h1><p className="pw-muted">¿Qué quieres hacer hoy?</p></div> : <div className="pw-dashboard-heading pw-section-heading"><button type="button" className="pw-back" onClick={() => goToTab("home")}><ArrowLeft size={18} aria-hidden="true" />Volver al inicio</button><h1>{sectionTitles[tab]}</h1></div>}
         {tab === "home" && <>
@@ -221,9 +206,9 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
           <div ref={resultRef}>{result && renderEntry(result, true)}</div>
         </>}
         {tab === "history" && <section><div className="pw-row"><h2>Entrenamientos guardados</h2><span className="pw-muted">Guardado solo para ti</span></div>{!profile.entries.length && <div className="pw-card"><p>Aquí aparecerán tus WODs y sensaciones. Empieza con tu primer entrenamiento.</p><button onClick={() => goToTab("adapt")}>Adaptar un WOD</button></div>}{profile.entries.map(entry => renderEntry(entry, false))}{profile.hasMore && <button disabled={busy} className="pw-secondary" onClick={() => work(async () => { const next = historyOffset + 20; const page = await api(`profile?offset=${next}`); setProfile({ ...profile, entries: [...profile.entries, ...page.entries.filter((e: EntryDTO) => !profile.entries.some(p => p.id === e.id))], hasMore: page.hasMore }); setHistoryOffset(next); })}>Cargar más registros</button>}</section>}
-        {tab === "profile" && <section className="pw-card"><h2>Tus datos</h2><p><strong>{profile.name}</strong> · {profile.phone}</p><p>Tu objetivo: {profile.profile.goal}</p><div className="pw-actions"><button onClick={() => goToTab("edit")}>Actualizar mis respuestas</button>{gate?.gate === "none" && <button className="pw-secondary" onClick={() => goToTab("test")}>{profile.selfTest ? "Revisar autotest" : "Autotest opcional"}</button>}</div><div className="pw-divider" /><h3>Acceso y privacidad</h3><IdentityAccess returnTo="/adaptador-wod" linkWod onSuccess={setIdentity} />{profile.accessEmail && <p>Email de recuperación: {profile.accessEmail}</p>}{accessConfig.enabled && !profile.access.permanent && <button className="pw-secondary" disabled={busy} onClick={() => work(async () => { const data = await api("confirm-payment", "POST", {}); setProfile(data.profile); setNotice(data.paid ? "Compra confirmada. Acceso permanente activo." : "El pago no está confirmado todavía."); })}>Comprobar una compra pendiente</button>}<p>Este navegador recuerda tu acceso durante 180 días de uso. El enlace personal abre tu perfil desde otro dispositivo: guárdalo en privado.</p><button className="pw-secondary" disabled={busy} onClick={copyAccess}>Copiar mi enlace de acceso</button>
+        {tab === "profile" && <section className="pw-card"><h2>Tus datos</h2><p><strong>{profile.name}</strong> · {profile.phone}</p><p>Tu objetivo: {profile.profile.goal}</p><div className="pw-actions"><button onClick={() => goToTab("edit")}>Actualizar mis respuestas</button>{gate?.gate === "none" && <button className="pw-secondary" onClick={() => goToTab("test")}>{profile.selfTest ? "Revisar autotest" : "Autotest opcional"}</button>}</div><div className="pw-divider" /><h3>Acceso y privacidad</h3>{profile.accessEmail && <p>Email de recuperación: {profile.accessEmail}</p>}{accessConfig.enabled && !profile.access.permanent && <button className="pw-secondary" disabled={busy} onClick={() => work(async () => { const data = await api("confirm-payment", "POST", {}); setProfile(data.profile); setNotice(data.paid ? "Compra confirmada. Acceso permanente activo." : "El pago no está confirmado todavía."); })}>Comprobar una compra pendiente</button>}<p>Este navegador recuerda tu acceso durante 180 días de uso. El enlace personal abre tu perfil desde otro dispositivo: guárdalo en privado.</p><button className="pw-secondary" disabled={busy} onClick={copyAccess}>Copiar mi enlace de acceso</button>
           <label className="pw-check"><input type="checkbox" disabled={busy} checked={profile.marketingConsent} onChange={e => { const consent = e.target.checked; work(async () => { setProfile(await api("profile", "PATCH", { marketingConsent: consent })); setNotice(consent ? "Preferencia guardada." : "Has retirado el permiso de seguimiento comercial."); }); }} />Quiero recibir seguimiento y comunicaciones comerciales por WhatsApp.</label><p className="pw-muted">Retirar este permiso no afecta a tu acceso ni a las respuestas a las consultas que solicites.</p>
-          <div className="pw-actions"><button className="pw-secondary" disabled={busy} onClick={() => work(async () => { await api("session", "POST", { action: "logout" }); setIdentity(null); setProfile(null); setAccessKey(""); setResult(null); setScreen("welcome"); })}>Cerrar sesión</button><button className="pw-link" onClick={() => setDeleteConfirm(true)}>Borrar mi perfil y registros</button></div>
+          <div className="pw-actions"><button className="pw-secondary" disabled={busy} onClick={() => work(async () => { await api("session", "POST", { action: "logout" }); setProfile(null); setAccessKey(""); setResult(null); setScreen("welcome"); })}>Cerrar sesión</button><button className="pw-link" onClick={() => setDeleteConfirm(true)}>Borrar mi perfil y registros</button></div>
           {deleteConfirm && <div className="pw-notice pw-danger"><p>Se eliminarán tu perfil, respuestas, historial y el acceso asociado. Si compraste el adaptador, conserva tu recibo y contacta con nosotros antes de borrar si necesitas recuperar tu compra posteriormente. Esta acción no se puede deshacer.</p><div className="pw-actions"><button disabled={busy} onClick={() => work(async () => { await api("profile", "DELETE"); setProfile(null); setAccessKey(""); setResult(null); setScreen("welcome"); setDeleteConfirm(false); setNotice("Tu perfil y sus registros se han eliminado."); })}>Confirmar borrado</button><button className="pw-secondary" onClick={() => setDeleteConfirm(false)}>Cancelar</button></div></div>}
         </section>}
       </>}

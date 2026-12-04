@@ -1,5 +1,3 @@
-import { identityAccount, identityOriginCheck } from "@/lib/identity/session";
-import { normalizePhone, validPhone } from "@/lib/identity/security";
 /**
  * POST /api/agenda/book
  *
@@ -91,11 +89,6 @@ export async function POST(req: NextRequest) {
   const igRaw = body.instagram.trim().replace(/^@+/, "").toLowerCase().replace(/\s+/g, "");
   const instagram = igRaw ? `@${igRaw}` : "";
 
-  // Check the optional identity before any calendar side effects.
-  let identity: Awaited<ReturnType<typeof identityAccount>> = null;
-  try { identity = await identityAccount(); if (identity) identityOriginCheck(req); }
-  catch { return NextResponse.json({ ok: false, error: "Abre de nuevo la agenda e inténtalo otra vez." }, { status: 403 }); }
-
   // Un enlace de referido debe validarse antes de tocar el calendario.
   // La identidad del recomendador se resuelve siempre en el servidor.
   let referral: { referredByPatientId: string } | null = null;
@@ -185,11 +178,9 @@ export async function POST(req: NextRequest) {
 
   const meetingUrl = getMeetLink(calendarEvent);
 
-
   // ─── Crear Lead ───
   const lead = await prisma.lead.create({
     data: {
-      ...(identity && identity.email === email ? { identityAccountId: identity.id } : {}),
       fullName,
       contactType: "email",
       contactValue: email,
@@ -219,10 +210,6 @@ export async function POST(req: NextRequest) {
       adUtmContent: typeof body.utmContent === "string" && body.utmContent.trim() ? body.utmContent.trim().slice(0, 100) : null,
     },
   });
-
-  if (identity && identity.email === email && validPhone(phone)) {
-    await prisma.identityAccount.update({ where: { id: identity.id }, data: { name: fullName.slice(0, 100), phone: normalizePhone(phone) } }).catch(() => {});
-  }
 
   // ─── Notificación in-app a setters ───
   // Flujo: el setter ve la notificación, contacta al lead por WhatsApp y le
