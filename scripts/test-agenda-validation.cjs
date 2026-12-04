@@ -15,6 +15,8 @@ const standardShift = { dayOfWeek: 3, startTime: '17:00', endTime: '19:00', clos
 const state = { defaults: [standardShift], overrides: [], shifts: [], blocks: [], events: [] };
 const effects = { calendarReads: 0, creates: [], deletes: [], leadWrites: [], referralResolutions: [] };
 let referralAttribution = null;
+let identity = null, identityOriginAllowed = true;
+const identityWrites = [];
 const oldLead = { id: 'mock-lead', fullName: 'Mock', email: 'lead@example.test', status: 'scheduled', googleEventId: 'old-event', googleCalendarEmail: 'old@example.test', closerId: 'previous-closer' };
 const inRange = (value, range) => value >= range.gte && value <= range.lte;
 const prisma = {
@@ -22,6 +24,7 @@ const prisma = {
   weekOverride: { findFirst: async ({ where }) => state.overrides.find(x => inRange(x.weekStartDate, where.weekStartDate)) || null },
   closingShift: { findMany: async ({ where }) => state.shifts.filter(x => inRange(x.weekStartDate, where.weekStartDate)) },
   agendaBlock: { findMany: async ({ where }) => state.blocks.filter(x => inRange(x.blockedDate, where.blockedDate)) },
+  identityAccount: { update: async ({ data }) => { identityWrites.push(data); return data; } },
   lead: {
     findUnique: async () => oldLead,
     create: async ({ data }) => { effects.leadWrites.push(data); return { ...oldLead, ...data }; },
@@ -50,6 +53,8 @@ const template = load('lib/agendaTemplate.ts', { '@/lib/prisma': { prisma } });
 const slots = load('lib/agendaSlots.ts', { '@/lib/googleCalendar': calendar, '@/lib/agendaTemplate': template });
 const routeStubs = {
   'next/server': { NextResponse: { json: (body, options) => ({ status: options?.status || 200, body }) } },
+  '@/lib/identity/session': { identityAccount: async () => identity, identityOriginCheck: () => { if (!identityOriginAllowed) throw Error('origin'); } },
+  '@/lib/identity/security': { validPhone: value => /^\+[1-9]\d{7,14}$/.test(value.replace(/\s/g, '')), normalizePhone: value => value.replace(/\s/g, '') },
   '@/lib/prisma': { prisma }, '@/lib/googleCalendar': calendar, '@/lib/agendaSlots': slots,
   '@/lib/notifications': { notifySetters: async () => {}, notifyProfessional: async () => {} },
   '@/lib/patient-referrals-server': {
@@ -210,6 +215,20 @@ async function rejectBoth(data = body, status = 409) {
   assert.equal(effects.leadWrites[0].adUtmMedium, 'share');
   assert.equal(effects.leadWrites[0].adUtmContent, 'patient-banner');
   referralAttribution = null;
+
+  // Booking remembers contact only for the authenticated account's email.
+  identity = { id: 'identity-a', email: 'lead@example.test' };
+  resetEffects(); identityOriginAllowed = false;
+  assert.equal((await post(book)).status, 403); assertNoWrites();
+  identityOriginAllowed = true;
+  assert.equal((await post(book, { ...body, phone: '+34 600 111 222' })).status, 200);
+  assert.equal(effects.leadWrites[0].identityAccountId, 'identity-a');
+  assert.equal(identityWrites[0].phone, '+34600111222');
+  resetEffects();
+  assert.equal((await post(book, { ...body, email: 'another@example.test' })).status, 200);
+  assert.equal(effects.leadWrites[0].identityAccountId, undefined);
+  assert.equal(identityWrites.length, 1);
+  identity = null;
 
   // Rescheduling ignores its own old event/copy and deletes from the original account.
   state.events = ['old@example.test', 'new@example.test'].map(googleCalendarEmail => ({ id: 'old-event', googleCalendarEmail, status: 'confirmed', start: { dateTime: start }, end: { dateTime: end } }));
