@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { NativeIdentityBridge } from "@/components/identity/NativeIdentityBridge";
 import { NativePushProvider } from "@/components/NativePush";
 
 export const metadata: Metadata = {
@@ -49,7 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="bg-neutral-50 text-neutral-900 min-h-screen">
-        <NativePushProvider>{children}</NativePushProvider>
+        <NativePushProvider><NativeIdentityBridge />{children}</NativePushProvider>
       </body>
     </html>
   );

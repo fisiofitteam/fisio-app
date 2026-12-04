@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:identity && npm run db:migrate:identity && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -33,12 +33,15 @@
     "test:agents": "node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts",
     "test:push": "node --import tsx scripts/test-native-push.ts",
     "db:migrate:push": "node scripts/migrate-native-push.cjs",
-    "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts"
+    "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts",
+    "db:migrate:identity": "node scripts/migrate-identity.cjs",
+    "test:identity": "node --import tsx scripts/test-identity.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.102.0",
     "@capacitor/android": "^8.4.0",
     "@capacitor/app": "^8.1.0",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/cli": "^8.4.0",
     "@capacitor/core": "^8.4.0",
     "@capacitor/ios": "^8.4.0",
@@ -55,6 +58,7 @@
     "@vercel/oidc": "5.0.0",
     "bcryptjs": "^2.4.3",
     "html-to-image": "^1.11.13",
+    "jose": "^6.2.19",
     "jszip": "^3.10.1",
     "lucide-react": "^0.452.0",
     "next": "14.2.15",

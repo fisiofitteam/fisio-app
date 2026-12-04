@@ -1,5 +1,6 @@
 "use client";
 
+import { IdentityAccess, type IdentityContact } from "@/components/identity/IdentityAccess";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { AgendaLandingCopy } from "@/lib/landing-content";
@@ -49,6 +50,8 @@ function getUserTimezone(): string | null {
 
 export function AgendaLanding({ copy }: { copy: AgendaLandingCopy }) {
   const router = useRouter();
+  const [identityReturnTo, setIdentityReturnTo] = useState("/agenda");
+  useEffect(() => { setIdentityReturnTo(window.location.pathname + window.location.search); }, []);
   const [step, setStep] = useState<1 | 2>(1);
 
   // Step 1
@@ -91,6 +94,9 @@ export function AgendaLanding({ copy }: { copy: AgendaLandingCopy }) {
    * Valida los campos del paso 1 y devuelve un objeto con los errores
    * encontrados (clave → mensaje). Vacío si todo es válido.
    */
+  function prefillIdentity(account: IdentityContact) {
+    setFullName(value => value || account.name); setEmail(value => value || account.email); setPhone(value => value || account.phone);
+  }
   function validateStep1(): Record<string, string> {
     const errs: Record<string, string> = {};
     if (fullName.trim().length < 2) {
@@ -367,6 +373,7 @@ export function AgendaLanding({ copy }: { copy: AgendaLandingCopy }) {
 
           {step === 1 && (
             <div className="space-y-4">
+              <IdentityAccess returnTo={identityReturnTo} onSuccess={prefillIdentity} />
               <div data-field="fullName">
                 <label className="text-xs block mb-1.5" style={{ color: "#A3A3A3" }}>
                   Nombre y apellidos *
