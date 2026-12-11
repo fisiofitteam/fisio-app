@@ -1,3 +1,4 @@
+import { COOKIE as LAUNCH_COOKIE, getIdentity as getLaunchIdentity } from "@/lib/launch/server";
 import { cookies } from "next/headers";
 import { COOKIE, requireProfile } from "@/lib/public-wod/server";
 import { redirect } from "next/navigation";
@@ -11,6 +12,8 @@ export default async function HomePage() {
   const user = await getSessionUser();
   if (user?.kind === "professional") redirect("/fisio");
   if (user?.kind === "patient") redirect(`/paciente/${user.patient.id}`);
+
+  if (cookies().has(LAUNCH_COOKIE) && (await getLaunchIdentity())?.account) redirect("/reto-recupera");
 
   let publicWodSession = false;
   if (cookies().has(COOKIE)) { try { await requireProfile(); publicWodSession = true; } catch { /* expired public access returns to the access choices */ } }

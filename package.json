@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -33,7 +33,9 @@
     "test:agents": "node --import tsx scripts/test-ceo-commercial.ts && node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts",
     "test:push": "node --import tsx scripts/test-native-push.ts",
     "db:migrate:push": "node scripts/migrate-native-push.cjs",
-    "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts"
+    "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts",
+    "test:launch": "node --import tsx scripts/test-launch.ts",
+    "db:migrate:launch": "node scripts/migrate-launch.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.102.0",

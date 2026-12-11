@@ -1,0 +1,634 @@
+import assert from "node:assert/strict";
+import Module from "node:module";
+import { NextRequest } from "next/server";
+import { createHash, scryptSync } from "node:crypto";
+import {
+  ACTIVITIES,
+  CLASS_DATE,
+  DEFAULT_CONFIG,
+  CAMPAIGN,
+  isOpen,
+  validateAnswers,
+  videoSource,
+  configSchema,
+} from "../lib/launch/contracts";
+// Exercise actual route handlers with an isolated in-memory store. No live records or mail.
+globalThis.fetch = async () => {
+  throw Error("Network disabled in launch tests");
+};
+const RealDate = Date;
+let clock = RealDate.parse("2027-01-04T10:00:00+01:00");
+class ClockDate extends RealDate {
+  constructor(value?: any) {
+    super(value === undefined ? clock : value);
+  }
+  static now() {
+    return clock;
+  }
+}
+globalThis.Date = ClockDate as DateConstructor;
+const at = (date: string) => {
+  clock = RealDate.parse(date);
+};
+const jar = new Map<string, string>();
+const rates = new Map<string, any>();
+const messages: any[] = [];
+let serial = 0;
+let actor: any = null;
+let patientIdentity: any = null;
+let wodIdentity: any = null;
+const rows: Record<string, Map<string, any>> = Object.fromEntries(
+  [
+    "launchAccount",
+    "launchSession",
+    "launchEnrollment",
+    "launchResponse",
+    "patient",
+    "publicWodProfile",
+  ].map((k) => [k, new Map()]),
+);
+function matches(row: any, where: any): boolean {
+  return Object.entries(where || {}).every(([key, v]: [string, any]) => {
+    if (v === undefined) return true;
+    if (key.includes("_")) return matches(row, v);
+    if (v && typeof v === "object" && !(v instanceof RealDate)) {
+      if ("equals" in v)
+        return v.mode === "insensitive"
+          ? row[key]?.toLowerCase() === v.equals.toLowerCase()
+          : row[key] === v.equals;
+      if ("gt" in v) return row[key] > v.gt;
+      if ("lte" in v) return row[key] <= v.lte;
+      if ("lt" in v) return row[key] < v.lt;
+    }
+    return row[key] === v;
+  });
+}
+const unique: Record<string, string[][]> = {
+  launchAccount: [["email"], ["patientId"], ["wodProfileId"], ["resetHash"]],
+  launchSession: [["tokenHash"]],
+  launchEnrollment: [["campaignId", "accountId"]],
+  launchResponse: [["enrollmentId", "activityId"]],
+};
+function checkUnique(model: string, data: any, id?: string) {
+  for (const row of rows[model].values())
+    if (
+      row.id !== id &&
+      (unique[model] || []).some((keys) =>
+        keys.every((k) => data[k] != null && data[k] === row[k]),
+      )
+    )
+      throw Object.assign(Error("unique"), { code: "P2002" });
+}
+function expand(model: string, row: any, include: any): any {
+  if (!row) return null;
+  const result = { ...row };
+  if (include?.account)
+    result.account = { ...rows.launchAccount.get(row.accountId) };
+  if (include?.responses)
+    result.responses = [...rows.launchResponse.values()]
+      .filter((r) => r.enrollmentId === row.id)
+      .map((r) => ({ ...r }));
+  return result;
+}
+const db: any = {};
+for (const model of Object.keys(rows))
+  db[model] = {
+    create: async ({ data }: any) => {
+      checkUnique(model, data);
+      const row = {
+        id: `${model}-${++serial}`,
+        createdAt: new ClockDate(),
+        updatedAt: new ClockDate(),
+        passwordHash: null,
+        patientId: null,
+        wodProfileId: null,
+        resetHash: null,
+        resetExpiresAt: null,
+        welcomeCompletedAt: null,
+        completedAt: null,
+        ...data,
+      };
+      rows[model].set(row.id, row);
+      return { ...row };
+    },
+    findUnique: async ({ where, include }: any) =>
+      expand(
+        model,
+        [...rows[model].values()].find((r) => matches(r, where)),
+        include,
+      ),
+    findFirst: async ({ where, include }: any) =>
+      expand(
+        model,
+        [...rows[model].values()].find((r) => matches(r, where)),
+        include,
+      ),
+    findMany: async ({ where, include, skip = 0, take = 1000 }: any) =>
+      [...rows[model].values()]
+        .filter((r) => matches(r, where))
+        .slice(skip, skip + take)
+        .map((r) => expand(model, r, include)),
+    count: async ({ where }: any) =>
+      [...rows[model].values()].filter((r) => matches(r, where)).length,
+    update: async ({ where, data }: any) => {
+      const row = [...rows[model].values()].find((r) => matches(r, where));
+      assert(row);
+      checkUnique(model, { ...row, ...data }, row.id);
+      Object.assign(row, data);
+      return { ...row };
+    },
+    updateMany: async ({ where, data }: any) => {
+      const list = [...rows[model].values()].filter((r) => matches(r, where));
+      for (const row of list) {
+        checkUnique(model, { ...row, ...data }, row.id);
+        Object.assign(row, data);
+      }
+      return { count: list.length };
+    },
+    deleteMany: async ({ where }: any) => {
+      const list = [...rows[model].values()].filter((r) => matches(r, where));
+      for (const row of list) rows[model].delete(row.id);
+      return { count: list.length };
+    },
+  };
+for (const model of ["launchEnrollment"])
+  db[model].upsert = async ({ where, create, update }: any) => {
+    const row = await db[model].findUnique({ where });
+    return row
+      ? db[model].update({ where: { id: row.id }, data: update })
+      : db[model].create({ data: create });
+  };
+let config = {
+  ...DEFAULT_CONFIG,
+  activityVideos: { ...DEFAULT_CONFIG.activityVideos },
+};
+db.landingConfig = {
+  findUnique: async () => ({ content: JSON.stringify(config) }),
+  upsert: async ({ create }: any) => {
+    config = JSON.parse(create.content);
+    return {};
+  },
+};
+db.publicWodRateLimit = {
+  upsert: async ({ where, create }: any) => {
+    const row = rates.get(where.key);
+    if (row) {
+      row.count++;
+      return row;
+    }
+    rates.set(where.key, create);
+    return create;
+  },
+  deleteMany: async () => ({ count: 0 }),
+};
+let tail = Promise.resolve();
+db.$transaction = (fn: any) => {
+  const run = tail.then(() => fn(db));
+  tail = run.catch(() => {});
+  return run;
+};
+const original = (Module as any)._load;
+(Module as any)._load = function (name: string, ...args: any[]) {
+  if (name === "next/headers")
+    return {
+      cookies: () => ({
+        get: (k: string) => (jar.has(k) ? { value: jar.get(k) } : undefined),
+        has: (k: string) => jar.has(k),
+        set: (k: string, v: string) => jar.set(k, v),
+      }),
+    };
+  if (name.endsWith("/lib/prisma") || name.endsWith("/lib/prisma.ts"))
+    return { prisma: db };
+  if (name.endsWith("/lib/auth") || name.endsWith("/lib/auth.ts"))
+    return {
+      getSessionUser: async () =>
+        patientIdentity ? { kind: "patient", patient: patientIdentity } : null,
+      getActiveProfessional: async () => actor,
+      hasAnyRole: (u: any, rs: string[]) => rs.includes(u.role),
+      verifyPassword: (password: string, hash: string) => {
+        const [salt, value] = hash.split(":");
+        return scryptSync(password, salt, 64).toString("hex") === value;
+      },
+    };
+  if (name.endsWith("/launch/email") || name.endsWith("/launch/email.ts"))
+    return {
+      sendLaunchReset: async (email: string, key: string) => {
+        messages.push({ email, key });
+        return true;
+      },
+    };
+  if (name === "resend") throw Error("Live mail forbidden");
+  return original.call(this, name, ...args);
+};
+const origin = "https://app.fisiofitteam.com";
+const req = (
+  path: string,
+  data?: any,
+  method = "POST",
+  requestOrigin = origin,
+) =>
+  new NextRequest(origin + path, {
+    method,
+    headers: {
+      origin: requestOrigin,
+      "content-type": "application/json",
+      "x-real-ip": "127.0.0.1",
+    },
+    ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+  });
+async function main() {
+  const access = await import("../app/api/reto-recupera/access/route");
+  const activity = await import("../app/api/reto-recupera/activity/route");
+  const session = await import("../app/api/reto-recupera/route");
+  const admin = await import("../app/api/launch-admin/route");
+  const server = await import("../lib/launch/server");
+  const passwords = await import("../lib/public-wod/passwords");
+  const { middleware } = await import("../middleware");
+  const postAccess = (data: any, requestOrigin = origin) =>
+    access.POST(req("/api/reto-recupera/access", data, "POST", requestOrigin));
+  const postActivity = (data: any) =>
+    activity.POST(req("/api/reto-recupera/activity", data));
+  const signup = {
+    action: "register",
+    name: "Atleta Uno",
+    email: "ONE@EXAMPLE.TEST",
+    password: "Una frase de prueba 2027",
+    consent: true,
+  };
+  assert.equal((await postAccess(signup)).status, 403, "Closed registration");
+  config.registrationOpen = true;
+  assert.equal((await postAccess(signup, "https://attacker.test")).status, 403);
+  assert.equal((await postAccess({ ...signup, consent: false })).status, 400);
+  assert.equal(
+    (await postAccess({ ...signup, password: "short" })).status,
+    400,
+  );
+  assert.equal((await postActivity({ action: "welcome" })).status, 401);
+  let anon = await (await session.GET()).json();
+  assert(!anon.enrolled);
+  assert(
+    anon.activities.every(
+      (a: any) => !a.questions.length && !a.video && !a.response,
+    ),
+  );
+  assert.equal((await postAccess(signup)).status, 201);
+  const keyOne = jar.get(server.COOKIE)!;
+  const accountOne = [...rows.launchAccount.values()][0];
+  assert.equal(accountOne.email, "one@example.test");
+  assert.notEqual(accountOne.passwordHash, signup.password);
+  let state = await (await session.GET()).json();
+  assert(state.enrolled);
+  assert(state.activities.every((a: any) => a.locked));
+  assert(!JSON.stringify(state).includes(accountOne.passwordHash));
+  assert(!JSON.stringify(state).includes(keyOne));
+  assert.equal((await postActivity({ action: "welcome" })).status, 200);
+  assert((await (await session.GET()).json()).welcomeCompleted);
+  const save = {
+    action: "save",
+    activityId: ACTIVITIES[0].id,
+    answers: { movement: "Snatch" },
+    step: 0,
+    revision: 0,
+    complete: false,
+  };
+  assert.equal((await postActivity(save)).status, 423);
+  assert.equal(
+    (await postActivity({ ...save, now: "2027-01-15", preview: true })).status,
+    400,
+    "No client clock/preview bypass",
+  );
+  at("2027-01-10T22:59:59.999Z");
+  assert.equal((await postActivity(save)).status, 423);
+  at("2027-01-10T23:00:00.000Z");
+  assert.equal(
+    (await postActivity(save)).status,
+    200,
+    "Opens at Madrid midnight",
+  );
+  state = await (await session.GET()).json();
+  assert(!state.activities[0].locked);
+  assert.equal(state.activities[0].response.answers.movement, "Snatch");
+  assert.equal(state.activities[0].response.revision, 1);
+  assert(state.activities[1].locked);
+  assert.equal(
+    (await postActivity(save)).status,
+    409,
+    "Stale first save does not overwrite",
+  );
+  assert.equal(
+    (await postActivity({ ...save, revision: 1, complete: true })).status,
+    400,
+    "Incomplete submission rejected",
+  );
+  assert.equal(
+    (
+      await postActivity({
+        ...save,
+        revision: 1,
+        answers: { tried: ["Todavía nada", "Masaje"] },
+      })
+    ).status,
+    400,
+    "Exclusive option enforced",
+  );
+  assert.equal(
+    (
+      await postActivity({
+        ...save,
+        revision: 1,
+        answers: {
+          obstacles: [
+            "Saber qué hacer",
+            "Organizarme",
+            "Volver a probar",
+            "Encontrar ayuda",
+          ],
+        },
+      })
+    ).status,
+    400,
+    "Selection cap enforced",
+  );
+  assert.equal(
+    (await postActivity({ ...save, revision: 1, answers: { madeUp: "x" } }))
+      .status,
+    400,
+  );
+  const full = Object.fromEntries(
+    ACTIVITIES[0].questions.map((q) => [
+      q.id,
+      q.type === "multi" ? [q.options![0]] : q.options![0],
+    ]),
+  );
+  const completed = await postActivity({
+    ...save,
+    answers: full,
+    revision: 1,
+    step: 5,
+    complete: true,
+  });
+  assert.equal(completed.status, 200);
+  assert((await completed.json()).response.completedAt);
+  assert.equal(
+    (
+      await postActivity({
+        ...save,
+        answers: full,
+        revision: 1,
+        complete: true,
+      })
+    ).status,
+    409,
+  );
+  // Two simultaneous saves on one revision: exactly one wins.
+  const concurrent = await Promise.all([
+    postActivity({ ...save, revision: 2 }),
+    postActivity({ ...save, revision: 2 }),
+  ]);
+  assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(
+    (await (await session.GET()).json()).activities[0].response.completedAt,
+    null,
+    "Editing removes completed status",
+  );
+  jar.clear();
+  rates.clear();
+  assert.equal(
+    (
+      await postAccess({
+        ...signup,
+        email: "two@example.test",
+        name: "Atleta Dos",
+      })
+    ).status,
+    201,
+  );
+  const keyTwo = jar.get(server.COOKIE)!;
+  state = await (await session.GET()).json();
+  assert(
+    !state.activities[0].response,
+    "Separate participant cannot see answers",
+  );
+  assert.equal(
+    (await postActivity({ ...save, revision: 3 })).status,
+    409,
+    "Cannot update another participant response",
+  );
+  jar.set(server.COOKIE, keyOne);
+  assert.equal(
+    (await (await session.GET()).json()).activities[0].response.answers
+      .movement,
+    "Snatch",
+  );
+  at("2027-01-13T23:00:00Z");
+  state = await (await session.GET()).json();
+  assert(
+    state.activities.every((a: any) => !a.locked),
+    "Late joiners retain earlier activities",
+  );
+  assert(!state.classOpen);
+  config.liveUrl = "https://example.test/live";
+  at("2027-01-14T18:29:59Z");
+  assert.equal((await (await session.GET()).json()).liveUrl, "");
+  at("2027-01-14T18:30:00Z");
+  assert.equal((await (await session.GET()).json()).liveUrl, config.liveUrl);
+  assert.equal(
+    (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
+    401,
+  );
+  actor = { role: "setter", isManager: false };
+  assert.equal(
+    (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
+    403,
+  );
+  assert.equal(
+    (await admin.PUT(req("/api/launch-admin", config, "PUT"))).status,
+    403,
+  );
+  actor = { role: "head_success", isManager: true };
+  assert.equal(
+    (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
+    200,
+  );
+  const enrollment = [...rows.launchEnrollment.values()].find(
+    (r) => r.accountId === accountOne.id,
+  )!;
+  const detail = await (
+    await admin.GET(
+      req("/api/launch-admin?id=" + enrollment.id, undefined, "GET"),
+    )
+  ).json();
+  assert.equal(detail.responses[0].answers.movement, "Snatch");
+  assert(!JSON.stringify(detail).includes("passwordHash"));
+  const alien = await db.launchEnrollment.create({
+    data: { campaignId: "other-campaign", accountId: accountOne.id },
+  });
+  assert.equal(
+    (await admin.GET(req("/api/launch-admin?id=" + alien.id, undefined, "GET")))
+      .status,
+    404,
+    "Campaign boundary",
+  );
+  actor = null;
+  jar.clear();
+  rates.clear();
+  assert.equal(
+    (
+      await postAccess({
+        action: "login",
+        email: signup.email,
+        password: "wrong",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await postAccess({
+        action: "login",
+        email: signup.email,
+        password: signup.password,
+      })
+    ).status,
+    200,
+  );
+  await postAccess({ action: "logout" });
+  jar.set(server.COOKIE, keyOne);
+  assert.equal(
+    (await server.getIdentity())?.account?.id,
+    accountOne.id,
+    "Other device session survives logout",
+  );
+  process.env.RESEND_API_KEY = "mock";
+  assert.equal(
+    (await postAccess({ action: "request-reset", email: signup.email })).status,
+    200,
+  );
+  const reset = messages[0];
+  assert(reset);
+  assert.equal(
+    (
+      await postAccess({
+        action: "reset",
+        key: reset.key,
+        password: "Mi nueva frase 2027",
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    await server.getIdentity(),
+    null,
+    "Password reset revokes all challenge sessions",
+  );
+  assert.equal(
+    (
+      await postAccess({
+        action: "reset",
+        key: reset.key,
+        password: "Mi nueva frase 2027",
+      })
+    ).status,
+    400,
+  );
+  // Reuse a WOD account's password without creating a second credential or patient access.
+  jar.clear();
+  rates.clear();
+  const wod = await db.publicWodProfile.create({
+    data: {
+      loginEmail: "wod@example.test",
+      name: "WOD Atleta",
+      passwordHash: await passwords.hashPassword(signup.password),
+    },
+  });
+  assert.equal(
+    (await postAccess({ ...signup, email: "wod@example.test" })).status,
+    409,
+  );
+  assert.equal(
+    (
+      await postAccess({
+        action: "login",
+        email: "wod@example.test",
+        password: signup.password,
+      })
+    ).status,
+    200,
+  );
+  let linked = await server.getIdentity();
+  assert.equal(linked?.account?.wodProfileId, wod.id);
+  assert.equal(linked?.account?.passwordHash, null);
+  assert(!jar.has("fisio-session"), "No paid patient session is minted");
+  assert(!(await server.getState()).enrolled);
+  assert.equal(
+    (await postAccess({ action: "enroll", consent: true })).status,
+    200,
+  );
+  assert((await server.getState()).enrolled);
+  // Existing signed-in patient can enroll directly; no password duplication.
+  jar.clear();
+  rates.clear();
+  patientIdentity = {
+    id: "patient-one",
+    email: "patient@example.test",
+    fullName: "Paciente",
+  };
+  assert.equal(
+    (await postAccess({ action: "enroll", consent: true })).status,
+    200,
+  );
+  linked = await server.getIdentity();
+  assert.equal(linked?.account?.patientId, "patient-one");
+  assert.equal(linked?.account?.passwordHash, null);
+  patientIdentity = null;
+  assert.equal(
+    middleware(req("/api/reto-recupera/activity", save)).headers.get(
+      "x-middleware-next",
+    ),
+    "1",
+  );
+  assert.equal(
+    middleware(req("/api/launch-admin", undefined, "GET")).status,
+    307,
+  );
+  assert.equal(
+    middleware(req("/reto-recupera/preview", undefined, "GET")).status,
+    307,
+  );
+  for (const a of ACTIVITIES) {
+    assert(!isOpen(a.date, new RealDate(RealDate.parse(a.date) - 1)));
+    assert(isOpen(a.date, new RealDate(a.date)));
+  }
+  assert.throws(() =>
+    validateAnswers(ACTIVITIES[0], { ...full, movement: "Otro" }, true),
+  );
+  assert.equal(
+    videoSource("https://drive.google.com/file/d/synthetic-video-id-2027/view")
+      ?.url,
+    "https://drive.google.com/file/d/synthetic-video-id-2027/preview",
+  );
+  assert.equal(videoSource("javascript:alert(1)"), null);
+  assert.equal(
+    videoSource("https://youtube.com.evil.test/watch?v=hAkJzBVsvkc"),
+    null,
+  );
+  assert.equal(
+    videoSource("https://youtu.be/hAkJzBVsvkc")?.url,
+    "https://www.youtube-nocookie.com/embed/hAkJzBVsvkc",
+  );
+  assert.throws(() =>
+    configSchema.parse({ ...config, liveUrl: "javascript:alert(1)" }),
+  );
+  console.log(
+    "Launch: account reuse, consent, session isolation/reset, release boundaries, catch-up, validation, concurrent saves, summary privacy and staff permissions passed.",
+  );
+}
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    globalThis.Date = RealDate;
+    (Module as any)._load = original;
+  });

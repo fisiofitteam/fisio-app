@@ -46,6 +46,18 @@ const STATIC_PREFIXES = ["/_next", "/api/_internal", "/favicon", "/icon-", "/box
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // Public launch shell. Each data handler checks the account and enrollment;
+  // staff preview and launch-admin deliberately stay outside this allowlist.
+  if (["/reto-recupera", "/reto-recupera/privacidad", "/api/reto-recupera", "/api/reto-recupera/access", "/api/reto-recupera/activity"].includes(pathname.replace(/\/$/, ""))) {
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "private, no-store, max-age=0");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    return res;
+  }
+
   // Exact public surface for the methodology. Admin endpoints never share this allowlist.
   if (["/metodo", "/metodo/privacidad", "/metodo/og", "/api/metodo/visit", "/api/metodo/event", "/api/metodo/contact", "/api/cron/metodo-retention"].includes(pathname.replace(/\/$/, ""))) {
     const page = pathname === "/metodo" || pathname.startsWith("/metodo/");
