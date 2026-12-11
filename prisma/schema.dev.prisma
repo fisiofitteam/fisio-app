@@ -4169,4 +4169,3 @@ model CeoAgentMessage {
   createdAt DateTime @default(now())
   @@index([founderId, createdAt])
 }
-

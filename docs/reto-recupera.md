@@ -23,7 +23,7 @@ Las fechas incluyen el desplazamiento UTC explícito del invierno peninsular. El
 ## Antes de abrir captación
 
 1. Revisar la vista previa en Registro, Lunes, Martes, Miércoles y Clase.
-2. Añadir los cuatro vídeos desde el panel: bienvenida y una introducción por actividad. Se admiten YouTube, Vimeo, Loom y MP4/WebM HTTPS. Los vídeos externos se cargan al pulsar reproducir.
+2. Añadir los cuatro vídeos desde el panel: bienvenida y una introducción por actividad. Se admiten YouTube, Vimeo, Loom, Google Drive y MP4/WebM HTTPS. Los vídeos externos se cargan al pulsar reproducir.
 3. Añadir el enlace de la clase.
 4. Activar «Inscripciones abiertas». Por defecto están cerradas; la vista previa funciona igual.
 5. La landing comercial y las automatizaciones RECUPERA de Instagram/anuncios se conectarán después a este acceso. No se ha configurado publicidad ni enviado mensajes.

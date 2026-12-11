@@ -15,6 +15,7 @@ type Participant = {
   createdAt: string;
   welcomeCompleted: boolean;
   completed: string[];
+  started: string[];
 };
 type Detail = {
   name: string;
@@ -93,8 +94,8 @@ export function LaunchAdmin() {
         <form className="reto-admin-card" onSubmit={save}>
           <h2>Vídeos y acceso</h2>
           <p className="reto-muted">
-            Pega enlaces de YouTube, Vimeo, Loom o archivos MP4/WebM. No se
-            mostrarán vídeos de ejemplo a los participantes.
+            Pega enlaces de YouTube, Vimeo, Loom, Google Drive o archivos
+            MP4/WebM. No se mostrarán vídeos de ejemplo a los participantes.
           </p>
           {config ? (
             <>
@@ -236,7 +237,11 @@ export function LaunchAdmin() {
                   <td>{p.welcomeCompleted ? "Completada" : "Pendiente"}</td>
                   {ACTIVITIES.map((a) => (
                     <td key={a.id}>
-                      {p.completed.includes(a.id) ? "Completada" : "Pendiente"}
+                      {p.completed.includes(a.id)
+                        ? "Completada"
+                        : p.started.includes(a.id)
+                          ? "En curso"
+                          : "Pendiente"}
                     </td>
                   ))}
                 </tr>

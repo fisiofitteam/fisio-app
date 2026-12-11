@@ -226,7 +226,7 @@ const videoUrl = z
   .max(2000)
   .refine(
     (v) => !v || !!videoSource(v),
-    "Usa un enlace de YouTube, Vimeo, Loom o un vídeo MP4/WebM HTTPS.",
+    "Usa un enlace de YouTube, Vimeo, Loom, Google Drive o un vídeo MP4/WebM HTTPS.",
   );
 const httpsUrl = z
   .string()
@@ -385,6 +385,15 @@ export function videoSource(
     if (u.protocol !== "https:" || u.username || u.password) return null;
     const host = u.hostname.replace(/^www\./, "");
     let id = "";
+    if (host === "drive.google.com") {
+      id = u.pathname.match(/^\/file\/d\/([\w-]{15,})(?:\/|$)/)?.[1] || "";
+      return id
+        ? {
+            kind: "iframe",
+            url: `https://drive.google.com/file/d/${id}/preview`,
+          }
+        : null;
+    }
     if (["youtube.com", "youtu.be", "youtube-nocookie.com"].includes(host)) {
       id =
         host === "youtu.be"

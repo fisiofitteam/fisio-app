@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
         email: r.account.email,
         createdAt: r.createdAt.toISOString(),
         welcomeCompleted: !!r.welcomeCompletedAt,
+        started: r.responses.map((x) => x.activityId),
         completed: r.responses
           .filter((x) => x.completedAt)
           .map((x) => x.activityId),

@@ -602,6 +602,11 @@ async function main() {
   assert.throws(() =>
     validateAnswers(ACTIVITIES[0], { ...full, movement: "Otro" }, true),
   );
+  assert.equal(
+    videoSource("https://drive.google.com/file/d/synthetic-video-id-2027/view")
+      ?.url,
+    "https://drive.google.com/file/d/synthetic-video-id-2027/preview",
+  );
   assert.equal(videoSource("javascript:alert(1)"), null);
   assert.equal(
     videoSource("https://youtube.com.evil.test/watch?v=hAkJzBVsvkc"),
