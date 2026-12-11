@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hasRole } from "@/lib/auth";
 import { canReadWodHealth, entryDTO, failure, json, PublicWodError, readJson, requireOrigin, requireWodStaff } from "@/lib/public-wod/server";
+import { parseGuidanceState } from "@/lib/public-wod/guidance";
 import { closeOpenWodCheckout } from "@/lib/public-wod/payments";
 export const dynamic = "force-dynamic";
 const statuses = ["NEW", "CONTACTED", "FOLLOW_UP", "CALL_BOOKED", "WON", "CLOSED"] as const;
@@ -13,9 +14,9 @@ export async function GET(req: NextRequest) {
     if (id) {
       if (!canReadWodHealth(user)) throw new PublicWodError(403, "El detalle clínico está reservado al equipo sanitario y dirección.");
       const offset = z.coerce.number().int().min(0).max(10000).parse(req.nextUrl.searchParams.get("offset") || 0);
-      const row = await prisma.publicWodProfile.findUnique({ where: { id }, select: { id: true, name: true, profileJson: true, selfTestJson: true, entries: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: 21 } } });
+      const row = await prisma.publicWodProfile.findUnique({ where: { id }, select: { id: true, name: true, profileJson: true, selfTestJson: true, guidanceJson: true, entries: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: 21 } } });
       if (!row) throw new PublicWodError(404, "No se encuentra este perfil.");
-      return json({ id: row.id, name: row.name, profile: JSON.parse(row.profileJson), selfTest: row.selfTestJson ? JSON.parse(row.selfTestJson) : null, entries: row.entries.slice(0, 20).map(entryDTO), hasMore: row.entries.length > 20 });
+      return json({ id: row.id, name: row.name, review: parseGuidanceState(row.guidanceJson).review, profile: JSON.parse(row.profileJson), selfTest: row.selfTestJson ? JSON.parse(row.selfTestJson) : null, entries: row.entries.slice(0, 20).map(entryDTO), hasMore: row.entries.length > 20 });
     }
     const search = (req.nextUrl.searchParams.get("q") || "").trim().slice(0, 100);
     const page = z.coerce.number().int().min(0).max(10000).parse(req.nextUrl.searchParams.get("page") || 0);

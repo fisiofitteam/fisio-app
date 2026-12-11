@@ -10,6 +10,7 @@ import { FeedbackForm } from "./FeedbackForm";
 import { SelfTestForm } from "./SelfTestForm";
 import "./public-wod.css";
 import { AppGuide } from "./AppGuide";
+import { GuidanceCenter } from "./GuidanceCenter";
 import { HomeActions } from "./HomeActions";
 import { AccountSetup } from "./AccountSetup";
 import { AccessLogin } from "./AccessLogin";
@@ -188,6 +189,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
       {screen === "onboarding" && <Onboarding onSave={saveProfile} onCancel={() => setScreen("welcome")} busy={busy} />}
       {screen === "app" && profile && <>
         {tab === "home" ? <div className="pw-dashboard-heading"><div className="pw-eyebrow">Tu espacio de entrenamiento</div><h1>Hola, {profile.name.split(" ")[0]}.</h1><p className="pw-muted">¿Qué quieres hacer hoy?</p></div> : <div className="pw-dashboard-heading pw-section-heading"><button type="button" className="pw-back" onClick={() => goToTab("home")}><ArrowLeft size={18} aria-hidden="true" />Volver al inicio</button><h1>{sectionTitles[tab]}</h1></div>}
+        <GuidanceCenter key={profile.id} profileId={profile.id} refreshKey={profile.entries} context={tab} hasResult={!!result} onAction={action => { if (action === "adapt") goToTab("adapt"); else if (action === "feedback") openFeedback(); }} contactUrl={wa("case")} onContact={() => { contact("case"); }} />
         {(tab === "home" || tab === "profile") && !profile.hasPassword && <AccountSetup email={profile.accessEmail} busy={busy} onSave={setupAccount} />}
         {tab === "home" && <>
           <HomeActions hasPendingFeedback={!!pendingFeedback} onAdapt={() => goToTab("adapt")} onFeedback={openFeedback} onHistory={() => goToTab("history")} onProfile={() => goToTab("profile")} />

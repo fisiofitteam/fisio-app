@@ -39,3 +39,5 @@ PUBLIC_WOD_MIGRATION.push(
   "CREATE INDEX IF NOT EXISTS \"PublicWodSession_profileId_idx\" ON \"PublicWodSession\"(\"profileId\");",
   "CREATE INDEX IF NOT EXISTS \"PublicWodSession_expiresAt_idx\" ON \"PublicWodSession\"(\"expiresAt\");"
 );
+
+PUBLIC_WOD_MIGRATION.push('ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "guidanceJson" TEXT NOT NULL DEFAULT \'{}\';');
