@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     if (input.action === "request") {
       if (!process.env.RESEND_API_KEY) throw new PublicWodError(503, "La recuperación por email no está disponible en este momento. Usa tu enlace privado o contacta con nosotros.");
       const email = input.email.toLowerCase(); await rateLimit(req, "email-recovery-address", 3, 3600, hashToken(email));
-      const rows = await prisma.publicWodProfile.findMany({ where: { accessEmail: email, OR: [{ paidAccessAt: { not: null } }, { communityAccessAt: { not: null } }] }, orderBy: { createdAt: "desc" }, take: 5 });
+      const rows = await prisma.publicWodProfile.findMany({ where: { passwordHash: null, accessEmail: email, OR: [{ paidAccessAt: { not: null } }, { communityAccessAt: { not: null } }] }, orderBy: { createdAt: "desc" }, take: 5 });
       if (rows.length) {
         const links: string[] = [];
         for (const row of rows) {
@@ -27,9 +27,9 @@ export async function POST(req: NextRequest) {
       return json({ ok: true, message: "Si hay un acceso permanente asociado a ese email, recibirás un enlace para recuperarlo. Revisa también spam." });
     }
     const row = await prisma.publicWodProfile.findUnique({ where: { recoveryTokenHash: hashToken(input.key) } });
-    if (!row || !hasPermanentAccess(row) || !row.recoveryExpiresAt || row.recoveryExpiresAt <= new Date()) throw new PublicWodError(400, "Este enlace ha caducado o ya se ha utilizado. Solicita otro.");
+    if (!row || row.passwordHash || !hasPermanentAccess(row) || !row.recoveryExpiresAt || row.recoveryExpiresAt <= new Date()) throw new PublicWodError(400, "Este enlace ha caducado o ya se ha utilizado. Solicita otro.");
     const token = newToken();
-    const changed = await prisma.publicWodProfile.updateMany({ where: { id: row.id, recoveryTokenHash: hashToken(input.key), recoveryExpiresAt: { gt: new Date() } }, data: { tokenHash: hashToken(token), recoveryTokenHash: null, recoveryExpiresAt: null, expiresAt: expiresAt(), lastUsedAt: new Date() } });
+    const changed = await prisma.publicWodProfile.updateMany({ where: { id: row.id, passwordHash: null, recoveryTokenHash: hashToken(input.key), recoveryExpiresAt: { gt: new Date() } }, data: { tokenHash: hashToken(token), recoveryTokenHash: null, recoveryExpiresAt: null, expiresAt: expiresAt(), lastUsedAt: new Date() } });
     if (!changed.count) throw new PublicWodError(400, "El enlace ya se ha utilizado. Solicita otro.");
     setCookie(token); return json({ profile: await profileDTO((await prisma.publicWodProfile.findUnique({ where: { id: row.id } }))!), recoveryKey: token });
   } catch (e) { return failure(e); }

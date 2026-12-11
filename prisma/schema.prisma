@@ -4361,6 +4361,12 @@ model SkalexCallInsight {
 
 // Public shoulder WOD tool. These profiles never confer patient access.
 model PublicWodProfile {
+  loginEmail            String? @unique
+  passwordHash          String?
+  passwordResetHash     String? @unique
+  passwordResetExpiresAt DateTime?
+  sessions              PublicWodSession[]
+
   id                    String   @id @default(cuid())
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -4395,6 +4401,17 @@ model PublicWodProfile {
   @@index([createdAt])
   @@index([lastUsedAt])
   @@index([followUpStatus])
+}
+
+model PublicWodSession {
+  id        String @id @default(cuid())
+  tokenHash String @unique
+  profileId String
+  profile   PublicWodProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([profileId])
+  @@index([expiresAt])
 }
 
 model PublicWodEntry {

@@ -3,14 +3,14 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional, hasAnyRole } from "@/lib/auth";
-import { type PublicWodEntry, type PublicWodProfile } from "@prisma/client";
+import { type Prisma, type PublicWodEntry, type PublicWodProfile } from "@prisma/client";
 import { type EntryDTO, type ProfileDTO, profileSchema, selfTestSchema } from "./contracts";
 
 import { accessState, hasPermanentAccess } from "./access";
 import { getWodAccessConfig } from "./access-server";
 
 export const COOKIE = "fisio-public-wod";
-const SESSION_SECONDS = 180 * 86400;
+export const SESSION_SECONDS = 180 * 86400;
 export const PRIVATE_HEADERS = { "Cache-Control": "private, no-store, max-age=0", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 export class PublicWodError extends Error { constructor(public status: number, message: string) { super(message); } }
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -45,17 +45,30 @@ export async function readJson(req: NextRequest, max = 18000): Promise<unknown> 
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw new PublicWodError(400, "No se han podido leer los datos."); }
 }
+export async function createAccountSession(tx: Prisma.TransactionClient, profileId: string) {
+  const token = newToken();
+  await tx.publicWodSession.create({ data: { profileId, tokenHash: hashToken(token), expiresAt: expiresAt() } });
+  await tx.publicWodSession.deleteMany({ where: { profileId, expiresAt: { lte: new Date() } } });
+  return token;
+}
 export async function requireProfile() {
   const token = cookies().get(COOKIE)?.value;
-  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PublicWodError(401, "Abre tu enlace de acceso o crea tu perfil para continuar.");
-  const profile = await prisma.publicWodProfile.findUnique({ where: { tokenHash: hashToken(token) } });
-  if (!profile || (!hasPermanentAccess(profile) && profile.expiresAt <= new Date())) throw new PublicWodError(401, "Tu acceso ha caducado. Abre un enlace válido o crea un nuevo perfil.");
+  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new PublicWodError(401, "Inicia sesión con tu email y contraseña para continuar.");
+  const tokenHash = hashToken(token);
+  const session = await prisma.publicWodSession.findUnique({ where: { tokenHash }, include: { profile: true } });
+  if (session && session.expiresAt > new Date()) return session.profile;
+  // Compatibility only for profiles which have not set a password yet.
+  const profile = await prisma.publicWodProfile.findUnique({ where: { tokenHash } });
+  if (!profile || profile.passwordHash || (!hasPermanentAccess(profile) && profile.expiresAt <= new Date())) throw new PublicWodError(401, "Vuelve a iniciar sesión con tu email y contraseña.");
   return profile;
 }
 export async function touchProfile(id: string) {
   await prisma.publicWodProfile.update({ where: { id }, data: { lastUsedAt: new Date(), expiresAt: expiresAt() } });
   const token = cookies().get(COOKIE)?.value;
-  if (token) setCookie(token);
+  if (token) {
+    await prisma.publicWodSession.updateMany({ where: { tokenHash: hashToken(token), profileId: id, expiresAt: { gt: new Date() } }, data: { expiresAt: expiresAt() } });
+    setCookie(token);
+  }
 }
 export function entryDTO(row: PublicWodEntry): EntryDTO {
   return { id: row.id, createdAt: row.createdAt.toISOString(), rawText: row.rawText, readiness: row.readiness, painBefore: JSON.parse(row.inputJson).painBefore, completedAt: row.completedAt?.toISOString() || null, result: JSON.parse(row.resultJson), feedback: row.feedbackJson ? JSON.parse(row.feedbackJson) : null };
@@ -64,7 +77,7 @@ export async function profileDTO(row: PublicWodProfile, offset = 0): Promise<Pro
   const config = await getWodAccessConfig();
   const entries = await prisma.publicWodEntry.findMany({ where: { profileId: row.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: 21 });
   return { id: row.id, name: row.name, phone: row.phone, profile: profileSchema.parse(JSON.parse(row.profileJson)), selfTest: row.selfTestJson ? selfTestSchema.parse(JSON.parse(row.selfTestJson)) : null,
-    marketingConsent: !!row.marketingConsentAt, access: accessState(row, config.enabled, new Date(), config.trialDays), accessEmail: row.accessEmail || null, entries: entries.slice(0, 20).map(entryDTO), hasMore: entries.length > 20 };
+    marketingConsent: !!row.marketingConsentAt, access: accessState(row, config.enabled, new Date(), config.trialDays), accessEmail: row.accessEmail || null, loginEmail: row.loginEmail || null, hasPassword: !!row.passwordHash, entries: entries.slice(0, 20).map(entryDTO), hasMore: entries.length > 20 };
 }
 export async function rateLimit(req: NextRequest, action: string, limit: number, seconds: number, profileId?: string) {
   const ip = req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";

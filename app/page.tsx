@@ -36,7 +36,7 @@ export default async function HomePage() {
   return (
     <PublicShell title="¿Quién entra?" subtitle="Elige tu tipo de acceso para continuar." heroSubtitle="Entrenamiento y recuperación · FisioFit Team.">
       <div className="space-y-3">
-        <Link href="/adaptador-wod/entrar" className="block rounded-xl border border-amber-300 bg-amber-50 p-[18px] text-neutral-950 no-underline transition-all hover:scale-[1.01]"><div className="flex items-center gap-3"><span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-300 text-xl">⚡</span><div className="flex-1"><div className="text-[15px] font-semibold">Adaptador de WODs</div><div className="text-xs text-neutral-600">Tu perfil de hombro · Acceso con tu enlace personal</div></div><span aria-hidden="true">→</span></div></Link>
+        <Link href="/adaptador-wod/entrar" className="block rounded-xl border border-amber-300 bg-amber-50 p-[18px] text-neutral-950 no-underline transition-all hover:scale-[1.01]"><div className="flex items-center gap-3"><span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-amber-300 text-xl">⚡</span><div className="flex-1"><div className="text-[15px] font-semibold">Adaptador de WODs</div><div className="text-xs text-neutral-600">Tu perfil de hombro · Email y contraseña</div></div><span aria-hidden="true">→</span></div></Link>
         <Link
           href="/login"
           className="block transition-all hover:scale-[1.01]"

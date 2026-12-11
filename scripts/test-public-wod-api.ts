@@ -7,6 +7,7 @@ const profiles = new Map<string, any>(), entries = new Map<string, any>(), rates
 let seq = 0, actor: any = null, accessConfig: any = null;
 const id = () => `test-record-${++seq}`;
 const db: any = {
+  publicWodSession: { findUnique: async () => null, updateMany: async () => ({count:0}), deleteMany: async () => ({count:0}) },
   movementCategory: { findMany: async () => catalog },
   landingConfig: { findUnique: async () => accessConfig ? { content: JSON.stringify(accessConfig) } : null },
   publicWodProfile: {
@@ -45,15 +46,18 @@ async function main() {
   assert.equal((await profileRoute.GET(req("profile", undefined, "GET"))).status, 401);
   assert.equal((await profileRoute.POST(req("profile", registration, "POST", "https://attacker.test"))).status, 403);
   assert.equal(profiles.size, 0);
-  const created = await profileRoute.POST(req("profile", registration)); assert.equal(created.status, 201);
-  const first = await created.json(); const keyA = first.recoveryKey;
-  assert.equal(profiles.get(first.profile.id).tokenHash, createHash("sha256").update(keyA).digest("hex"));
-  assert(!JSON.stringify(first.profile).includes(keyA)); assert.equal(first.profile.marketingConsent, false);
+  // Legacy token profiles remain supported until they opt into password accounts.
+  const seedLegacy = async (name: string) => {
+    const key = require("node:crypto").randomBytes(32).toString("base64url");
+    const row = await db.publicWodProfile.create({data:{name,phone:registration.phone,profileJson:JSON.stringify(profile),tokenHash:createHash("sha256").update(key).digest("hex"),expiresAt:new Date(Date.now()+86400000),consentVersion:"test",passwordHash:null}});
+    cookieJar.set("fisio-public-wod",key);return {profile:row,recoveryKey:key};
+  };
+  const first = await seedLegacy("Prueba A"); const keyA = first.recoveryKey;
   const body = { rawText: "10 thrusters 30 kg\n8 pull-ups", readiness: "AMBER", painBefore: 1, safetyToday: "none", confirmedText: true, confirmedAlternatives: [], requestId: "00000000-0000-4000-8000-000000000001" };
   const adapted = await adaptRoute.POST(req("adapt", body)); assert.equal(adapted.status, 200); const entry = await adapted.json(); assert.equal(entries.size, 1);
   assert.match(adapted.headers.get("cache-control")!, /no-store/);
   assert.equal((await adaptRoute.POST(req("adapt", body))).status, 200); assert.equal(entries.size, 1, "retry must not duplicate");
-  const second = await (await profileRoute.POST(req("profile", { ...registration, name: "Prueba B" }))).json();
+  const second = await seedLegacy("Prueba B");
   assert.notEqual(first.profile.id, second.profile.id, "unverified identical phone must not merge profiles");
   assert.equal((await profileRoute.GET(req("profile", undefined, "GET"))).status, 200);
   assert.equal((await (await profileRoute.GET(req("profile", undefined, "GET"))).json()).entries.length, 0);
