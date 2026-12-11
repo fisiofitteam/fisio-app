@@ -1,11 +1,36 @@
+/* Same brand assets, contrast and controls as the WOD landing and patient app. */
 .reto-app {
-  --yellow: #f9ca24;
-  --ink: #181a18;
-  --muted: #71756e;
-  background: #f6f7f2;
+  --yellow: #fcd34d;
+  --ink: #fafafa;
+  --muted: #b5bac1;
+  --reto-panel: rgba(20, 20, 20, 0.92);
+  --reto-border: #ffffff24;
+  --reto-gradient: linear-gradient(135deg, #fcd34d 0%, #f59e0b 100%);
+  position: relative;
+  isolation: isolate;
+  background: #0a0a0a;
   min-height: 100vh;
   color: var(--ink);
-  font-family: Geist, Arial, sans-serif;
+  color-scheme: dark;
+  font-family:
+    Geist,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.reto-app:not(.reto-admin)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(rgba(10, 10, 10, 0.78), rgba(10, 10, 10, 0.88)),
+    url("/box.jpg") center / cover no-repeat;
 }
 .reto-app * {
   box-sizing: border-box;
@@ -14,205 +39,241 @@
 .reto-app a {
   -webkit-tap-highlight-color: transparent;
 }
+.reto-app button {
+  cursor: pointer;
+}
 .reto-app button:focus-visible,
-.reto-app a:focus-visible,
+.reto-app a:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
 .reto-app input:focus-visible,
 .reto-app textarea:focus-visible {
-  outline: 3px solid #b68b00;
-  outline-offset: 3px;
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
 }
 .reto-app button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 .reto-header {
-  max-width: 1380px;
+  max-width: 1320px;
   margin: auto;
-  padding: 25px 40px;
+  padding: 12px 30px;
   display: flex;
   align-items: center;
-  gap: 25px;
-  border-bottom: 1px solid #e3e5dc;
+  gap: 20px;
+  border-bottom: 1px solid var(--reto-border);
 }
 .reto-brand {
-  font-weight: 900;
-  font-size: 23px;
-  letter-spacing: -1px;
-  text-decoration: none;
-  color: #181a18;
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 80px;
+  overflow: hidden;
+  flex: none;
 }
-.reto-brand span {
-  background: var(--yellow);
-  font-size: 10px;
-  letter-spacing: 1px;
-  padding: 4px 5px;
-  margin-left: 6px;
-  vertical-align: middle;
+.reto-brand img {
+  position: absolute;
+  top: -20px;
+  left: 0;
+  display: block;
+  width: 120px;
+  height: 120px;
+  max-width: none;
+  object-fit: contain;
 }
 .reto-edition {
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   font-weight: 650;
   margin-left: auto;
+  padding: 6px 12px;
+  color: var(--yellow);
+  border: 1px solid #fcd34d55;
+  border-radius: 99px;
+  background: #fcd34d0d;
 }
 .reto-edition span {
-  color: #a7aa9c;
-  margin: 0 10px;
+  color: #fcd34d70;
+  margin: 0 7px;
 }
 .reto-layout {
-  max-width: 1300px;
+  max-width: 1320px;
   display: grid;
-  grid-template-columns: 277px minmax(0, 1fr);
-  margin: 32px auto 0;
-  gap: 52px;
-  padding: 0 24px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  margin: 36px auto 0;
+  gap: 40px;
+  padding: 0 30px;
 }
 .reto-sidebar {
-  background: #1b201d;
-  color: #f5f6ee;
-  border-radius: 20px;
-  padding: 27px 19px;
+  background: var(--reto-panel);
+  border: 1px solid var(--reto-border);
+  border-radius: 18px;
+  padding: 26px 18px;
   height: fit-content;
   position: sticky;
   top: 24px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .reto-sidebar-intro {
   padding: 0 8px;
 }
 .reto-kicker {
   display: block;
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   line-height: 1.6;
+  color: var(--yellow);
 }
 .reto-sidebar .reto-kicker {
-  color: #a8b0a7;
+  font-size: 11px;
 }
 .reto-sidebar h2 {
-  font-size: 38px;
-  letter-spacing: -2px;
-  font-weight: 700;
+  font-size: 36px;
+  letter-spacing: -0.04em;
+  font-weight: 800;
   line-height: 1.2;
-  margin: 8px 0 15px;
+  margin: 10px 0 16px;
 }
 .reto-sidebar h2 span {
   color: var(--yellow);
 }
 .reto-sidebar-intro p {
-  font-size: 13px;
-  color: #b5beb6;
-  line-height: 1.8;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.7;
 }
 .reto-progress-label {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
-  color: #a8b0a7;
-  margin: 28px 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 26px 8px 10px;
 }
 .reto-progress-label strong {
   color: var(--yellow);
 }
 .reto-progress {
-  height: 4px;
-  background: #3c433e;
-  border-radius: 9px;
-  margin: 0 8px 26px;
+  height: 5px;
+  background: #34373b;
+  border-radius: 99px;
+  margin: 0 8px 24px;
   overflow: hidden;
 }
 .reto-progress span {
   display: block;
   height: 100%;
-  background: var(--yellow);
+  background: var(--reto-gradient);
   transition: width 0.25s;
 }
 .reto-sidebar nav {
   display: grid;
-  gap: 5px;
+  gap: 7px;
 }
 .reto-sidebar nav button {
   border: 1px solid transparent;
   display: flex;
   gap: 11px;
   align-items: center;
-  border-radius: 11px;
-  padding: 13px 10px;
+  border-radius: 10px;
+  padding: 14px 10px;
   text-align: left;
   background: transparent;
-  color: inherit;
+  color: var(--ink);
   width: 100%;
-  transition: background 0.15s;
+  min-height: 70px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 .reto-sidebar nav button:hover {
-  background: #2c332e;
+  background: #242629;
+  border-color: #ffffff18;
 }
 .reto-sidebar nav button.active {
-  background: #f9ca24;
-  color: #192019;
+  background: var(--reto-gradient);
+  border-color: var(--yellow);
+  color: #1a1400;
 }
 .reto-sidebar nav strong {
-  font-size: 12px;
-  line-height: 1.5;
-  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
   display: block;
 }
 .reto-sidebar nav small {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
   display: block;
-  opacity: 0.65;
-  margin-top: 3px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.reto-sidebar nav button.active small {
+  color: #493709;
 }
 .reto-nav-icon {
   width: 24px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--yellow);
+}
+.reto-sidebar nav button.active .reto-nav-icon {
+  color: #1a1400;
 }
 .reto-sidebar nav button > span:nth-child(2) {
   flex: 1;
 }
 .reto-sidebar nav button.locked {
-  color: #a5aea6;
+  color: #b5bac1;
 }
-.reto-sidebar nav button.active.locked {
-  color: #192019;
+.reto-sidebar nav button.locked .reto-nav-icon {
+  color: #90969e;
+}
+.reto-sidebar nav button.active.locked,
+.reto-sidebar nav button.active.locked .reto-nav-icon {
+  color: #1a1400;
 }
 .reto-sidebar-bottom {
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 9px;
-  color: #a8b0a7;
-  border-top: 1px solid #3c433e;
+  font-size: 10px;
+  color: var(--muted);
+  border-top: 1px solid var(--reto-border);
   margin: 20px 8px 0;
   padding-top: 18px;
 }
 .reto-main {
   min-width: 0;
-  padding: 12px 0 45px;
-  max-width: 880px;
+  padding: 10px 0 50px;
+  max-width: 900px;
 }
 .reto-main h1 {
-  font-size: clamp(36px, 4.2vw, 61px);
-  letter-spacing: -2.7px;
+  font-size: clamp(42px, 4.7vw, 68px);
+  letter-spacing: -0.055em;
   line-height: 1.06;
-  font-weight: 650;
-  margin: 20px 0;
+  font-weight: 850;
+  margin: 25px 0;
 }
 .reto-main h1 em,
 .reto-access h1 em {
   font-style: normal;
-  color: #738366;
+  background: var(--reto-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .reto-main h1.reto-activity-title {
-  font-size: 43px;
-  letter-spacing: -1.7px;
-  line-height: 1.15;
+  font-size: clamp(36px, 3.8vw, 48px);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
 }
 .reto-title-row {
   display: flex;
@@ -221,35 +282,37 @@
   align-items: center;
 }
 .reto-pill {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 550;
-  background: #e9eee2;
-  border: 1px solid #d6dece;
-  padding: 7px 10px;
-  border-radius: 30px;
+  color: #f7da85;
+  background: #fcd34d0d;
+  border: 1px solid #fcd34d55;
+  padding: 6px 12px;
+  border-radius: 99px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .reto-pill > span {
   width: 6px;
   height: 6px;
-  background: #769960;
-  border-radius: 100%;
+  background: var(--yellow);
+  border-radius: 50%;
 }
 .reto-lede {
-  font-size: 15px;
-  line-height: 1.8;
-  color: #696f62;
-  max-width: 640px;
-  margin: 0 0 27px;
+  font-size: 18px;
+  line-height: 1.7;
+  color: #cbd0d5;
+  max-width: 720px;
+  margin: 0 0 30px;
 }
 .reto-video {
   width: 100%;
   aspect-ratio: 16/9;
-  border-radius: 17px;
+  border-radius: 16px;
   overflow: hidden;
-  background: #1a201b;
+  background: #111315;
+  border: 1px solid var(--reto-border);
 }
 .reto-video iframe,
 .reto-video video {
@@ -260,48 +323,52 @@
 .reto-video-cover {
   position: relative;
   background:
-    radial-gradient(ellipse at 75% 100%, #4a553c 0, transparent 65%),
-    linear-gradient(130deg, #171c19, #2a3028);
-  color: #e4ebd9;
+    radial-gradient(ellipse at 85% 100%, #f59e0b14, transparent 65%),
+    linear-gradient(135deg, #222222, #101112);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 13px;
+  gap: 14px;
   text-align: center;
-  padding: 30px;
+  padding: 35px;
+}
+.reto-video-cover > svg {
+  color: var(--yellow);
 }
 .reto-video-label {
   position: absolute;
   left: 25px;
-  top: 21px;
-  font-size: 8px;
-  letter-spacing: 2px;
-  color: #9da98f;
+  top: 20px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #b5bac1;
 }
 .reto-video-cover strong {
-  font-size: 22px;
-  letter-spacing: -0.6px;
-  line-height: 1.2;
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
   margin-top: 8px;
 }
 .reto-video-cover > span:last-child {
-  font-size: 11px;
-  max-width: 330px;
-  color: #b7c1ad;
+  font-size: 14px;
+  max-width: 380px;
+  color: var(--muted);
   line-height: 1.6;
 }
 .reto-play {
   display: grid;
   place-items: center;
-  width: 65px;
-  height: 65px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  background: var(--yellow);
-  color: #1b201d;
+  background: var(--reto-gradient);
+  color: #1a1400;
   padding-left: 4px;
-  box-shadow: 0 0 0 10px #f9ca2410;
-  border: 0;
+  box-shadow: 0 0 0 10px #fcd34d10;
+  border: 1px solid var(--yellow);
 }
 .reto-primary,
 .reto-secondary {
@@ -309,67 +376,73 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  border-radius: 9px;
-  padding: 14px 18px;
-  font-size: 12px;
-  font-weight: 650;
+  border-radius: 10px;
+  padding: 12px 20px;
+  font-size: 15px;
+  font-weight: 700;
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
-  min-height: 44px;
+  min-height: 46px;
+  text-align: center;
+  transition:
+    filter 0.15s,
+    background 0.15s;
 }
 .reto-primary {
-  background: var(--yellow);
+  background: var(--reto-gradient);
   border: 1px solid var(--yellow);
-  color: #20271b;
+  color: #1a1400;
 }
 .reto-primary:hover {
-  background: #efbf13;
+  filter: brightness(1.05);
 }
 .reto-secondary {
-  background: transparent;
-  color: #333d2c;
-  border: 1px solid #cdd4c4;
+  background: #14141480;
+  color: var(--ink);
+  border: 1px solid #666c74;
 }
 .reto-secondary:hover {
-  background: #edf0e7;
+  background: #292b2e;
 }
 .reto-welcome-bottom {
   display: flex;
-  gap: 20px;
+  gap: 24px;
   align-items: center;
   justify-content: space-between;
-  padding: 24px 0;
+  padding: 28px 0;
 }
 .reto-welcome-bottom > div {
-  max-width: 360px;
+  max-width: 440px;
 }
 .reto-welcome-bottom h3 {
-  font-size: 14px;
-  font-weight: 650;
-  margin: 0 0 7px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 8px;
 }
 .reto-welcome-bottom p {
-  font-size: 11px;
-  line-height: 1.75;
-  color: #747b6c;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--muted);
   margin: 0;
 }
 .reto-welcome-bottom button {
   flex-shrink: 0;
+  max-width: 260px;
 }
 .reto-next {
   display: flex;
   gap: 18px;
   align-items: center;
-  background: #e9ede2;
-  padding: 22px;
-  border-radius: 13px;
-  border: 1px solid #dde4d3;
-  margin-top: 9px;
+  background: linear-gradient(135deg, #29251a, #161819);
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid #6a5628;
+  margin-top: 8px;
 }
 .reto-next > svg {
-  color: #738366;
+  color: var(--yellow);
   flex-shrink: 0;
 }
 .reto-next > div {
@@ -377,69 +450,79 @@
 }
 .reto-next span {
   display: block;
-  font-size: 9px;
-  letter-spacing: 1.4px;
-  color: #75826b;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--yellow);
   font-weight: 700;
 }
 .reto-next strong {
   display: block;
-  font-size: 13px;
-  margin: 5px 0;
+  font-size: 16px;
+  margin: 7px 0;
+  line-height: 1.4;
 }
 .reto-next p {
-  font-size: 11px;
-  color: #77816c;
-  line-height: 1.5;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
   margin: 0;
 }
 .reto-icon-button {
-  border: 0;
-  background: #dce4d0;
-  border-radius: 9px;
-  padding: 10px;
+  border: 1px solid #fcd34d55;
+  background: #fcd34d14;
+  color: var(--yellow);
+  border-radius: 10px;
+  padding: 11px;
+  flex-shrink: 0;
 }
 .reto-footer {
-  max-width: 1250px;
+  max-width: 1260px;
   margin: 25px auto 0;
-  padding: 23px 24px;
-  border-top: 1px solid #e3e5dc;
-  font-size: 10px;
-  color: #7a8171;
+  padding: 25px 24px;
+  border-top: 1px solid var(--reto-border);
+  font-size: 13px;
+  color: var(--muted);
   display: flex;
   justify-content: space-between;
+  gap: 15px;
 }
 .reto-footer a {
   color: inherit;
 }
 .reto-muted {
-  color: #7a8171;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 14px;
   line-height: 1.7;
 }
 .reto-locked-panel {
-  padding: 65px 25px;
+  padding: 55px 28px;
   text-align: center;
+  background: var(--reto-panel);
+  border: 1px solid var(--reto-border);
+  border-radius: 18px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .reto-large-icon {
   display: inline-flex;
   padding: 24px;
-  background: #e5eadc;
-  color: #758365;
-  border-radius: 50%;
+  background: #fcd34d0d;
+  color: var(--yellow);
+  border: 1px solid #fcd34d40;
+  border-radius: 16px;
   margin-bottom: 26px;
 }
 .reto-locked-panel h1 {
-  font-size: 40px;
-  letter-spacing: -1.5px;
+  font-size: 42px;
+  letter-spacing: -0.04em;
 }
 .reto-locked-panel .reto-lede {
   margin-left: auto;
   margin-right: auto;
 }
 .reto-locked-panel > p:not(.reto-lede) {
-  font-size: 12px;
-  color: #7a8171;
+  font-size: 15px;
+  color: var(--muted);
   line-height: 1.8;
   margin: 24px 0;
 }
@@ -448,10 +531,11 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  font-size: 12px;
-  font-weight: 600;
-  background: #fff;
-  border: 1px solid #e1e5d9;
+  font-size: 14px;
+  font-weight: 650;
+  background: #fcd34d0d;
+  color: #f7da85;
+  border: 1px solid #fcd34d55;
   border-radius: 10px;
   padding: 15px 20px;
 }
@@ -463,104 +547,125 @@
   margin-top: 24px;
 }
 .reto-start-row > span {
-  font-size: 12px;
-  color: #747b6c;
+  font-size: 14px;
+  color: var(--muted);
 }
 .reto-editor {
-  background: #fff;
-  border: 1px solid #e1e5d9;
+  background: var(--reto-panel);
+  border: 1px solid var(--reto-border);
   padding: 30px;
-  border-radius: 17px;
+  border-radius: 18px;
   margin-top: 25px;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .reto-editor-top {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
-  font-size: 10px;
-  color: #737b6b;
+  font-size: 12px;
+  color: var(--muted);
 }
 .reto-thin-progress {
-  height: 3px;
-  background: #edf0e7;
-  margin: 15px 0 27px;
+  height: 5px;
+  background: #36393d;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 18px 0 30px;
 }
 .reto-thin-progress > div {
   height: 100%;
-  background: #a5b88a;
+  background: var(--reto-gradient);
   transition: width 0.2s;
 }
 .reto-editor h2 {
-  font-size: 25px;
-  letter-spacing: -0.6px;
-  font-weight: 600;
-  line-height: 1.35;
-  margin: 0 0 10px;
+  font-size: 28px;
+  letter-spacing: -0.025em;
+  font-weight: 750;
+  line-height: 1.3;
+  margin: 0 0 14px;
 }
 .reto-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   margin: 24px 0;
 }
 .reto-options button {
-  background: #fafbf8;
-  border: 1px solid #dfe4d8;
-  border-radius: 11px;
-  padding: 17px 14px;
+  background: #1a1c1e;
+  color: var(--ink);
+  border: 1px solid #45494e;
+  border-radius: 10px;
+  padding: 18px 16px;
   text-align: left;
   display: flex;
   gap: 13px;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.5;
-  min-height: 67px;
+  min-height: 70px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 .reto-options button:hover {
-  border-color: #a9b49b;
+  background: #242629;
+  border-color: #858a91;
 }
 .reto-options button.selected {
-  border-color: #91a379;
-  background: #edf2e4;
-  color: #344a22;
-  box-shadow: inset 0 0 0 1px #91a379;
+  border-color: var(--yellow);
+  background: #332d1c;
+  color: #fff3cc;
+  box-shadow: inset 0 0 0 1px var(--yellow);
 }
 .reto-check {
-  width: 20px;
-  height: 20px;
-  border: 1px solid #bfc9b4;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #656a72;
   border-radius: 6px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
 }
 .selected .reto-check {
-  background: #687f50;
-  border-color: #687f50;
-  color: white;
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: #1a1400;
 }
 .reto-app textarea,
 .reto-app input:not([type="checkbox"]) {
-  background: white;
-  border: 1px solid #cdd4c4;
+  background: #111315;
+  border: 1px solid #656a72;
   border-radius: 9px;
   font: inherit;
   width: 100%;
-  padding: 13px 14px;
-  font-size: 14px;
-  color: #26321e;
+  min-height: 46px;
+  padding: 12px 14px;
+  font-size: 16px;
+  color: #f5f5f4;
   line-height: 1.6;
+}
+.reto-app textarea::placeholder,
+.reto-app input::placeholder {
+  color: #90969e;
+}
+.reto-app input[type="checkbox"] {
+  accent-color: var(--yellow);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 .reto-app textarea {
   resize: vertical;
-  min-height: 140px;
+  min-height: 160px;
   margin-top: 18px;
 }
 .reto-other {
   display: block;
-  font-size: 12px;
-  color: #65715a;
+  font-size: 15px;
+  color: var(--muted);
 }
 .reto-other input {
   margin-top: 8px;
@@ -571,25 +676,29 @@
   gap: 15px;
   padding-top: 25px;
   margin-top: 24px;
-  border-top: 1px solid #edf0e7;
+  border-top: 1px solid var(--reto-border);
 }
 .reto-completed {
-  padding: 40px;
-  border: 1px solid #d6dfc9;
+  padding: 36px;
+  border: 1px solid #fcd34d55;
   border-radius: 18px;
-  background: #edf2e4;
+  background: linear-gradient(135deg, #29251a, #161819);
   margin-top: 25px;
-  color: #4a6535;
+}
+.reto-completed > svg {
+  color: var(--yellow);
 }
 .reto-completed h2 {
-  font-size: 25px;
-  letter-spacing: -0.5px;
-  margin: 15px 0 10px;
-  font-weight: 600;
+  font-size: 27px;
+  letter-spacing: -0.025em;
+  margin: 18px 0 12px;
+  font-weight: 750;
+  line-height: 1.3;
 }
 .reto-completed p {
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.7;
+  color: #cbd0d5;
 }
 .reto-button-row {
   display: flex;
@@ -600,231 +709,252 @@
 .reto-summary {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 13px;
+  gap: 16px;
   margin: 28px 0;
 }
 .reto-summary > div {
-  border: 1px solid #dee5d3;
-  border-radius: 14px;
-  padding: 23px;
-  background: #fff;
+  border: 1px solid var(--reto-border);
+  border-radius: 16px;
+  padding: 25px;
+  background: var(--reto-panel);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .reto-summary > div:first-child,
 .reto-summary > div:nth-child(5) {
-  background: #e8eeda;
+  background: linear-gradient(135deg, #29251a, #161819);
+  border-color: #fcd34d55;
 }
 .reto-summary > div.empty {
-  background: transparent;
+  background: #141414b3;
+  border-color: #45494e;
   border-style: dashed;
 }
 .reto-summary span {
-  font-size: 9px;
-  letter-spacing: 1.2px;
-  font-weight: 650;
-  color: #778567;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: var(--yellow);
   line-height: 1.7;
 }
 .reto-summary p {
-  margin: 12px 0 0;
-  font-size: 15px;
+  margin: 14px 0 0;
+  font-size: 17px;
   line-height: 1.6;
 }
 .reto-summary .empty p {
-  color: #9ba38f;
-  font-size: 12px;
+  color: #a3a8b0;
+  font-size: 14px;
 }
 .reto-class-card {
-  background: #1b201d;
-  color: #e5ebdb;
-  padding: 35px;
-  border-radius: 17px;
+  background: var(--reto-panel);
+  border: 1px solid #fcd34d55;
+  padding: 36px;
+  border-radius: 18px;
   margin-bottom: 25px;
 }
 .reto-class-card svg {
   color: var(--yellow);
 }
 .reto-class-card h2 {
-  font-size: 30px;
-  font-weight: 600;
-  letter-spacing: -0.8px;
-  margin: 20px 0 5px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  margin: 20px 0 8px;
+  line-height: 1.2;
 }
 .reto-class-card > strong {
-  font-size: 15px;
+  font-size: 18px;
   color: var(--yellow);
 }
 .reto-class-card > p {
-  font-size: 13px;
-  color: #aeb8a7;
+  font-size: 16px;
+  color: #cbd0d5;
   line-height: 1.8;
   margin: 20px 0;
 }
 .reto-class-card .reto-primary svg {
-  color: #1b201d;
+  color: #1a1400;
 }
 .reto-preview {
-  background: #fff4c9;
-  border-bottom: 1px solid #ecd68a;
+  background: #181818f2;
+  border-bottom: 1px solid var(--reto-border);
   padding: 12px 24px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 15px;
+  gap: 18px;
   align-items: center;
   font-size: 12px;
+  color: var(--muted);
 }
 .reto-preview > div {
   display: flex;
-  gap: 6px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 .reto-preview button {
-  font-size: 11px;
-  padding: 6px 10px;
-  border: 1px solid #deca83;
-  border-radius: 7px;
-  background: white;
+  color: #d7d9de;
+  font-size: 12px;
+  padding: 7px 12px;
+  min-height: 36px;
+  border: 1px solid #45494e;
+  border-radius: 8px;
+  background: #1a1c1e;
+}
+.reto-preview button:hover {
+  border-color: #858a91;
 }
 .reto-preview button[aria-pressed="true"] {
-  background: #252e20;
-  color: #fff;
+  background: var(--reto-gradient);
+  border-color: var(--yellow);
+  color: #1a1400;
+  font-weight: 700;
 }
 .reto-access {
-  max-width: 1110px;
-  margin: 65px auto;
+  max-width: 1200px;
+  margin: 55px auto;
   padding: 0 30px;
   display: grid;
-  grid-template-columns: 1fr 430px;
-  gap: 80px;
+  grid-template-columns: minmax(0, 1fr) 450px;
+  gap: 65px;
   align-items: center;
 }
 .reto-access h1 {
-  font-size: 52px;
-  line-height: 1.09;
-  letter-spacing: -2px;
-  font-weight: 650;
-  margin: 23px 0;
+  font-size: clamp(42px, 5vw, 62px);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  font-weight: 850;
+  margin: 25px 0;
 }
 .reto-access-intro > p {
-  font-size: 15px;
-  color: #717a65;
-  line-height: 1.8;
+  font-size: 19px;
+  color: #cbd0d5;
+  line-height: 1.7;
   margin: 0;
 }
 .reto-access-facts {
   margin-top: 32px;
   display: grid;
   gap: 17px;
-  color: #596c46;
-  font-size: 12px;
+  color: #e4e6eb;
+  font-size: 15px;
 }
 .reto-access-facts > span {
   display: flex;
   gap: 12px;
   align-items: center;
 }
+.reto-access-facts svg {
+  color: var(--yellow);
+  flex-shrink: 0;
+}
 .reto-access-form {
-  background: #fff;
-  border: 1px solid #dfe4d8;
+  background: var(--reto-panel);
+  border: 1px solid var(--reto-border);
   padding: 30px;
   border-radius: 18px;
-  box-shadow: 0 16px 50px #485c3010;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .reto-access-form h2 {
-  font-size: 25px;
-  font-weight: 600;
-  letter-spacing: -0.7px;
-  margin: 12px 0 25px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 15px 0 26px;
+  line-height: 1.2;
 }
 .reto-access-form label {
   display: block;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 550;
-  margin-bottom: 17px;
+  margin-bottom: 18px;
 }
 .reto-access-form input:not([type="checkbox"]) {
-  margin-top: 7px;
+  margin-top: 8px;
 }
 .reto-access-form small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.6;
-  color: #818978;
+  color: var(--muted);
   display: block;
-  margin-top: 7px;
+  margin-top: 8px;
 }
 .reto-access-form > .reto-primary {
   width: 100%;
   margin-top: 8px;
 }
 .reto-access-form > p {
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.7;
 }
 .reto-access-form label.reto-consent {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  font-size: 10px;
+  gap: 12px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.7;
+  color: #cbd0d5;
 }
 .reto-consent input {
   margin-top: 3px;
-  accent-color: #728b52;
 }
 .reto-consent a {
+  color: var(--yellow);
   text-decoration: underline;
 }
 .reto-access-links {
   display: grid;
   gap: 12px;
   text-align: center;
-  margin-top: 23px;
-  font-size: 12px;
+  margin-top: 24px;
+  font-size: 14px;
 }
 .reto-access-links button {
   background: none;
   border: 0;
-  color: #586b44;
+  color: var(--yellow);
+  min-height: 44px;
 }
 .reto-access-links a {
-  font-size: 10px;
+  font-size: 13px;
   text-decoration: underline;
-  color: #757f68;
+  color: var(--muted);
 }
 .reto-error {
-  background: #fff0eb;
-  border: 1px solid #efc8b7;
-  border-radius: 9px;
-  color: #923e1c;
-  padding: 14px;
-  font-size: 12px;
+  background: #38201f;
+  border: 1px solid #a5534e;
+  border-radius: 12px;
+  color: #ffd9d2;
+  padding: 16px 18px;
+  font-size: 14px;
   line-height: 1.7;
-  margin: 16px 0;
+  margin: 18px 0;
 }
 .reto-error button {
   text-decoration: underline;
   margin-top: 8px;
+  min-height: 44px;
 }
 .reto-note {
-  background: #f3f5eb;
-  border: 1px solid #e1e7d4;
-  border-radius: 9px;
-  padding: 14px;
-  color: #65744f;
-  font-size: 12px;
-  line-height: 1.6;
+  background: #2c271b;
+  border: 1px solid #675b39;
+  border-radius: 12px;
+  padding: 16px 18px;
+  color: #f3dfb3;
+  font-size: 14px;
+  line-height: 1.7;
 }
 .reto-text-button {
   border: 0;
   background: none;
-  color: #68745b;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 13px;
   cursor: pointer;
-  padding: 9px;
+  padding: 10px;
+  min-height: 44px;
 }
 .reto-loading {
   display: grid;
@@ -834,42 +964,52 @@
 }
 .reto-loading button {
   text-decoration: underline;
+  color: var(--yellow);
 }
 .reto-privacy {
-  max-width: 750px;
+  max-width: 800px;
   margin: auto;
-  padding: 55px 25px;
+  padding: 55px 28px;
 }
 .reto-privacy h1 {
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: -1px;
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
   margin: 25px 0;
 }
 .reto-privacy h2 {
-  font-size: 18px;
-  font-weight: 600;
-  margin: 25px 0 10px;
+  font-size: 23px;
+  font-weight: 750;
+  margin: 28px 0 12px;
 }
 .reto-privacy p {
   line-height: 1.8;
-  font-size: 14px;
-  margin: 12px 0;
+  font-size: 16px;
+  margin: 14px 0;
+  color: #cbd0d5;
+}
+.reto-privacy a {
+  color: var(--yellow);
 }
 .reto-admin {
-  padding: 20px;
+  padding: 25px;
   max-width: 1300px;
   margin: auto;
+  border-radius: 18px;
 }
 .reto-admin h1 {
-  font-size: 28px;
-  font-weight: 700;
-  margin: 25px 0 10px;
+  font-size: 32px;
+  font-weight: 800;
+  margin: 22px 0 12px;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
 }
 .reto-admin h2 {
-  font-size: 18px;
-  font-weight: 650;
+  font-size: 23px;
+  font-weight: 750;
   margin: 15px 0;
+  line-height: 1.3;
 }
 .reto-admin-grid {
   display: grid;
@@ -878,64 +1018,66 @@
   margin-top: 25px;
 }
 .reto-admin-card {
-  background: white;
-  border: 1px solid #e1e5d9;
-  border-radius: 15px;
+  background: #1a1c1e;
+  border: 1px solid #34373b;
+  border-radius: 16px;
   padding: 24px;
 }
 .reto-admin-card label {
   display: block;
-  font-size: 12px;
-  margin: 15px 0;
+  font-size: 14px;
+  margin: 18px 0;
 }
 .reto-admin-card input:not([type="checkbox"]) {
   display: block;
-  margin-top: 7px;
+  margin-top: 8px;
 }
 .reto-admin-table {
   overflow-x: auto;
 }
 .reto-admin table {
   width: 100%;
-  font-size: 12px;
+  font-size: 14px;
   border-collapse: collapse;
 }
 .reto-admin td,
 .reto-admin th {
-  padding: 12px;
+  padding: 13px 12px;
   text-align: left;
-  border-bottom: 1px solid #e1e5d9;
+  border-bottom: 1px solid #34373b;
 }
 .reto-admin tbody button {
   text-align: left;
-  color: #536d3a;
+  color: var(--yellow);
   text-decoration: underline;
 }
 .reto-admin small {
   display: block;
-  color: #828976;
-  font-size: 10px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .reto-admin-detail {
   margin-top: 20px;
 }
 .reto-admin-detail p {
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .reto-admin-detail strong {
-  font-size: 12px;
+  font-size: 14px;
+  color: #cbd0d5;
 }
 .reto-admin-detail > div {
-  padding: 15px 0;
-  border-bottom: 1px solid #e1e5d9;
+  padding: 18px 0;
+  border-bottom: 1px solid #34373b;
 }
-@media (max-width: 1050px) {
+@media (max-width: 1100px) {
   .reto-layout {
     gap: 28px;
-    grid-template-columns: 250px minmax(0, 1fr);
+    grid-template-columns: 255px minmax(0, 1fr);
+    padding: 0 24px;
   }
   .reto-welcome-bottom {
     align-items: flex-start;
@@ -945,45 +1087,59 @@
     max-width: none;
   }
   .reto-access {
-    gap: 35px;
-    grid-template-columns: 1fr 390px;
+    gap: 30px;
+    grid-template-columns: minmax(0, 1fr) 410px;
   }
   .reto-access h1 {
-    font-size: 43px;
+    font-size: 48px;
   }
   .reto-title-row {
     align-items: flex-start;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .reto-main h1.reto-activity-title {
-    font-size: 36px;
+    font-size: 38px;
+  }
+  .reto-options {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 760px) {
   .reto-header {
-    padding: 18px 20px;
+    padding: 10px 18px;
     gap: 10px;
   }
   .reto-brand {
-    font-size: 20px;
+    width: 104px;
+    height: 68px;
+  }
+  .reto-brand img {
+    width: 104px;
+    height: 104px;
+    top: -18px;
   }
   .reto-edition {
-    font-size: 8px;
-    letter-spacing: 1px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    padding: 5px 9px;
   }
   .reto-edition span {
-    margin: 0 4px;
+    margin: 0 3px;
+  }
+  .reto-header > .reto-text-button {
+    padding: 8px 0;
+    font-size: 12px;
   }
   .reto-layout {
     display: block;
-    padding: 0 18px;
-    margin-top: 18px;
+    padding: 0 16px;
+    margin-top: 20px;
   }
   .reto-sidebar {
     position: static;
-    padding: 18px;
-    border-radius: 15px;
+    padding: 18px 16px;
+    border-radius: 14px;
   }
   .reto-sidebar-intro {
     display: flex;
@@ -995,14 +1151,15 @@
     display: none;
   }
   .reto-sidebar h2 {
-    font-size: 27px;
-    letter-spacing: -1px;
+    font-size: 28px;
+    letter-spacing: -0.04em;
     margin: 0;
   }
   .reto-sidebar-intro p {
     margin: 0 0 0 auto;
-    font-size: 10px;
+    font-size: 12px;
     text-align: right;
+    line-height: 1.6;
   }
   .reto-progress-label {
     margin: 18px 0 8px;
@@ -1013,122 +1170,139 @@
   .reto-sidebar nav {
     display: flex;
     overflow-x: auto;
-    gap: 8px;
-    padding-bottom: 5px;
+    gap: 9px;
+    padding: 4px 3px 8px;
     scroll-snap-type: x proximity;
+    scrollbar-color: #666c74 transparent;
+    scrollbar-width: thin;
   }
   .reto-sidebar nav button {
-    min-width: 180px;
-    width: 180px;
+    min-width: 195px;
+    width: 195px;
     flex-shrink: 0;
-    background: #282f29;
+    background: #1a1c1e;
+    border: 1px solid #34373b;
     scroll-snap-align: start;
-    padding: 12px;
+    padding: 13px 12px;
+    min-height: 79px;
   }
   .reto-sidebar nav strong {
-    font-size: 11px;
+    font-size: 13px;
   }
   .reto-sidebar nav small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .reto-sidebar-bottom {
     display: none;
   }
   .reto-main {
-    padding: 30px 2px;
+    padding: 30px 0;
   }
   .reto-title-row {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
   }
   .reto-title-row .reto-pill {
-    font-size: 8px;
-    padding: 6px 8px;
+    font-size: 11px;
+    padding: 5px 10px;
   }
   .reto-kicker {
-    font-size: 9px;
-    letter-spacing: 1.5px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
   }
   .reto-main h1 {
-    font-size: 46px;
-    letter-spacing: -2px;
-    margin: 20px 0;
+    font-size: clamp(40px, 10.7vw, 52px);
+    letter-spacing: -0.05em;
+    margin: 22px 0;
   }
   .reto-main h1.reto-activity-title {
-    font-size: 33px;
-    letter-spacing: -1.3px;
+    font-size: 34px;
+    letter-spacing: -0.04em;
   }
   .reto-lede {
-    font-size: 13px;
-    line-height: 1.8;
+    font-size: 17px;
+    line-height: 1.7;
+  }
+  .reto-video {
+    border-radius: 14px;
   }
   .reto-video-cover {
-    gap: 9px;
-    padding: 25px 15px;
+    gap: 10px;
+    padding: 30px 18px 20px;
   }
   .reto-video-label {
     left: 16px;
-    top: 14px;
-    font-size: 6px;
+    top: 13px;
+    font-size: 8px;
   }
   .reto-video-cover strong {
-    font-size: 17px;
-    max-width: 270px;
+    font-size: 19px;
+    max-width: 280px;
+    margin-top: 0;
   }
   .reto-video-cover > span:last-child {
-    font-size: 9px;
-    max-width: 260px;
+    font-size: 12px;
+    max-width: 280px;
   }
   .reto-video-cover > svg {
     width: 28px;
     height: 28px;
   }
   .reto-play {
-    width: 45px;
-    height: 45px;
+    width: 46px;
+    height: 46px;
   }
   .reto-play svg {
     width: 20px;
   }
   .reto-welcome-bottom {
-    gap: 17px;
+    gap: 18px;
   }
   .reto-welcome-bottom button {
     width: 100%;
+    max-width: none;
   }
   .reto-next {
-    padding: 17px;
+    padding: 20px 16px;
     gap: 12px;
   }
   .reto-next strong {
-    font-size: 12px;
+    font-size: 15px;
+  }
+  .reto-next p {
+    font-size: 13px;
   }
   .reto-editor {
-    padding: 20px 16px;
+    padding: 24px 16px;
+    border-radius: 14px;
   }
   .reto-editor h2 {
-    font-size: 23px;
+    font-size: 25px;
   }
   .reto-editor-top {
-    font-size: 9px;
+    font-size: 11px;
+    gap: 8px;
   }
   .reto-options {
     grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 10px;
   }
   .reto-options button {
-    min-height: 55px;
-    padding: 14px;
-    font-size: 13px;
+    min-height: 59px;
+    padding: 15px 14px;
+    font-size: 16px;
   }
   .reto-editor-footer {
-    gap: 8px;
+    gap: 10px;
   }
   .reto-primary,
   .reto-secondary {
-    font-size: 11px;
-    padding: 13px 14px;
+    font-size: 14px;
+    padding: 12px 16px;
+  }
+  .reto-editor-footer .reto-primary {
+    flex: 1;
   }
   .reto-start-row {
     flex-direction: column;
@@ -1139,75 +1313,101 @@
   }
   .reto-summary {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
   .reto-summary > div {
-    padding: 22px;
+    padding: 23px;
+    border-radius: 14px;
   }
   .reto-summary p {
-    font-size: 15px;
+    font-size: 17px;
   }
   .reto-locked-panel {
-    padding: 25px 0;
+    padding: 35px 20px;
+    border-radius: 14px;
   }
   .reto-locked-panel h1 {
-    font-size: 33px;
-    letter-spacing: -1.3px;
+    font-size: 34px;
+    letter-spacing: -0.04em;
   }
   .reto-open-date {
-    font-size: 11px;
-    padding: 15px 12px;
+    font-size: 13px;
+    padding: 14px 12px;
+    align-items: flex-start;
+  }
+  .reto-open-date svg {
+    flex-shrink: 0;
+    margin-top: 1px;
   }
   .reto-completed {
     padding: 25px;
+    border-radius: 14px;
+  }
+  .reto-button-row {
+    gap: 10px;
   }
   .reto-class-card {
-    padding: 27px;
+    padding: 27px 22px;
+    border-radius: 14px;
   }
   .reto-class-card h2 {
-    font-size: 26px;
+    font-size: 28px;
   }
   .reto-access {
     display: flex;
     flex-direction: column;
-    gap: 30px;
-    padding: 0 20px;
+    gap: 32px;
+    padding: 0 16px;
     margin: 35px auto;
   }
   .reto-access h1 {
-    font-size: 41px;
+    font-size: 44px;
   }
   .reto-access-intro > p {
-    font-size: 13px;
+    font-size: 18px;
   }
   .reto-access-facts {
-    gap: 12px;
-    margin-top: 22px;
+    gap: 13px;
+    margin-top: 25px;
+    font-size: 14px;
   }
   .reto-access-form {
     width: 100%;
-    padding: 25px;
-  }
-  .reto-access-form input:not([type="checkbox"]),
-  .reto-app textarea,
-  .reto-other input {
-    font-size: 16px;
+    padding: 25px 20px;
+    border-radius: 14px;
   }
   .reto-preview {
-    padding: 12px 15px;
-    font-size: 10px;
+    padding: 12px 16px;
+    font-size: 11px;
     gap: 10px;
   }
+  .reto-preview > div {
+    gap: 6px;
+  }
   .reto-preview button {
-    font-size: 10px;
-    padding: 6px 8px;
+    font-size: 11px;
+    padding: 7px 10px;
+    min-height: 36px;
   }
   .reto-admin-grid {
     grid-template-columns: 1fr;
   }
   .reto-admin {
-    padding: 15px;
+    padding: 18px 14px;
+    border-radius: 14px;
   }
   .reto-admin-card {
-    padding: 18px;
+    padding: 20px 16px;
+  }
+  .reto-footer {
+    font-size: 12px;
+    padding: 22px 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reto-app *,
+  .reto-app *::before {
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

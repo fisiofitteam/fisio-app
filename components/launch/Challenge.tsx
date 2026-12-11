@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
+import teamLogo from "@/public/brand/fisiofitteam.png";
 import {
   useCallback,
   useEffect,
@@ -798,7 +800,14 @@ export function Challenge({
           href={preview ? "/fisio/contenido/lanzamiento" : "/"}
           className="reto-brand"
         >
-          FISIOFIT<span>TEAM</span>
+          <Image
+            src={teamLogo}
+            alt="FisioFit Team"
+            width={500}
+            height={500}
+            sizes="(max-width: 760px) 104px, 120px"
+            priority
+          />
         </Link>
         <span className="reto-edition">
           RECUPERA <span>/</span> ENERO 2027
