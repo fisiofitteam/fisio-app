@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && npm run test:finance && npm run db:migrate:finance && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -34,6 +34,8 @@
     "test:push": "node --import tsx scripts/test-native-push.ts",
     "db:migrate:push": "node scripts/migrate-native-push.cjs",
     "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts",
+    "db:migrate:finance": "node scripts/migrate-finance-contract-deletions.cjs",
+    "test:finance": "node --import tsx scripts/test-finance-ledger.ts && node --import tsx scripts/test-finance-contract-deletion.ts",
     "test:launch": "node --import tsx scripts/test-launch.ts",
     "db:migrate:launch": "node scripts/migrate-launch.cjs"
   },
