@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import Module from "node:module";
 import { commercialProjection, aggregateCommercial, recordedReason, type CommercialCase, type CommercialSummary } from "../lib/ceo-agents/commercial-insights";
-import { scopeEvidence, commercialReviewEvidence, allEvidenceKeys, reportEvidenceViolations, type Evidence, type AgentReport } from "../lib/ceo-agents/contract";
+import { scopeEvidence, commercialReviewEvidence, allEvidenceKeys, reportEvidenceViolations, verifiedReviewExcerpt, type Evidence, type AgentReport } from "../lib/ceo-agents/contract";
 import { providerBody, compactFactMetadata } from "../lib/ceo-agents/provider";
 async function main() {
   const at = new Date("2026-11-12T12:00:00Z"), start = new Date("2026-11-01T00:00:00Z"), end = new Date("2026-11-30T23:59:59Z");
@@ -27,6 +27,24 @@ async function main() {
   assert(!reportEvidenceViolations({ ...output, summary: "Consultar V-1234567890" }, evidence).length);
   assert(reportEvidenceViolations({ ...output, summary: "Cobros, gastos y resultado de caja negativos frente a saldo y previsión actuales positivos." }, evidence).includes("financial_conclusion_outside_commercial_scope"));
   assert(!reportEvidenceViolations({ ...output, summary: "Solicitar al CFO evidencia antes de afirmar que la caja es negativa." }, evidence).length);
+  const comparisonEvidence: Evidence = { version: 1, tools: { commercial: { facts: [], limitations: [], qualitative: { ...q, patterns: [
+    { key: "salesCalls_objections_timing", group: "objections", label: "Momento de compra", won: 4, lost: 2, cases: [] },
+    { key: "salesCalls_nextSteps_followup", group: "nextSteps", label: "Seguimiento", won: 2, lost: 3, cases: [] },
+  ] } } } };
+  const comparison = (summary: string) => reportEvidenceViolations({ ...output, summary }, comparisonEvidence);
+  assert(comparison("Followup y timing aparecen más en pérdidas.").includes("contradictory_commercial_comparison"));
+  assert(!comparison("El seguimiento aparece más en perdidas. Las objeciones de timing aparecen más en ganadas.").length);
+  assert(comparison("Las objeciones de disponibilidad aparecen más en perdidas.").length);
+  assert(!comparison("Investigar si las objeciones de disponibilidad aparecen más en perdidas.").length);
+  assert(!comparison("Las objeciones de confianza aparecen más en perdidas.").length, "omitted patterns cannot establish a contradiction");
+  const comparisonReport: AgentReport = { ...output, summary: "Patrones comerciales disponibles.", recommendations: [
+    { title: "Revisar siguiente paso", rationale: "Followup y timing aparecen más en pérdidas.", evidenceKeys: [], reviewDays: 30 },
+    { title: "Comprobar seguimiento", rationale: "El seguimiento aparece más en perdidas.", evidenceKeys: [], reviewDays: 30 },
+  ] };
+  const comparisonExcerpt = verifiedReviewExcerpt(comparisonReport, comparisonEvidence)!;
+  assert.deepEqual(comparisonExcerpt.omitted, ["recommendation:0"]);
+  assert.equal(comparisonExcerpt.report.recommendations.length, 1);
+  assert.equal(comparisonReport.recommendations.length, 2, "original must remain auditable");
   const queries: any[] = [];
   const original = (Module as any)._load;
   const fakeDb = {

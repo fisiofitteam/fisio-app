@@ -1,4 +1,4 @@
-import type { CommercialInsights } from "./commercial-insights";
+import { contradictoryCommercialComparisons, type CommercialInsights } from "./commercial-insights";
 import { z } from "zod";
 import type { ReviewPeriod } from "@/lib/ceo-review-periods";
 export const AGENT_IDS = ["cfo", "cmo", "cso", "coo", "cxo", "cto", "ceo"] as const;
@@ -105,6 +105,7 @@ export function deterministicReport(e: Evidence, id: AgentId): AgentReport {
 export function reportEvidenceViolations(report: AgentReport, evidence: Evidence): string[] {
   const text = [report.summary, ...report.findings, ...report.limitations, ...report.assignments.map(a => a.question), ...report.recommendations.flatMap(r => [r.title, r.rationale, r.nextStep || "", r.successCheck || ""]), report.learning].join("\n");
   const facts = allFacts(evidence), failures: string[] = [];
+  if (contradictoryCommercialComparisons(text, { commercial: evidence.tools.commercial?.qualitative, retention: evidence.tools.retention?.qualitative })) failures.push("contradictory_commercial_comparison");
   // Commercial-only CEO addenda cannot reuse cash conclusions from older general reviews.
   if (evidence.tools.commercial?.qualitative && evidence.tools.retention?.qualitative && !evidence.tools.finance && !evidence.tools.banking) {
     for (const statement of text.split(/[\n.!?]+/)) {
