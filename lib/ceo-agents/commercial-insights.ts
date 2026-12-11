@@ -72,6 +72,30 @@ export type CommercialInsights = {
   version: 1; total: number; analyzed: number; withoutAnalysis: number; unknownLossReason: number; unclassifiedCases: number;
   patterns: CommercialPattern[]; cases: CommercialCase[]; omittedCases: number; omittedPatterns: number;
 };
+/** Guard explicit directional claims; this is not a general semantic/causal verifier. */
+export function contradictoryCommercialComparisons(text: string, sources: { commercial?: CommercialInsights; retention?: CommercialInsights }): boolean {
+  const topicNames: Partial<Record<InsightCode, RegExp>> = {
+    price: /\b(precio|presupuesto)\b/, payment: /\b(pagos?|cuotas?)\b/,
+    timing: /\b(timing|disponibilidad|momento de compra)\b/, decision: /\b(pensarlo|consultarlo)\b/,
+    trust: /\b(confianza|credibilidad)\b/, fit: /\bencaje\b/, alternative: /\balternativas?\b/,
+    listening: /\bescucha\b/, followup: /\b(seguimiento|follow.?up|siguiente paso)\b/, clarity: /\bclaridad\b/,
+  };
+  for (const raw of text.split(/[\n.!?;]+/)) {
+    const statement = normalize(raw);
+    const claim = /(?:aparec\w*|mencion\w*|observ\w*|detect\w*|presen\w*|concentr\w*|frecuen\w*)[^.;\n]{0,50}\bmas\b[^.;\n]{0,40}\b(?:en|entre)\s+(?:las?\s+)?(ganad[ao]s|perdid[ao]s)/.exec(statement);
+    if (!claim || /\b(no consta|no sabemos|no se puede|no demuestra|comprobar si|investigar si|hipotesis)\b/.test(statement)) continue;
+    const relevant = /renovacion/.test(statement) ? [sources.retention] : /\bventas?\b/.test(statement) ? [sources.commercial] : Object.values(sources);
+    const patterns = relevant.flatMap(s => s?.patterns || []);
+    const group = /\bobjeciones?\b/.test(statement) ? "objections" : /\bfortalezas?\b/.test(statement) ? "strengths" : /\bmejoras?\b/.test(statement) ? "improvements" : /\bdebilidades?\b/.test(statement) ? "weaknesses" : null;
+    for (const [code, names] of Object.entries(topicNames)) {
+      if (!names.test(statement)) continue;
+      const candidates = patterns.filter(p => p.key.endsWith("_" + code) && (!group || p.group === group));
+      // Do not infer the contents of omitted patterns. Reject only a known contradiction.
+      if (candidates.length && candidates.every(p => claim[1].startsWith("ganad") ? p.won <= p.lost : p.lost <= p.won)) return true;
+    }
+  }
+  return false;
+}
 /** Counts cover the full cohort. Examples are bounded, failures first; never infer why from an objection alone. */
 export function aggregateCommercial(cases: CommercialCase[], prefix: string): CommercialInsights {
   const patterns = new Map<string, CommercialPattern>();
