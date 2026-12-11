@@ -4363,6 +4363,7 @@ model SkalexCallInsight {
 // Public shoulder WOD tool. These profiles never confer patient access.
 model PublicWodProfile {
   launchAccount LaunchAccount?
+  guidanceJson          String @default("{}")
   loginEmail            String? @unique
   passwordHash          String?
   passwordResetHash     String? @unique

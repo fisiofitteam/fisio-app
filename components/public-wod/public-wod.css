@@ -134,3 +134,6 @@
 .pw-password{display:flex;gap:8px;align-items:center}.pw-password input{min-width:0}.pw-password button{margin-top:7px;flex:none;font-size:13px;padding:8px 12px}
 .pw-account-setup{border-color:#806a33}.pw-account-setup form{max-width:580px}
 @media(max-width:650px){.pw-install{padding:16px}.pw-install .pw-button{width:100%}.pw-install .pw-row{gap:12px}.pw-install-help{display:block}.pw-install-help details{min-width:0}}
+
+.pw-guidance{margin:12px 0}.pw-guidance-card{padding:20px;margin:12px 0;border-color:#514931}.pw-guidance-card h3{margin:8px 0}.pw-guidance-copy{white-space:pre-line}.pw-guidance-review{border-color:#b08c2c;background:linear-gradient(135deg,#302b1d,#1c1e1e)}.pw-guidance .pw-guidance-close{min-width:44px;min-height:44px;margin:-8px -8px -8px 0}.pw-guidance .pw-guidance-library{font-size:14px;min-height:44px;margin-bottom:8px}.pw-guidance-library-panel>.pw-guidance-card{background:#161819}.pw-guidance-checkpoint{padding:18px;border:1px solid #6a5628;border-radius:12px;margin:16px 0}.pw-guidance-card .pw-video{margin-bottom:0}.pw-guidance-card .pw-eyebrow{font-size:12px}
+@media(max-width:650px){.pw-guidance-card{padding:16px}.pw-guidance-card .pw-actions>*{width:100%}.pw-guidance-library-panel{padding:16px 12px}}
