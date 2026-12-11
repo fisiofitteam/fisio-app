@@ -86,3 +86,17 @@ No ejecutar `prisma db push` sobre producción para esta entrega. La migración 
 
 - `node --import tsx scripts/test-public-wod-accounts.ts`: alta, duplicados, sesiones independientes, compatibilidad de perfiles previos, reset de un solo uso, caducidad, revocación y cuotas. Persistencia y correo simulados; red y SDK real de correo bloqueados en la prueba.
 - `node --import tsx scripts/test-public-wod-entry.ts`: entradas públicas y protección de rutas de equipo.
+
+## Vídeos y revisión de seis entrenamientos (11 diciembre 2026)
+
+Dirección configura cuatro tarjetas en Contenido → Lead magnets → Adaptador WOD → Vídeos y acompañamiento. Cada una tiene activación, condición (entrada, primera adaptación, primer feedback o revisión igual/peor), título, texto, vídeo opcional y botón. Sin vídeo se muestra la explicación con su botón. Se admiten YouTube, Vimeo, Loom y archivos HTTPS MP4/WebM; los reproductores se cargan al pulsar y no se reproducen automáticamente. No se aceptan iframes arbitrarios.
+
+Las tarjetas se presentan automáticamente una vez por perfil y se guardan en `PublicWodProfile.guidanceJson`, compartido entre dispositivos. Se pueden cerrar y volver a consultar desde Ayuda y vídeos. Los cambios de contenido no vuelven a lanzar avisos ya vistos. `LandingConfig.public-wod-guidance` contiene la configuración; únicamente dirección puede editarla.
+
+La revisión cuenta seis WODs distintos realizados, con resultado utilizable, dolor posterior, respuesta y dolor del día siguiente completos y al menos 18 horas desde finalizar. Reintentos/ediciones del mismo WOD, sesiones omitidas y registros incompletos no incrementan el contador. Se recorre todo el historial paginado hasta seis, sin limitarse a las 20 entradas visibles. Se pregunta cómo percibe la persona su evolución: Mejor / Igual / Peor. Igual o Peor habilita una tarjeta amarilla con consulta opcional. Es una revisión de experiencia declarada, sin diagnóstico automático ni cambio de niveles. Se puede posponer y reabrir, o editar la respuesta. No se repite automáticamente cada seis sesiones.
+
+La respuesta se guarda con fecha y solo se expone al equipo sanitario/dirección en el detalle del perfil. Responder no concede consentimiento comercial ni marca una solicitud de contacto. Se conserva el comportamiento del botón de WhatsApp, que registra el clic.
+
+Antes del despliegue aplicar `scripts/migrations/20261211-public-wod-guidance.sql`. Es aditiva e idempotente y está incluida en Preparar almacenamiento. No cambia fichas de pacientes ni registros anteriores.
+
+Verificación: `node --import tsx scripts/test-public-wod-guidance.ts` cubre elegibilidad, registros incompletos, paginación, límites por propietario, repetición/edición, concurrencia, desactivación, permisos y validación de vídeos. Las pruebas no envían comunicaciones ni modifican datos reales.

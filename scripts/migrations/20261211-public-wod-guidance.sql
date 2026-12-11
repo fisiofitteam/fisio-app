@@ -1,0 +1,1 @@
+ALTER TABLE "PublicWodProfile" ADD COLUMN IF NOT EXISTS "guidanceJson" TEXT NOT NULL DEFAULT '{}';
