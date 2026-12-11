@@ -36,3 +36,11 @@ La lista muestra registros actuales del periodo y puede incorporar correcciones 
 - API: fundador exacto, rol ajeno, usuario sin sesión, previews, periodos inválidos/futuros y no-store.
 - Integración de cola en SQLite sintético: tres tareas por ampliación, idempotencia, periodo persistente, departamentos pausados, entrega al CEO y conservación de cierres originales; se mantiene la suite de presupuesto, concurrencia, recuperación y controles de evidencia.
 - Sin migraciones, nuevas credenciales, automatizaciones externas, permisos operativos ni comunicaciones a clientes.
+
+## Verificación real y ajuste de contexto
+
+La prueba de noviembre del 11/12 localizó 22 decisiones de venta, 10 con análisis comercial, y 26 eventos de renovación sin análisis de llamada vinculable bajo el criterio conservador. La falta de vínculo no se interpreta como ausencia de llamadas ni se sustituye por motivos inventados.
+
+El primer CSO produjo un porcentaje de cobertura calculado por el modelo: el control retiró esa sección y conservó el resto como informe parcial, manteniendo el original. Se incorpora ahora la cobertura calculada por el adaptador para futuros informes, sin relajar el control.
+
+La primera síntesis del CEO se detuvo antes de llamar a xAI por tamaño de contexto (coste cero). Las ampliaciones comerciales limitan ahora su evidencia a comercial/retención y objetivos compatibles; el cierre general conserva sus demás áreas. Se compactan metadatos repetidos de hechos mediante `factDefaults` por herramienta: periodo y antigüedad se heredan solo cuando el hecho no los especifica. No se eliminan valores, calidad ni definiciones; la evidencia guardada sigue completa. Se mantiene el límite de 48.000 bytes y el presupuesto, con diagnóstico específico `context_too_large`.

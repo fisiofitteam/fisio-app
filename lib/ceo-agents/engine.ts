@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { madridDay } from "@/lib/grok-ceo-contract";
 import { collectEvidence } from "./evidence";
 import { callGrok, MODEL, providerBody, ProviderError } from "./provider";
-import { AGENT_IDS, AgentError, allFacts, allEvidenceKeys, budgetAllows, canTransition, deterministicReport, MONTHLY_BUDGET_MICROS, registry, REQUEST_RESERVE_MICROS, safeBusinessText, scopeEvidence, reportEvidenceViolations, reportSchema, verifiedReviewExcerpt, type AgentId, type AgentReport, type Command, type Evidence } from "./contract";
+import { AGENT_IDS, AgentError, allFacts, allEvidenceKeys, commercialReviewEvidence, budgetAllows, canTransition, deterministicReport, MONTHLY_BUDGET_MICROS, registry, REQUEST_RESERVE_MICROS, safeBusinessText, scopeEvidence, reportEvidenceViolations, reportSchema, verifiedReviewExcerpt, type AgentId, type AgentReport, type Command, type Evidence } from "./contract";
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const parse = <T,>(v: string | null, fallback: T): T => { try { return JSON.parse(v || "null") ?? fallback; } catch { return fallback; } };
 const deps = (v: string) => parse<string[]>(v, []);
@@ -125,7 +125,8 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
     let runId: string | null = null;
     try {
       const review = periodFromKey(task.requestKey);
-      const evidence = scopeEvidence(await evidenceSource(founderId, agentId, new Date(), review || undefined), agentId);
+      const scopedEvidence = scopeEvidence(await evidenceSource(founderId, agentId, new Date(), review || undefined), agentId);
+      const evidence = task.origin === "commercial_review" ? commercialReviewEvidence(scopedEvidence) : scopedEvidence;
       const [memory, config, recent, departmentRuns, messages] = await Promise.all([
         memoryContext(founderId, agentId), db.ceoAgentConfig.findUnique({ where: { founderId_agentId: { founderId, agentId } } }),
         db.ceoAgentRun.findMany({ where: { founderId, agentId, status: "completed" }, orderBy: { startedAt: "desc" }, take: 2 }),
@@ -173,7 +174,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       try { await dispatchCompleted(founderId); } catch { await event(db, founderId, taskId, "system", "dispatch_pending", {}); }
       return { status: "completed", taskId, runId, mode };
     } catch (error) {
-      const code = error instanceof ProviderError ? error.code : error instanceof AgentError ? "context_or_conflict" : "execution_failed";
+      const code = error instanceof ProviderError ? error.code : error instanceof AgentError ? (error.status === 413 ? "context_too_large" : "context_or_conflict") : "execution_failed";
       await db.$transaction(async tx => {
         const ok = await tx.ceoAgentTask.updateMany({ where: { id: taskId, founderId, status: "running", leaseToken: task!.leaseToken }, data: { status: "failed", errorCode: code, leaseToken: null, leaseUntil: null } });
         if (!ok.count) { await event(tx, founderId, taskId, "system", "dispatch_incomplete", { code }); return; }
