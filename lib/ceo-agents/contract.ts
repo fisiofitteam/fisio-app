@@ -66,6 +66,16 @@ export function scopeEvidence(evidence: Evidence, id: AgentId): Evidence {
   }
   return { version: 1, ...(evidence.review ? { review: evidence.review } : {}), tools };
 }
+/** A commercial addendum is intentionally narrower than a full CEO business review. */
+export function commercialReviewEvidence(e: Evidence): Evidence {
+  const tools: Evidence["tools"] = {};
+  for (const id of ["commercial", "retention"] as const) if (e.tools[id]) tools[id] = e.tools[id];
+  if (e.tools.objectives) {
+    const keys = new Set(Object.values(tools).flatMap(t => t?.facts.map(f => f.key) || []));
+    tools.objectives = { ...e.tools.objectives, facts: e.tools.objectives.facts.filter(f => keys.has(f.key.replace(/^(?:target_|deviation_)/, ""))) };
+  }
+  return { ...e, tools };
+}
 export function allFacts(e: Evidence) { return Object.values(e.tools).flatMap(t => t?.facts || []); }
 export function allEvidenceKeys(e: Evidence): string[] { return [...allFacts(e).map(f => f.key), ...Object.values(e.tools).flatMap(t => t?.qualitative?.patterns.map(p => p.key) || [])]; }
 export function safeBusinessText(text: string) {

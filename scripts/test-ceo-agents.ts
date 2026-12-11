@@ -230,6 +230,7 @@ async function main() {
     for (let i = 0; i < 3; i++) assert.equal((await reviewEngine.processOne(commercialOwner)).status, "completed");
     assert.equal((await reviewEngine.processOne(commercialOwner)).status, "idle");
     const supplemental = (await reviewEngine.reviews(commercialOwner)).reviews[0];
+    assert(!supplemental.evidence?.tools.finance, "commercial addenda must not load unrelated financial evidence into the CEO report");
     assert.equal(supplemental.origin, "commercial_review"); assert.equal(supplemental.period.startDay, "2026-11-01");
     assert.deepEqual(supplemental.departments.map(d => d.agentId).sort(), ["cso", "cxo"]);
     assert.equal((await reviewEngine.reviews(reviewOwner)).reviews.filter(r => r.origin === "period_review").length, 2, "original reviews preserved");
