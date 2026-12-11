@@ -221,6 +221,21 @@ async function main() {
     const pausedOwner = "paused-review-owner"; await reviewEngine.ensure(pausedOwner);
     await db.ceoAgentConfig.update({ where: { founderId_agentId: { founderId: pausedOwner, agentId: "ceo" } }, data: { enabled: false } });
     assert.equal(await reviewEngine.schedule(pausedOwner, monday), 0);
+    const commercialOwner = "commercial-owner";
+    const commercialTask = await reviewEngine.command(commercialOwner, { action: "review_commercial", kind: "monthly", startDay: "2026-11-01" });
+    const sameCommercial = await reviewEngine.command(commercialOwner, { action: "review_commercial", kind: "monthly", startDay: "2026-11-01" });
+    assert(commercialTask && "id" in commercialTask); assert(sameCommercial && "id" in sameCommercial);
+    assert.equal(commercialTask.id, sameCommercial.id);
+    assert.equal(await db.ceoAgentTask.count({ where: { founderId: commercialOwner, origin: "commercial_review" } }), 3);
+    for (let i = 0; i < 3; i++) assert.equal((await reviewEngine.processOne(commercialOwner)).status, "completed");
+    assert.equal((await reviewEngine.processOne(commercialOwner)).status, "idle");
+    const supplemental = (await reviewEngine.reviews(commercialOwner)).reviews[0];
+    assert.equal(supplemental.origin, "commercial_review"); assert.equal(supplemental.period.startDay, "2026-11-01");
+    assert.deepEqual(supplemental.departments.map(d => d.agentId).sort(), ["cso", "cxo"]);
+    assert.equal((await reviewEngine.reviews(reviewOwner)).reviews.filter(r => r.origin === "period_review").length, 2, "original reviews preserved");
+    await assert.rejects(reviewEngine.command(pausedOwner, { action: "review_commercial", kind: "monthly", startDay: "2026-11-01" }));
+    await assert.rejects(reviewEngine.command(commercialOwner, { action: "review_commercial", kind: "monthly", startDay: "2099-01-01" }));
+    console.log("Commercial council: three tasks, persistent period, idempotency, paused agents, original preservation and delivery to CEO passed.");
     // A bad CEO claim must not trigger more paid calls or erase valid conclusions.
     const partialOwner = "partial-owner";
     const partialEngine = createAgentEngine(db, async (_f, _a, _n, period) => ({ ...structuredClone(evidence), review: period }), async body => {

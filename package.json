@@ -30,7 +30,7 @@
     "test:direction": "node --import tsx scripts/test-ceo-direction.ts",
     "test:compensation": "node --import tsx scripts/test-closer-compensation.ts",
     "db:migrate:compensation": "node scripts/migrate-closer-compensation.cjs",
-    "test:agents": "node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts",
+    "test:agents": "node --import tsx scripts/test-ceo-commercial.ts && node --import tsx scripts/test-ceo-review-periods.ts && node --import tsx scripts/test-ceo-review-routes.ts && node --import tsx scripts/test-ceo-agents.ts",
     "test:push": "node --import tsx scripts/test-native-push.ts",
     "db:migrate:push": "node scripts/migrate-native-push.cjs",
     "test:community": "node --import tsx scripts/test-community-review-access.ts && node --import tsx scripts/test-review-patient-access.ts"

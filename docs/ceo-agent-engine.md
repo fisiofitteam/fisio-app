@@ -93,3 +93,7 @@ La validación detectó errores semánticos del modelo y falsos positivos del fi
 | P2 | Importar constitución completa de Grok | Obtener las versiones efectivas de sus 15 documentos, revisar discrepancias; no inventarlas desde el inventario. |
 
 Rollback: revertir código y cron; conservar tablas nuevas para no perder auditoría. Pausar agentes desde Equipo IA o retirar la clave detiene nuevas inferencias; una llamada en curso puede finalizar y queda auditada.
+
+## Actualización 11/12/2026: análisis comercial cualitativo
+
+La limitación original de CSO/CXO a recuentos se amplía con los temas comerciales de análisis existentes, sin texto libre ni nombres para el modelo. Véase [fuentes, cohortes, seguridad y pruebas](ceo-commercial-insights.md). Los nombres solo se resuelven en el panel privado del fundador. Los nuevos cierres incorporan los hallazgos; los anteriores admiten una ampliación independiente sin borrar el original.

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { madridDay } from "@/lib/grok-ceo-contract";
 import { collectEvidence } from "./evidence";
 import { callGrok, MODEL, providerBody, ProviderError } from "./provider";
-import { AGENT_IDS, AgentError, allFacts, budgetAllows, canTransition, deterministicReport, MONTHLY_BUDGET_MICROS, registry, REQUEST_RESERVE_MICROS, safeBusinessText, scopeEvidence, reportEvidenceViolations, reportSchema, verifiedReviewExcerpt, type AgentId, type AgentReport, type Command, type Evidence } from "./contract";
+import { AGENT_IDS, AgentError, allFacts, allEvidenceKeys, budgetAllows, canTransition, deterministicReport, MONTHLY_BUDGET_MICROS, registry, REQUEST_RESERVE_MICROS, safeBusinessText, scopeEvidence, reportEvidenceViolations, reportSchema, verifiedReviewExcerpt, type AgentId, type AgentReport, type Command, type Evidence } from "./contract";
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const parse = <T,>(v: string | null, fallback: T): T => { try { return JSON.parse(v || "null") ?? fallback; } catch { return fallback; } };
 const deps = (v: string) => parse<string[]>(v, []);
@@ -72,7 +72,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
     const runs = await db.ceoAgentRun.findMany({ where: { founderId, status: "completed", model: { in: [MODEL, "cached", "verified_excerpt"] } }, orderBy: { startedAt: "desc" }, take: 100 });
     for (const run of runs) {
       const parsed = reportSchema.safeParse(parse(run.resultJson, null)), evidence = parse<Evidence>(run.evidenceJson, { version: 1, tools: {} });
-      const scoped = scopeEvidence(evidence, run.agentId as AgentId), keys = new Set(allFacts(scoped).map(f => f.key));
+      const scoped = scopeEvidence(evidence, run.agentId as AgentId), keys = new Set(allEvidenceKeys(scoped));
       const violations = parsed.success ? [...reportEvidenceViolations(parsed.data, scoped), ...(parsed.data.recommendations.some(r => r.evidenceKeys.some(k => !keys.has(k))) ? ["evidence_outside_current_scope"] : [])] : ["invalid_report"];
       if (!violations.length) continue;
       await db.$transaction(async tx => {
@@ -153,7 +153,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
           const result = await infer(body, process.env.XAI_API_KEY); report = result.report; usage = result; mode = "grok";
           const violations = reportEvidenceViolations(report, evidence);
           if (violations.length) throw new ProviderError("financial_evidence_validation", result, report, violations);
-          const keys = new Set(allFacts(evidence).map(f => f.key));
+          const keys = new Set(allEvidenceKeys(evidence));
           if (report.recommendations.some(r => r.evidenceKeys.some(k => !keys.has(k)))) throw new ProviderError("unknown_evidence_reference", result, report, ["unknown_evidence_reference"]);
         } else { report = deterministicReport(evidence, agentId); report.summary = `${registry[agentId].name}: evidencia disponible; análisis bloqueado por el presupuesto mensual o una revisión de consumo pendiente.`; mode = "budget_blocked"; }
       }
@@ -183,7 +183,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
         }
         await event(tx, founderId, taskId, "system", "analysis_failed", { code, ...(error instanceof ProviderError && error.violations.length ? { violations: error.violations } : {}) });
       });
-      if (code === "financial_evidence_validation" && task.origin === "period_review") {
+      if (code === "financial_evidence_validation" && ["period_review", "commercial_review"].includes(task.origin)) {
         try { return await recoverReview(founderId, taskId); } catch { /* Keep the original failure if no safe excerpt can be produced. */ }
       }
       return { status: "failed", taskId, code };
@@ -191,7 +191,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
   }
   async function recoverReview(founderId: string, taskId: string) {
     const result = await db.$transaction(async tx => {
-      const task = await tx.ceoAgentTask.findFirst({ where: { id: taskId, founderId, agentId: { in: [...AGENT_IDS] }, origin: "period_review", status: "failed", errorCode: "financial_evidence_validation" } });
+      const task = await tx.ceoAgentTask.findFirst({ where: { id: taskId, founderId, agentId: { in: [...AGENT_IDS] }, origin: { in: ["period_review", "commercial_review"] }, status: "failed", errorCode: "financial_evidence_validation" } });
       if (!task) throw new AgentError("No hay una revisión propia recuperable.");
       const agentId = task.agentId as AgentId;
       const dependencies = deps(task.dependenciesJson);
@@ -226,6 +226,17 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       ids.push((await enqueue(founderId, { agentId: id, title: reviewInstruction(review), key: key + ":" + id, origin: "period_review", priority: 1 })).id);
     return enqueue(founderId, { agentId: "ceo", title: reviewInstruction(review), key: key + ":ceo", origin: "period_review", priority: 1, dependencies: ids });
   }
+  async function enqueueCommercialReview(founderId: string, review: ReviewPeriod) {
+    const key = reviewKey(review) + ":commercial-v1";
+    const existing = await db.ceoAgentTask.findUnique({ where: { founderId_requestKey: { founderId, requestKey: key + ":ceo" } } });
+    if (existing) return existing;
+    const configs = await db.ceoAgentConfig.findMany({ where: { founderId, enabled: true } });
+    if (!["cso", "cxo", "ceo"].every(id => configs.some(c => c.agentId === id))) throw new AgentError("Activa Ventas, Experiencia y CEO en Equipo IA antes de preparar este análisis.");
+    const title = reviewInstruction(review) + " Ampliación comercial: prioriza motivos registrados, objeciones, fortalezas y mejoras de llamadas de venta y renovación ya analizadas. Compara ganadas/perdidas sin inventar causalidad. Señala cobertura y casos desconocidos. No repitas el cuadro numérico general. No vuelvas a delegar: el CEO sintetiza CSO y CXO.";
+    const ids: string[] = [];
+    for (const id of ["cso", "cxo"] as const) ids.push((await enqueue(founderId, { agentId: id, title, key: key + ":" + id, origin: "commercial_review", priority: 1 })).id);
+    return enqueue(founderId, { agentId: "ceo", title, key: key + ":ceo", origin: "commercial_review", priority: 1, dependencies: ids });
+  }
   async function schedule(founderId: string, now = new Date()) {
     await ensure(founderId);
     // Retire only superseded automatic work. Never cancel founder/chat/council tasks or an in-flight call.
@@ -242,11 +253,11 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
   }
   async function command(founderId: string, c: Command) {
     await ensure(founderId); await quarantineInvalidReports(founderId);
-    if (c.action === "review_period") {
+    if (c.action === "review_period" || c.action === "review_commercial") {
       let period: ReviewPeriod;
       try { period = periodFromStart(c.kind, c.startDay); } catch { throw new AgentError("Periodo inválido.", 400); }
       if (period.startDay < "2020-01-01" || period.startDay > latestClosedPeriod(c.kind).startDay) throw new AgentError("Solo puedes preparar periodos naturales ya cerrados.", 400);
-      return enqueueReview(founderId, period);
+      return c.action === "review_commercial" ? enqueueCommercialReview(founderId, period) : enqueueReview(founderId, period);
     }
     if (c.action === "process") return processOne(founderId);
     if (c.action === "run") return enqueue(founderId, { agentId: c.agentId, title: c.question, key: c.requestId, origin: "founder", priority: c.priority, dependencies: c.dependencies });
@@ -307,7 +318,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
   }
   async function reviews(founderId: string) {
     await ensure(founderId); await quarantineInvalidReports(founderId);
-    const heads = await db.ceoAgentTask.findMany({ where: { founderId, agentId: "ceo", origin: "period_review" }, orderBy: { createdAt: "desc" }, take: 36 });
+    const heads = await db.ceoAgentTask.findMany({ where: { founderId, agentId: "ceo", origin: { in: ["period_review", "commercial_review"] } }, orderBy: { createdAt: "desc" }, take: 36 });
     const taskIds = [...new Set(heads.flatMap(t => [t.id, ...deps(t.dependenciesJson)]))];
     const [tasks, runs, decisions, active] = await Promise.all([
       db.ceoAgentTask.findMany({ where: { founderId, id: { in: taskIds } } }),
@@ -319,7 +330,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       const period = periodFromKey(t.requestKey); if (!period) return [];
       const run = runs.find(r => r.taskId === t.id);
       const members = deps(t.dependenciesJson).map(id => tasks.find(t => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t);
-      return [{ period, taskId: t.id, status: t.status, attempts: t.attempts, errorCode: t.errorCode, generatedAt: run?.finishedAt?.toISOString() || null,
+      return [{ period, origin: t.origin, taskId: t.id, status: t.status, attempts: t.attempts, errorCode: t.errorCode, generatedAt: run?.finishedAt?.toISOString() || null,
         runId: run?.id || null, model: run?.model || null, report: run ? parse<AgentReport | null>(run.resultJson, null) : null,
         evidence: run ? parse<Evidence>(run.evidenceJson, { version: 1, tools: {} }) : null,
         departments: members.map(m => ({ id: m.id, agentId: m.agentId, status: m.status, attempts: m.attempts, errorCode: m.errorCode, partial: runs.find(r => r.taskId === m.id)?.model === "verified_excerpt" })),

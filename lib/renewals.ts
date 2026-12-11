@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { programPeriodWhere, preparatoryStatuses } from "@/lib/program-period-kind";
 
 export type RenewalActivityRow = {
+  sourceId: string;
   patientId: string;
   assignedProfessionalId: string | null;
   outcome: "renewed" | "lost";
@@ -159,6 +160,7 @@ export async function getRenewalActivityInPeriod(from: Date, to: Date): Promise<
     if (a.attribution.getTime() < from.getTime()) continue;
     if (a.attribution.getTime() > to.getTime()) continue;
     result.push({
+      sourceId: a.followUp.id,
       patientId: a.followUp.patientId,
       assignedProfessionalId: profByPatient.get(a.followUp.patientId) ?? null,
       outcome: "renewed",
@@ -173,6 +175,7 @@ export async function getRenewalActivityInPeriod(from: Date, to: Date): Promise<
     if (e.endDate.getTime() > effectiveToForLost.getTime()) continue;
     if (countedAsRenewedPreviousIds.has(e.id)) continue;
     result.push({
+      sourceId: e.id,
       patientId: e.patientId,
       assignedProfessionalId: e.patient?.assignedProfessionalId ?? null,
       outcome: "lost",

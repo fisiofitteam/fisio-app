@@ -1,4 +1,5 @@
 "use client";
+import { CeoCommercialReview } from "./CeoCommercialReview";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -37,11 +38,11 @@ export function CeoReviewHome() {
     const r = await fetch("/api/ceo/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const json = await r.json(); if (!r.ok) throw new Error(json.error || "No se pudo completar el análisis."); return json;
   }
-  async function prepare(period: ReviewPeriod, retryId?: string, continueOnly = false) {
+  async function prepare(period: ReviewPeriod, retryId?: string, continueOnly = false, commercial = false) {
     setBusy(true); setError(""); setNotice("El equipo está preparando la revisión. El encargo queda guardado aunque salgas de esta página.");
     try {
       if (retryId) await send({ action: "retry", id: retryId });
-      else if (!continueOnly) await send({ action: "review_period", kind: period.kind, startDay: period.startDay });
+      else if (!continueOnly) await send({ action: commercial ? "review_commercial" : "review_period", kind: period.kind, startDay: period.startDay });
       await refresh();
       for (let i = 0; i < 8; i++) { const r = await send({ action: "process" }); await refresh(); if (r.status === "idle") break; }
       setNotice("Revisión actualizada. Si queda trabajo pendiente, continuará en las siguientes ejecuciones programadas; los fallos requieren un reintento explícito.");
@@ -56,7 +57,8 @@ export function CeoReviewHome() {
   const latest = data.latest.find(p => p.kind === kind)!;
   const options = [...new Map([...choices(latest), ...data.reviews.filter(r => r.period.kind === kind).map(r => r.period)].map(p => [p.startDay, p])).values()].sort((a, b) => b.startDay.localeCompare(a.startDay));
   const period = options.find(p => p.startDay === start) || latest;
-  const review = data.reviews.find(r => reviewKey(r.period) === reviewKey(period));
+  const review = data.reviews.find(r => r.origin !== "commercial_review" && reviewKey(r.period) === reviewKey(period));
+  const commercialReview = data.reviews.find(r => r.origin === "commercial_review" && reviewKey(r.period) === reviewKey(period));
   const report = review?.report, facts = review?.evidence ? allFacts(review.evidence) : [];
   const next = periodFromStart(kind, latest.endExclusiveDay);
   const disabledDepartments = ["cfo", "cmo", "cso", "coo", "cxo", "cto"].filter(id => !data.activeAgents.includes(id));
@@ -103,6 +105,7 @@ export function CeoReviewHome() {
       </div>
       <details className={card}><summary className="cursor-pointer font-medium text-sm">Aprendizajes, límites y datos de apoyo</summary><h4 className="font-medium text-sm mt-4">Resultado de decisiones anteriores</h4><p className="text-sm text-neutral-600 mt-2">{businessCopy(report.learning, facts)}</p><ul className="text-sm text-amber-800 mt-4 space-y-2">{report.limitations.map((s, i) => <li key={i}>{businessCopy(s, facts)}</li>)}</ul><div className="overflow-x-auto mt-5"><table className="w-full text-left text-sm"><caption className="text-left text-xs text-neutral-500 mb-3">Fotografía guardada al preparar el cierre. Los saldos, la capacidad y las previsiones indicados como actuales corresponden a ese momento, no al final histórico del periodo.</caption><thead><tr className="border-b"><th className="py-2">Indicador</th><th>Valor</th><th>Referencia</th></tr></thead><tbody>{facts.filter(f => !f.key.startsWith("deviation_")).map(f => <tr key={f.key} className="border-b"><td className="py-3 pr-3">{f.label}<p className="text-xs text-neutral-500 mt-1 max-w-md">{f.definition}</p></td><td className="pr-4 whitespace-nowrap">{value(f)}</td><td className="text-xs text-neutral-500">{f.period}<p>{f.quality === "confirmed" ? "Registrado" : f.quality === "estimated" ? "Estimado" : f.quality === "pending" ? "Pendiente de validar" : f.quality === "stale" ? "Dato antiguo" : "No disponible"}</p></td></tr>)}</tbody></table></div></details>
     </>}
+    <CeoCommercialReview period={period} review={commercialReview} busy={busy} onPrepare={() => prepare(period, undefined, !!commercialReview, true)} onRetry={id => prepare(period, id, true, true)} onRecover={recover} />
     {!!statusRows.length && <details className={card} open={failed}><summary className="cursor-pointer text-sm font-medium">Preparación del equipo · {statusRows.filter(t => t.status === "done").length}/{statusRows.length} análisis listos</summary><ul className="mt-3 space-y-3 text-sm">{statusRows.map(t => <li key={t.id} className="flex flex-wrap items-center justify-between gap-2"><span>{registry[t.agentId as AgentId].name} · {t.partial ? "Listo · informe parcial" : state[t.status] || t.status}{t.status === "failed" && t.errorCode === "financial_evidence_validation" && <span className="block text-xs text-amber-800 mt-1">Hay cifras sin respaldo en los datos permitidos del periodo.</span>}</span><div className="flex flex-wrap gap-2">{t.status === "failed" && t.errorCode === "financial_evidence_validation" && <button className={outline} disabled={busy} onClick={() => recover(t.id)}>Recuperar parte válida de {t.agentId.toUpperCase()}</button>}{t.status === "failed" && t.attempts < 3 && <button className={outline} disabled={busy} onClick={() => prepare(period, t.id)}>Reintentar {t.agentId.toUpperCase()}</button>}{t.status === "failed" && t.attempts >= 3 && <Link className="underline" href="/fisio/ceo-ia/actividad">Ver diagnóstico</Link>}</div></li>)}</ul>{disabledDepartments.length > 0 && <p className="text-xs mt-3 text-neutral-500">Actualmente pausados: {disabledDepartments.join(", ").toUpperCase()}. No se activan automáticamente.</p>}</details>}
     <div className="rounded-xl bg-neutral-100 p-4 flex flex-wrap items-start gap-3"><Clock3 size={18} className="mt-0.5 text-neutral-500" /><div className="flex-1 min-w-0"><p className="text-sm font-medium">Próxima {kind === "weekly" ? "revisión" : "preparación"}: {date(next.availableAt)}</p><p className="text-xs text-neutral-500 mt-1">Semana: lunes. Mes: día 1. Trimestre: 1 ene/abr/jul/oct. Preparación desde las 08:00 (Madrid); se publica al terminar el equipo. Puedes consultar al CEO entre revisiones.</p></div><Link className="text-sm underline" href="/fisio/ceo-ia/comunicaciones">Hablar con el CEO</Link></div>
   </section>;
