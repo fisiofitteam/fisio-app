@@ -57,6 +57,7 @@ export type LedgerPeriod = {
   professionalId?: string | null; isTest?: boolean;
 };
 export type FinanceLedgerSources = {
+  deletedContractIds?: readonly string[];
   transactions: readonly LedgerTransaction[];
   sales: readonly LedgerSale[];
   checkouts: readonly LedgerCheckout[];
@@ -78,6 +79,7 @@ function receiptContract(description: string): { kind: "sale" | "renewal"; id: s
 export function buildFinanceLedger(
   sources: FinanceLedgerSources, start: Date, end: Date,
 ): FinanceLedger {
+  const deletedContracts = new Set(sources.deletedContractIds ?? []);
   const inPeriod = (date: Date | null) => validDate(date) && date >= start && date <= end;
   const billed: FinanceLedgerEntry[] = [];
   const unverified: FinanceLedger["legacyUnverified"] = [];
@@ -326,18 +328,20 @@ export function buildFinanceLedger(
   if (legacyUnverified.some((row) => row.source === "legacy-period")) warnings.add("Parte de la facturación usa importes contractuales históricos. Esos importes no se convierten automáticamente en dinero recaudado.");
   if (legacyUnverified.some((row) => row.source === "installment-receipt")) warnings.add("Las cuotas históricas sin contrato vinculado permanecen en recaudado, sin inventar un precio completo ni una venta adicional.");
   return {
-    billedEntries: billed.filter((row) => inPeriod(row.occurredAt)),
+    // Apply corrections AFTER matching receipts, so deleting a sale cannot resurrect
+    // its initial period or generated receipt as a second contract.
+    billedEntries: billed.filter((row) => inPeriod(row.occurredAt) && !deletedContracts.has(row.id)),
     receiptEntries: transactions.filter((row) => incomeTypes.has(row.type))
       .map((row) => toEntry(row, row.type as FinanceIncomeType)),
     expenseEntries: transactions.filter((row) => row.type === "expense").map((row) => toEntry(row, "expense")),
-    legacyUnverified, warnings: [...warnings],
+    legacyUnverified: legacyUnverified.filter((row) => !deletedContracts.has(row.source === "legacy-period" ? "period:" + row.id : row.id)), warnings: [...warnings],
   };
 }
 
 /** All queries below are reads; no reconciliation or record repair runs here. */
 export async function getFinanceLedger(start: Date, end: Date): Promise<FinanceLedger> {
   const { prisma } = await import("@/lib/prisma");
-  const [transactions, sales, checkouts, renewals] = await Promise.all([
+  const [transactions, sales, checkouts, renewals, deletions] = await Promise.all([
     prisma.transaction.findMany({
       where: { OR: [
         { type: { in: ["income_new", "income_renewal", "income_other"] } },
@@ -365,8 +369,9 @@ export async function getFinanceLedger(start: Date, end: Date): Promise<FinanceL
         programType: true, periodMonths: true, status: true, isReservation: true, reservationConsumedAt: true,
         patient: { select: { isTest: true, assignedProfessionalId: true } } },
     }),
+    prisma.financeContractDeletion.findMany({ select: { entryId: true } }),
   ]);
-  return buildFinanceLedger({ transactions,
+  return buildFinanceLedger({ transactions, deletedContractIds: deletions.map((row) => row.entryId),
     sales: sales.map(({ patient, ...row }) => ({ ...row, isTest: patient?.isTest ?? false })),
     checkouts: checkouts.map(({ patient, ...row }) => ({ ...row, isTest: patient.isTest })),
     renewals: renewals.map(({ patient, ...row }) => ({ ...row, isTest: patient.isTest,

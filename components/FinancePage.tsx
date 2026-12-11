@@ -93,6 +93,31 @@ export function FinancePage({
   const [initialType, setInitialType] = useState<"income_new" | "expense">("income_new");
   const [editing, setEditing] = useState<Tx | null>(null);
 
+  const [deletingContract, setDeletingContract] = useState<BilledRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteSuccess, setDeleteSuccess] = useState("");
+
+  async function removeContract() {
+    if (!deletingContract || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const response = await fetch(`/api/finance/contracts?id=${encodeURIComponent(deletingContract.id)}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || "No se ha podido eliminar. Inténtalo de nuevo.");
+      }
+      setDeletingContract(null);
+      setDeleteSuccess("Registro eliminado de la facturación. Los cobros se conservan.");
+      router.refresh();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "No se ha podido eliminar. Inténtalo de nuevo.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function switchPeriod(p: Period) {
     const url = new URL(window.location.href);
     url.searchParams.set("period", p);
@@ -199,8 +224,8 @@ export function FinancePage({
         <h2 className="px-4 py-3 border-b border-neutral-200 text-sm font-semibold">Facturación de contratos</h2>
         <p className="px-4 pt-3 text-xs text-neutral-500">El importe completo se cuenta una sola vez. Las cuotas se registran aparte en el recaudado de cada mes.</p>
         <div className="overflow-x-auto p-4">
-          <table className="w-full text-sm"><thead className="bg-neutral-50 text-xs text-neutral-500"><tr><th className="px-3 py-2 text-left">Fecha</th><th className="px-3 py-2 text-left">Paciente / programa</th><th className="px-3 py-2 text-right">Importe completo</th></tr></thead>
-            <tbody>{billedEntries.length ? billedEntries.map((entry) => <tr key={entry.id} className="border-b border-neutral-100"><td className="px-3 py-2 text-xs whitespace-nowrap">{new Date(entry.occurredAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" })}</td><td className="px-3 py-2 text-xs">{entry.patientName || "Registro manual"}{entry.programType ? ` · ${entry.programType}` : ""}</td><td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{eur(entry.amount)}</td></tr>) : <tr><td colSpan={3} className="px-3 py-6 text-center text-xs text-neutral-500">Sin contratos facturados en este período.</td></tr>}</tbody>
+          <table className="w-full text-sm"><thead className="bg-neutral-50 text-xs text-neutral-500"><tr><th className="px-3 py-2 text-left">Fecha</th><th className="px-3 py-2 text-left">Paciente / programa</th><th className="px-3 py-2 text-right">Importe completo</th><th className="px-3 py-2 text-right">Acciones</th></tr></thead>
+            <tbody>{billedEntries.length ? billedEntries.map((entry) => <tr key={entry.id} className="border-b border-neutral-100"><td className="px-3 py-2 text-xs whitespace-nowrap">{new Date(entry.occurredAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" })}</td><td className="px-3 py-2 text-xs">{entry.patientName || "Registro manual"}{entry.programType ? ` · ${entry.programType}` : ""}</td><td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{eur(entry.amount)}</td><td className="px-3 py-2 text-right"><button type="button" className="text-xs text-red-600 hover:underline" onClick={() => { setDeletingContract(entry); setDeleteError(""); setDeleteSuccess(""); }} aria-label={`Eliminar registro de ${entry.patientName || "facturación"} del ${new Date(entry.occurredAt).toLocaleDateString("es-ES", { timeZone: "UTC" })}`}>Eliminar</button></td></tr>) : <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-neutral-500">Sin contratos facturados en este período.</td></tr>}</tbody>
           </table>
         </div>
       </section>
@@ -238,6 +263,32 @@ export function FinancePage({
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Gráfico anual con filtros · {year}</summary>
         <YearChart year={year} yearTransactions={yearTransactions} yearAutoRenewals={yearAutoRenewals} />
       </details>
+
+      {deleteSuccess && <p role="status" className="text-sm text-emerald-700">{deleteSuccess}</p>}
+      {deletingContract && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onKeyDown={(event) => {
+          if (event.key === "Escape" && !deleting) setDeletingContract(null);
+          if (event.key === "Tab") {
+            const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+            const first = buttons[0], last = buttons[buttons.length - 1];
+            if (!first) { event.preventDefault(); return; }
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+            if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+          }
+        }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="delete-contract-title" aria-describedby="delete-contract-description" className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+            <h2 id="delete-contract-title" className="text-lg font-semibold">Eliminar registro de facturación</h2>
+            <p className="mt-3 text-sm font-medium">{deletingContract.patientName || "Registro manual"}{deletingContract.programType ? ` · ${deletingContract.programType}` : ""}</p>
+            <p className="mt-1 text-sm">{new Date(deletingContract.occurredAt).toLocaleDateString("es-ES", { timeZone: "UTC" })} · {eur(deletingContract.amount)}</p>
+            <p id="delete-contract-description" className="mt-3 text-sm text-neutral-600">Este importe dejará de contar en la facturación y en sus totales. Se conservan el paciente, su programa y los cobros registrados. Esto no cancela cuotas ni devuelve pagos.</p>
+            {deleteError && <p role="alert" className="mt-3 text-sm text-red-600">{deleteError}</p>}
+            <div className="mt-5 flex justify-end gap-3">
+              <button autoFocus type="button" className="btn" disabled={deleting} onClick={() => setDeletingContract(null)}>Cancelar</button>
+              <button type="button" className="btn bg-red-600 text-white disabled:opacity-50" disabled={deleting} onClick={removeContract}>{deleting ? "Eliminando…" : "Eliminar de facturación"}</button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {(showNew || editing) && (
         <TransactionModal

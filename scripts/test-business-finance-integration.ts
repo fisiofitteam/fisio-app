@@ -63,6 +63,7 @@ function installFixture(t: TestContext, fixture: Fixture) {
   const read = (rows: readonly FixtureRow[]) => async (args: any = {}) =>
     structuredClone(rows.filter((row) => matches(row, args.where)));
 
+  patch(prisma.financeContractDeletion, "findMany", read((fixture.deletedContractIds ?? []).map(entryId => ({ entryId }))));
   patch(prisma.transaction, "findMany", read(fixture.transactions));
   patch(prisma.sale, "findMany", read(fixture.sales.map(withPatient)));
   patch(prisma.renewalCheckout, "findMany", read(fixture.checkouts.map(withPatient)));
@@ -349,4 +350,18 @@ test("free test period and paid signal don't make the first verified program a r
   const continuingSalary = await computeMonthlySalary("coach", 2026, 1);
   assert.deepEqual([initialSalary.renewalOwnCount, initialSalary.breakdown.renewals], [0, 0]);
   assert.deepEqual([continuingSalary.renewalOwnCount, continuingSalary.breakdown.renewals], [1, 50]);
+});
+
+
+test("deleted billing stays excluded from monthly and annual summaries while cash is preserved", async (t) => {
+  const fixture = program("2025-01-05T12:00:00Z", ["2025-01-05T12:00:00Z", "2025-02-05T12:00:00Z", "2025-03-05T12:00:00Z"]);
+  fixture.deletedContractIds = ["sale:sale"];
+  installFixture(t, fixture);
+  const month = await calculateFinanceSummary(...monthRange(2025, 0));
+  const year = await calculateFinanceSummary(...yearRange(2025));
+  assert.equal(month.billed, 0);
+  assert.equal(month.income, 400);
+  assert.equal(year.billed, 0);
+  assert.equal(year.countNew, 0);
+  assert.equal(year.income, 1200);
 });

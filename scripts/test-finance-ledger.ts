@@ -245,3 +245,32 @@ test("first sale consumes one exact deposit, bills gross once and collects actua
   const invalid=buildFinanceLedger({...fixture,sales:[{...paidSale,firstSaleReservationId:"wrong"}]},start,end);
   assert.equal(summarizeFinanceLedger(invalid).billedNew,897);assert(invalid.warnings.length>0);
 });
+
+test("deleting a billed sale cannot resurrect linked period or generated receipt; cash stays intact", () => {
+  const data = sources({ sales: [sale("one")], renewals: [period("initial")],
+    transactions: [tx("cash", { amount: 1200, description: "Alta - RECUPERA" })],
+    deletedContractIds: ["sale:one"] });
+  const ledger = buildFinanceLedger(data, start, end);
+  assert.equal(ledger.billedEntries.length, 0);
+  const totals = summarizeFinanceLedger(ledger);
+  assert.equal(totals.billed, 0);
+  assert.equal(totals.countNew, 0);
+  assert.equal(totals.income, 1200);
+  assert.equal(summarizeFinanceLedger(buildFinanceLedger(data, start, d("2026-12-31"))).billed, 0);
+});
+test("deletions target exact identities across all four billing sources", () => {
+  const data = sources({ sales: [sale("s", { patientId: "a" })],
+    checkouts: [checkout("c", { patientId: "b", renewalId: null })],
+    renewals: [period("p", { patientId: "c" })],
+    transactions: [tx("t", { patientId: "d", description: "Contrato manual", amount: 597 })] });
+  const ids = ["sale:s", "renewal:c", "period:p", "transaction:t"];
+  const baseline = buildFinanceLedger(data, start, end);
+  assert.deepEqual(baseline.billedEntries.map(row => row.id), ids);
+  for (const id of ids) {
+    const result = buildFinanceLedger({ ...data, deletedContractIds: [id] }, start, end);
+    assert.deepEqual(result.billedEntries.map(row => row.id), ids.filter(candidate => candidate !== id));
+    assert.deepEqual(result.receiptEntries, baseline.receiptEntries);
+    assert.deepEqual(result.expenseEntries, baseline.expenseEntries);
+    if (id === "period:p") assert.equal(result.legacyUnverified.some(row => row.id === "p"), false);
+  }
+});

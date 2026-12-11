@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS "FinanceContractDeletion" (
+  "entryId" TEXT NOT NULL PRIMARY KEY,
+  "deletedBy" TEXT NOT NULL,
+  "deletedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "snapshot" TEXT NOT NULL
+);

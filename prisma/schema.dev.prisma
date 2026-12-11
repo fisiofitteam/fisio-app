@@ -4170,3 +4170,11 @@ model CeoAgentMessage {
   createdAt DateTime @default(now())
   @@index([founderId, createdAt])
 }
+
+// CEO corrections affect billing only, preserving operational contracts and receipts.
+model FinanceContractDeletion {
+  entryId    String   @id
+  deletedBy  String
+  deletedAt  DateTime @default(now())
+  snapshot   String
+}
