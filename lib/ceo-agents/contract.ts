@@ -105,6 +105,12 @@ export function deterministicReport(e: Evidence, id: AgentId): AgentReport {
 export function reportEvidenceViolations(report: AgentReport, evidence: Evidence): string[] {
   const text = [report.summary, ...report.findings, ...report.limitations, ...report.assignments.map(a => a.question), ...report.recommendations.flatMap(r => [r.title, r.rationale, r.nextStep || "", r.successCheck || ""]), report.learning].join("\n");
   const facts = allFacts(evidence), failures: string[] = [];
+  // Commercial-only CEO addenda cannot reuse cash conclusions from older general reviews.
+  if (evidence.tools.commercial?.qualitative && evidence.tools.retention?.qualitative && !evidence.tools.finance && !evidence.tools.banking) {
+    for (const statement of text.split(/[\n.!?]+/)) {
+      if (/\b(cobros?|gastos?|saldo|caja|tesorer[ií]a|beneficio|rentabilidad)\b/i.test(statement) && /negativ|positiv|sube|baja|cay[oó]|creci|por debajo|supera|aument|disminu|mejor|empeor|estable/i.test(statement) && !/no (?:se puede|podemos|consta|sabemos)|sin evidencia|consultar|solicitar|hip[oó]tesis/i.test(statement)) failures.push("financial_conclusion_outside_commercial_scope");
+    }
+  }
   const caseRefs = new Set(Object.values(evidence.tools).flatMap(t => t?.qualitative ? [...t.qualitative.cases.map(c => c.ref), ...t.qualitative.patterns.flatMap(p => p.cases)] : []));
   for (const m of text.matchAll(/\b[VR]-[a-f0-9]{10}\b/gi)) if (!caseRefs.has(m[0])) failures.push("unknown_commercial_case");
   if (!facts.some(f => f.key === "previous_capacity" && f.value !== null)) {

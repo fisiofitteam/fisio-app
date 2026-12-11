@@ -25,6 +25,8 @@ async function main() {
   const output: AgentReport = { summary: "Consultar V-ffffffff00", findings: [], limitations: [], recommendations: [], assignments: [], learning: "Pendiente" };
   assert(reportEvidenceViolations(output, evidence).includes("unknown_commercial_case"));
   assert(!reportEvidenceViolations({ ...output, summary: "Consultar V-1234567890" }, evidence).length);
+  assert(reportEvidenceViolations({ ...output, summary: "Cobros, gastos y resultado de caja negativos frente a saldo y previsión actuales positivos." }, evidence).includes("financial_conclusion_outside_commercial_scope"));
+  assert(!reportEvidenceViolations({ ...output, summary: "Solicitar al CFO evidencia antes de afirmar que la caja es negativa." }, evidence).length);
   const queries: any[] = [];
   const original = (Module as any)._load;
   const fakeDb = {
