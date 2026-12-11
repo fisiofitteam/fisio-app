@@ -1,9 +1,10 @@
+import { collectCommercialCases, commercialTool } from "./commercial-source";
 import { collectGrokRange } from "@/lib/grok-ceo-period";
 import { reviewWindow, type ReviewPeriod } from "@/lib/ceo-review-periods";
 import { calendarEvidence } from "./review-evidence";
 import { normalizeOpsConfig } from "@/lib/ops-config";
 import { getCloserCallBonus } from "@/lib/closer-call-compensation";
-/** Only this adapter can read business sources. Agent/model code receives this numeric contract, never Prisma or source rows. */
+/** Only this adapter can read business sources. Agent/model code receives a restricted business contract, never Prisma or source rows. */
 import { prisma } from "@/lib/prisma";
 import { activePatientCondition, currentlyPausedCondition } from "@/lib/patient-active";
 import { getFinanceLedger } from "@/lib/finance-ledger";
@@ -144,6 +145,17 @@ export async function collectEvidence(founderId: string, agent: AgentId, now = n
       return { facts: parsed.success ? parsed.data.targets.map(t => fact("target_" + t.key, "Objetivo " + t.key, ["cash", "forecast30", "income30"].includes(t.key) ? Math.round(t.minimum * 100) : t.minimum, ["cash", "forecast30", "income30"].includes(t.key) ? "EUR_cents" : t.key.endsWith("Rate30") ? "percent" : "count", "confirmed", "Mínimo establecido por el fundador", asOf, "Objetivo vigente")) : [], limitations: [] };
     }),
   ]);
+  // Already-generated commercial analyses; no additional model call and no transcript access.
+  for (const [toolId, kind, owner] of [["commercial", "sale", "cso"], ["retention", "renewal", "cxo"]] as const) {
+    if (agent !== "ceo" && agent !== owner) continue;
+    const current = result.tools[toolId]; if (!current) continue;
+    try {
+      const insight = commercialTool(await collectCommercialCases(kind, window.start, window.end), kind, window.start, window.end, now);
+      current.qualitative = insight.qualitative; current.facts.push(...insight.facts);
+      current.limitations = current.limitations.filter(s => !s.includes("Objeciones aún no disponibles"));
+      current.limitations.push(...insight.limitations);
+    } catch { current.limitations.push("Análisis comercial de llamadas temporalmente no disponible; no equivale a ausencia de objeciones."); }
+  }
   // Deterministic deviations use compatible units, never infer missing values as zero.
   for (const target of [...(result.tools.objectives?.facts || [])]) {
     const observed = allFacts(result).find(f => f.key === target.key.slice(7));

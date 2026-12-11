@@ -37,7 +37,7 @@ export function reviewWindow(p: ReviewPeriod, previous = false) {
 }
 export function reviewKey(p: ReviewPeriod) { return `review:${p.kind}:${p.startDay}`; }
 export function periodFromKey(key: string): ReviewPeriod | null {
-  const m = /^review:(weekly|monthly|quarterly):(\d{4}-\d{2}-\d{2})(?::(?:ceo|cfo|cmo|cso|coo|cxo|cto))?$/.exec(key);
+  const m = /^review:(weekly|monthly|quarterly):(\d{4}-\d{2}-\d{2})(?::commercial-v1)?(?::(?:ceo|cfo|cmo|cso|coo|cxo|cto))?$/.exec(key);
   try { return m ? periodFromStart(m[1] as ReviewKind, m[2]) : null; } catch { return null; }
 }
 export function automaticReviewsDue(now = new Date()) {

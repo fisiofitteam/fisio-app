@@ -1,3 +1,4 @@
+import type { CommercialInsights } from "./commercial-insights";
 import { z } from "zod";
 import type { ReviewPeriod } from "@/lib/ceo-review-periods";
 export const AGENT_IDS = ["cfo", "cmo", "cso", "coo", "cxo", "cto", "ceo"] as const;
@@ -7,9 +8,9 @@ export type ToolId = typeof TOOL_IDS[number];
 export const registry: Record<AgentId, { name: string; mission: string; tools: readonly ToolId[]; kpis: string[]; cadence: number }> = {
   cfo: { name: "CFO · Finanzas", mission: "Analiza cobros, gastos validados, caja, conciliación, costes y desviaciones. Distingue caja, contratado y beneficio. Evalúa viabilidad y eleva riesgos al CEO.", tools: ["finance", "banking", "retention", "objectives"], kpis: ["Cobrado", "Gasto registrado", "Caja", "Conciliación", "Costes de equipo"], cadence: 24 },
   cmo: { name: "CMO · Marketing", mission: "Detecta oportunidades de captación y contenido. Contrasta registros CRM y resultados comerciales. No atribuyas causalidad ni ROAS sin inversión y atribución verificadas.", tools: ["marketing", "commercial", "objectives"], kpis: ["Registros CRM", "Origen de citas", "Conversión"], cadence: 72 },
-  cso: { name: "CSO · Ventas", mission: "Analiza embudo y conversión por cohortes comparables; distingue fecha de cita de decisión. Propón investigaciones de objeciones; no inventes análisis de llamadas que no has leído.", tools: ["commercial", "marketing", "objectives"], kpis: ["Ganadas", "Perdidas", "Cierre", "No asistencia"], cadence: 24 },
+  cso: { name: "CSO · Ventas", mission: "Analiza embudo y conversión por cohortes comparables; distingue fecha de cita de decisión. Utiliza los temas comerciales de los análisis de llamadas existentes: objeciones, motivaciones, fortalezas y mejoras. Contrasta ganadas y perdidas, identifica lo desconocido y propone mejoras verificables; una objeción no demuestra causalidad.", tools: ["commercial", "marketing", "objectives"], kpis: ["Ganadas", "Perdidas", "Cierre", "No asistencia"], cadence: 24 },
   coo: { name: "COO · Operaciones", mission: "Evalúa capacidad agregada y cuellos de botella. Plazas teóricas no prueban capacidad asistencial efectiva. No reasignes pacientes ni tomes decisiones de personal.", tools: ["operations", "objectives"], kpis: ["Capacidad", "Plazas libres", "Renovaciones próximas"], cadence: 72 },
-  cxo: { name: "CXO · Experiencia", mission: "Analiza renovaciones y retención agregadas. No infieras satisfacción ni adherencia desde ventas. No accedas a datos clínicos ni individuales.", tools: ["retention", "objectives"], kpis: ["Renovación", "Vencimientos próximos", "Retención"], cadence: 72 },
+  cxo: { name: "CXO · Experiencia", mission: "Analiza renovaciones y los temas comerciales de sus llamadas, sin nombres ni datos clínicos. Distingue vencimientos sin renovación de rechazos expresados. Una asociación temporal o una objeción no demuestra el motivo de la baja. No infieras satisfacción ni adherencia desde ventas.", tools: ["retention", "objectives"], kpis: ["Renovación", "Vencimientos próximos", "Retención"], cadence: 72 },
   cto: { name: "CTO · Tecnología", mission: "Analiza incidencias y automatizaciones agregadas, disponibilidad de fuentes y mejoras. Propón trabajo técnico sin ejecutar despliegues, cambiar permisos ni acceder a secretos.", tools: ["technology", "objectives"], kpis: ["Incidencias abiertas", "Ejecuciones fallidas", "Fuentes disponibles"], cadence: 168 },
   ceo: { name: "CEO · Grok", mission: "Dirige FisioFitCross. Contrasta departamentos, consulta memoria y objetivos, revisa resultados anteriores y prioriza alternativas. Solicita encargos internos de análisis cuando falte evidencia. Decisiones sensibles reservadas al fundador.", tools: TOOL_IDS, kpis: ["Objetivos", "Decisiones", "Resultados", "Desviaciones"], cadence: 24 },
 };
@@ -17,7 +18,7 @@ export const agentId = z.enum(AGENT_IDS);
 export const quality = z.enum(["confirmed", "estimated", "pending", "stale", "unavailable"]);
 export const factSchema = z.object({ key: z.string(), label: z.string(), value: z.number().finite().nullable(), unit: z.enum(["EUR_cents", "count", "percent"]), quality, period: z.string(), asOf: z.string().nullable(), definition: z.string() }).strict();
 export type Fact = z.infer<typeof factSchema>;
-export type Evidence = { version: 1; review?: ReviewPeriod; tools: Partial<Record<ToolId, { facts: Fact[]; limitations: string[] }>> };
+export type Evidence = { version: 1; review?: ReviewPeriod; tools: Partial<Record<ToolId, { facts: Fact[]; limitations: string[]; qualitative?: CommercialInsights }>> };
 const bounded = (max: number) => z.string().trim().min(1).max(max);
 const proposalSchema = z.object({ title: bounded(180), rationale: bounded(900), evidenceKeys: z.array(z.string().max(80)).max(12), reviewDays: z.number().int().min(1).max(90),
   nextStep: bounded(400).optional(), ownerRole: z.enum([...AGENT_IDS, "founder"]).optional(), successCheck: bounded(350).optional(),
@@ -38,6 +39,7 @@ export function businessCopy(text: string, facts: readonly Pick<Fact, "key" | "l
   return copy.trim();
 }
 export const commandSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("review_commercial"), kind: z.enum(["weekly", "monthly", "quarterly"]), startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
   z.object({ action: z.literal("review_period"), kind: z.enum(["weekly", "monthly", "quarterly"]), startDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict(),
   z.object({ action: z.literal("run"), requestId: z.uuid(), agentId, question: bounded(1800), priority: z.number().int().min(0).max(2), dependencies: z.array(z.uuid()).max(6) }).strict(),
   z.object({ action: z.literal("council"), requestId: z.uuid(), question: bounded(1800), agents: z.array(agentId.exclude(["ceo"])).min(2).max(6).refine(a => new Set(a).size === a.length) }).strict(),
@@ -53,6 +55,11 @@ export type Command = z.infer<typeof commandSchema>;
 export class AgentError extends Error { constructor(message: string, public status = 409) { super(message); } }
 export function scopeEvidence(evidence: Evidence, id: AgentId): Evidence {
   const tools = Object.fromEntries(registry[id].tools.filter(k => evidence.tools[k]).map(k => [k, evidence.tools[k]]));
+  // Qualitative call evidence is restricted further than numeric department metrics.
+  for (const key of ["commercial", "retention"] as const) if (tools[key] && id !== "ceo" && id !== (key === "commercial" ? "cso" : "cxo")) {
+    const { qualitative: _private, ...numeric } = tools[key]!;
+    tools[key] = { ...numeric, facts: numeric.facts.filter(f => !/^(salesCalls|renewalCalls)/.test(f.key)) };
+  }
   if (id !== "ceo" && tools.objectives) {
     const ownKeys = new Set(Object.entries(tools).filter(([key]) => key !== "objectives").flatMap(([, tool]) => tool?.facts.map(f => f.key) || []));
     tools.objectives = { ...tools.objectives, facts: tools.objectives.facts.filter(f => ownKeys.has(f.key.replace(/^(?:target_|deviation_)/, ""))) };
@@ -60,6 +67,7 @@ export function scopeEvidence(evidence: Evidence, id: AgentId): Evidence {
   return { version: 1, ...(evidence.review ? { review: evidence.review } : {}), tools };
 }
 export function allFacts(e: Evidence) { return Object.values(e.tools).flatMap(t => t?.facts || []); }
+export function allEvidenceKeys(e: Evidence): string[] { return [...allFacts(e).map(f => f.key), ...Object.values(e.tools).flatMap(t => t?.qualitative?.patterns.map(p => p.key) || [])]; }
 export function safeBusinessText(text: string) {
   // Prevent common accidental credential/contact disclosures. Source adapters never supply free clinical text.
   return text.replace(/\b(?:sk-|xai-)[A-Za-z0-9_-]{16,}\b/g, "[credencial omitida]")
@@ -87,6 +95,8 @@ export function deterministicReport(e: Evidence, id: AgentId): AgentReport {
 export function reportEvidenceViolations(report: AgentReport, evidence: Evidence): string[] {
   const text = [report.summary, ...report.findings, ...report.limitations, ...report.assignments.map(a => a.question), ...report.recommendations.flatMap(r => [r.title, r.rationale, r.nextStep || "", r.successCheck || ""]), report.learning].join("\n");
   const facts = allFacts(evidence), failures: string[] = [];
+  const caseRefs = new Set(Object.values(evidence.tools).flatMap(t => t?.qualitative ? [...t.qualitative.cases.map(c => c.ref), ...t.qualitative.patterns.flatMap(p => p.cases)] : []));
+  for (const m of text.matchAll(/\b[VR]-[a-f0-9]{10}\b/gi)) if (!caseRefs.has(m[0])) failures.push("unknown_commercial_case");
   if (!facts.some(f => f.key === "previous_capacity" && f.value !== null)) {
     for (const statement of text.split(/[\n.!?]+/)) {
       const capacityTrend = /capacidad\s+(?:(?:actual|asistencial|operativa|te[oó]rica)\s+)?(?:(?:se\s+)?(?:mantiene|mantiene\s+en|mantiene\s+igual|mantiene\s+estable|mantiene\s+sin cambios)|(?:(?:permanece|sigue|es|est[aá])\s+)?(?:sin cambios|estable|constante|igual)|(?:ha\s+)?(?:subido|bajado|aumentado|disminuido)|(?:sube|baja|aumenta|disminuye))/i;
@@ -118,7 +128,7 @@ export function reportEvidenceViolations(report: AgentReport, evidence: Evidence
 /** Keep only complete sections that pass the same evidence checks. Never correct an invented number. */
 export function verifiedReviewExcerpt(original: AgentReport, evidence: Evidence, id: AgentId = "ceo") {
   const empty: AgentReport = { summary: "Datos del periodo disponibles.", findings: [], limitations: [], recommendations: [], assignments: [], learning: "No hay una evaluación verificable de resultados anteriores." };
-  const keys = new Set(allFacts(evidence).map(f => f.key));
+  const keys = new Set(allEvidenceKeys(evidence));
   const valid = (part: Partial<AgentReport>) => !reportEvidenceViolations({ ...empty, ...part }, evidence).length;
   const omitted: string[] = [];
   const report = structuredClone(original);
