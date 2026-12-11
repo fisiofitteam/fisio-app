@@ -1,9 +1,10 @@
 "use client";
+import { PasswordInput } from "./PasswordInput";
 import { useState } from "react";
 import { SHOULDER_CATEGORIES, type Calibration } from "@/lib/public-wod/calibration";
 import { EQUIPMENT, EQUIPMENT_LABELS, GROUPS, SAFETY_FLAGS, type ShoulderProfile } from "@/lib/public-wod/contracts";
 
-export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }: { initialStep?: number; initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean }) => void; onCancel: () => void; busy: boolean }) {
+export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }: { initialStep?: number; initial?: ShoulderProfile; onSave: (data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean; email?: string; password?: string }) => void; onCancel: () => void; busy: boolean }) {
   const [step, setStep] = useState(initialStep);
   const [health, setHealth] = useState(!!initial);
   const [adult, setAdult] = useState(!!initial);
@@ -25,16 +26,17 @@ export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }:
   const [goal, setGoal] = useState(initial?.goal || "");
   const [tried, setTried] = useState(initial?.tried || "");
   const [intent, setIntent] = useState(initial?.intent || "");
+  const [email,setEmail]=useState(""),[password,setPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("+34");
   const [marketing, setMarketing] = useState(false);
-  const titles = ["Primero, tu situación", "Cuéntanos qué notas", "Cómo responde tu hombro", "Tu entrenamiento", initial ? "Tu objetivo" : "Guarda tu perfil"];
+  const titles = ["Primero, tu situación", "Cuéntanos qué notas", "Cómo responde tu hombro", "Tu entrenamiento", initial ? "Tu objetivo" : "Crea tu cuenta"];
   const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
   const valid = [health && adult && (none || flags.length > 0) && !flags.length, !!side && !!duration && !!onset && timing.length > 0 && !!restrictions && (restrictions === "none" || restrictionScope !== "movements" || restrictedGroups.length > 0),
-    SHOULDER_CATEGORIES.every(c => !!calibration[c.slug]), trainingDays !== "" && !!experience, goal.trim().length >= 3 && !!intent && (!!initial || (name.trim().length >= 2 && /^\+[1-9]\d{7,14}$/.test(phone)))][step];
+    SHOULDER_CATEGORIES.every(c => !!calibration[c.slug]), trainingDays !== "" && !!experience, goal.trim().length >= 3 && !!intent && (!!initial || (name.trim().length >= 2 && email.includes("@") && password.trim().length >= 12 && password===confirmPassword && /^\+[1-9]\d{7,14}$/.test(phone)))][step];
   function save() {
     const profile = { adult: true, side, duration, onset, timing, diagnosis, restrictions, restrictionScope, restrictedGroups, restrictionNotes, calibration, groups: Object.fromEntries(GROUPS.map(g => { const answers = SHOULDER_CATEGORIES.filter(c => c.group === g.id).map(c => calibration[c.slug]); return [g.id, answers.includes("none") ? "pain" : answers.includes("unknown") ? "unknown" : answers.every(a => a === "comfortable") ? "comfortable" : "dose"]; })), trainingDays: Number(trainingDays), experience, equipment, goal, tried, intent, safetyFlags: flags, safetyReviewed: true } as ShoulderProfile;
-    onSave({ profile, name, phone, marketingConsent: marketing, healthConsent: health });
+    onSave({ profile, name, phone, marketingConsent: marketing, healthConsent: health, ...(!initial ? {email,password} : {}) });
   }
   return <section className="pw-card pw-onboarding">
     <div className="pw-eyebrow">{initial ? "Actualizar perfil" : "Tu perfil de hombro"} · Paso {step + 1} de {titles.length}</div>
@@ -78,14 +80,18 @@ export function Onboarding({ initial, onSave, onCancel, busy, initialStep = 0 }:
         <label>¿Qué te gustaría volver a hacer con confianza?<textarea value={goal} onChange={e => setGoal(e.target.value)} maxLength={400} minLength={3} required placeholder="Por ejemplo: volver a hacer snatch sin estar pendiente del hombro" /></label>
         <label>¿Qué has probado hasta ahora? <span className="pw-muted">Opcional</span><textarea value={tried} onChange={e => setTried(e.target.value)} maxLength={600} /></label>
         <label>¿Qué necesitas en este momento?<select value={intent} onChange={e => setIntent(e.target.value as typeof intent)} required><option value="">Selecciona</option><option value="adapt">Orientarme con mis entrenamientos</option><option value="help">También quiero que me contactéis para hablar de mi recuperación</option><option value="unsure">Todavía no lo sé</option></select></label>
-        {!initial && <><div className="pw-divider" /><p>Guarda tu perfil para volver con el siguiente WOD. Recibirás un enlace personal de acceso en pantalla.</p>
+        {!initial && <><div className="pw-divider" /><p>Crea tu cuenta para guardar tus WODs y entrar desde la web o la app. Tu email será tu usuario.</p>
           <label>Tu nombre<input autoComplete="given-name" value={name} onChange={e => setName(e.target.value)} minLength={2} maxLength={100} required /></label>
           <label>WhatsApp con prefijo internacional<input type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/[\s()-]/g, ""))} placeholder="+34600111222" pattern="\+[1-9][0-9]{7,14}" required /></label>
+          <label>Tu email<input type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} /></label>
+          <PasswordInput value={password} onChange={setPassword} creating />
+          <label>Repite la contraseña<input type="password" autoComplete="new-password" required maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>
+          {confirmPassword&&confirmPassword!==password&&<p className="pw-muted">Las contraseñas deben coincidir.</p>}
           <p className="pw-muted">Usaremos este contacto si pides ayuda. El número no se utiliza como contraseña ni se verifica por SMS.</p>
           <label className="pw-check"><input type="checkbox" checked={marketing} onChange={e => setMarketing(e.target.checked)} />Quiero recibir seguimiento y comunicaciones de FisioFit sobre sus servicios por WhatsApp. Opcional; puedo retirarlo desde mi perfil.</label>
         </>}
       </>}
-      <div className="pw-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => step ? setStep(step - 1) : onCancel()}>{step ? "Anterior" : "Volver"}</button><button type="submit" disabled={!valid || busy}>{busy ? "Guardando…" : step === 4 ? "Guardar mi perfil" : "Continuar"}</button></div>
+      <div className="pw-actions"><button type="button" className="pw-secondary" disabled={busy} onClick={() => step ? setStep(step - 1) : onCancel()}>{step ? "Anterior" : "Volver"}</button><button type="submit" disabled={!valid || busy}>{busy ? "Guardando…" : step === 4 ? initial ? "Guardar mi perfil" : "Crear mi cuenta" : "Continuar"}</button></div>
     </form>
   </section>;
 }

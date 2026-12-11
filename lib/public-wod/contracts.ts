@@ -1,3 +1,4 @@
+import { accountEmail, accountPassword } from "./account-contracts";
 import { z } from "zod";
 import { SHOULDER_CATEGORIES, calibrationOption } from "./calibration";
 
@@ -64,6 +65,8 @@ export const selfTestSchema = z.object({
 }).strict();
 export type SelfTest = z.infer<typeof selfTestSchema>;
 export const registrationSchema = z.object({
+  email: accountEmail,
+  password: accountPassword,
   name: z.string().trim().min(2).max(100),
   phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, "Introduce tu WhatsApp con prefijo internacional, por ejemplo +34600111222."),
   healthConsent: z.literal(true),
@@ -109,4 +112,4 @@ export type ResultLine = { key: string; movementId?: string; proposedMovementId?
 export type WodResult = { version: string; gate: "none" | "review" | "urgent" | "emergency"; message: string; dailyAdvice: string; lines: ResultLine[] };
 export type EntryDTO = { id: string; createdAt: string; rawText: string; readiness: string; painBefore: number; completedAt: string | null; result: WodResult; feedback: Feedback | null };
 export type WodAccess = { trialDays: 0 | 7; allowed: boolean; permanent: boolean; source: string; trialEndsAt: string; enabled: boolean };
-export type ProfileDTO = { id: string; name: string; phone: string; profile: ShoulderProfile; selfTest: SelfTest | null; marketingConsent: boolean; access: WodAccess; accessEmail: string | null; entries: EntryDTO[]; hasMore: boolean };
+export type ProfileDTO = { id: string; name: string; phone: string; profile: ShoulderProfile; selfTest: SelfTest | null; marketingConsent: boolean; access: WodAccess; accessEmail: string | null; loginEmail: string | null; hasPassword: boolean; entries: EntryDTO[]; hasMore: boolean };

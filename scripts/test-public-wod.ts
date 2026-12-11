@@ -49,7 +49,7 @@ assert.equal(run(profile,input,[hurt]).lines[2].libraryLevelId,"pullfree");
 assert.equal(adaptSchema.safeParse({...input,patientId:"someone"}).success,false);
 assert.equal(profileSchema.safeParse({...profile,calibration:{gimnasticos_traccion:"injected"}}).success,false);
 assert.equal(profileSchema.safeParse({...profile,restrictions:"yes",restrictionScope:"movements",restrictedGroups:[]}).success,false);
-assert.equal(registrationSchema.safeParse({profile,name:"Test",phone:"+34600111222",healthConsent:true,marketingConsent:false}).success,true);
+assert.equal(registrationSchema.safeParse({profile,name:"Test",phone:"+34600111222",email:"test@example.test",password:"Una frase segura 2026",healthConsent:true,marketingConsent:false}).success,true);
 assert.equal(feedbackSchema.safeParse({...baseFeedback,painAfter:null}).success,false);
 const key="a".repeat(43);
 assert.deepEqual(parsePublicAccessLink(`https://app.fisiofitteam.com/adaptador-wod#acceso=${key}`),{action:"restore",key});

@@ -4,7 +4,7 @@ Herramienta para personas externas: acceso permanente por compra única de 27 �
 
 ## Recorrido
 
-Perfil con nombre, teléfono, consentimiento sanitario, situación del hombro, cinco familias de ejercicios de hombro (overhead, empuje vertical, empuje horizontal, gimnásticos de empuje y de tracción), equipo disponible y objetivo. El consentimiento comercial es opcional y separado. Se guarda un perfil externo, sin crear pacientes ni asignar niveles clínicos del servicio.
+Perfil con nombre, teléfono, email, contraseña, consentimiento sanitario, situación del hombro, cinco familias de ejercicios de hombro (overhead, empuje vertical, empuje horizontal, gimnásticos de empuje y de tracción), equipo disponible y objetivo. El consentimiento comercial es opcional y separado. Se guarda un perfil externo, sin crear pacientes ni asignar niveles clínicos del servicio.
 
 El usuario indica semáforo y dolor previo, pega un WOD o sube foto/captura, revisa el texto y obtiene una propuesta por línea. Los movimientos no reconocidos o ambiguos se conservan y piden aclaración. Las respuestas sobre variantes ya toleradas se calibran con las descripciones de los niveles de la biblioteca. El servidor lee `MovementCategory` / `CategoryLevelRule` en cada adaptación y conserva sustitución, carga/volumen y observación del equipo. No convierte porcentajes a kilos ni inventa equivalencias. El autotest de cuatro pruebas existente es opcional y no diagnostica ni desbloquea cargas.
 
@@ -30,15 +30,21 @@ Al cambiar las orientaciones/descripciones de un nivel, revisar también la preg
 
 Tras entrar se muestra Inicio con cuatro botones grandes, siguiendo la pantalla de pacientes: Adaptar WOD, Mis sensaciones, Mi historial y Mi perfil. Mis sensaciones abre el registro pendiente; cada sección permite volver al inicio sin un submenú de pestañas. Se conserva la guía de tres pasos. Las tarjetas de adaptación muestran la propuesta, dosis y observaciones; el motivo técnico sigue guardado para el equipo, pero no se muestra en el resultado público. La descarga de iPhone enlaza a la ficha oficial de FisioFit App. Android conserva acceso web.
 
-La puerta pública `/adaptador-wod/entrar`, enlazada desde la pantalla inicial de la app, permite pegar el enlace personal o solicitar recuperación por email. No utiliza las credenciales de pacientes. La sesión pública válida redirige desde la raíz al adaptador en aperturas posteriores. No requiere cambios del binario nativo ni comparte automáticamente cookies entre Safari y la app. El copiado muestra también el enlace seleccionable si falla el portapapeles.
+La puerta pública `/adaptador-wod/entrar`, enlazada desde la pantalla inicial de la app, permite entrar con email y contraseña o solicitar un cambio de contraseña por correo. El registro recoge estas credenciales al terminar el cuestionario. No utiliza las credenciales de pacientes. La sesión pública válida redirige desde la raíz al adaptador en aperturas posteriores. No requiere cambios del binario nativo ni comparte automáticamente cookies entre Safari y la app: cada dispositivo tiene su propia sesión.
+
+La descarga oficial de iPhone aparece destacada antes de entrar y en Inicio. La guía explica abrir FisioFit App → Adaptador de WODs → iniciar sesión. Android muestra los pasos de Chrome para añadir el acceso directo a la pantalla de inicio. Dentro de la app nativa se oculta la tarjeta de instalación.
+
+Quienes tenían un perfil anterior conservan su enlace hasta crear una contraseña desde Inicio o Mi perfil. La operación mantiene el mismo identificador, historial y licencia, y revoca el enlace antiguo. El formulario de entrada conserva la recuperación de perfiles anteriores. Nunca se fusionan perfiles por teléfono o email.
 
 La vigilancia de la respuesta posterior/al día siguiente y la reducción de repeticiones/ritmo o el aumento de descansos se apoyan de forma general en [NHS Inform: ejercicios de hombro](https://www.nhsinform.scot/illnesses-and-conditions/muscle-bone-and-joints/arm-shoulder-and-hand-problems-and-conditions/exercises-for-shoulder-problems/). Las señales de consulta se contrastaron con [NHS: dolor de hombro](https://www.nhs.uk/symptoms/shoulder-pain/). Estas fuentes no validan este algoritmo ni sus sustituciones para WODs.
 
 ## Acceso, datos y costes
 
-Token aleatorio de 256 bits, hash en base de datos y cookie HttpOnly/SameSite. El enlace de recuperación usa fragmento, se retira de la barra al abrirse y debe guardarse en privado. Copiar el enlace vuelve a mostrar la misma clave del perfil; borrar el perfil la invalida. No se recupera ni fusiona por teléfono sin verificarlo. El acceso permanente se puede recuperar por email mediante un token de un solo uso, válido durante 30 minutos; al canjearlo se rota la clave privada. No se envían respuestas clínicas en ese correo.
+Email normalizado y único para el acceso; contraseña de 12–128 caracteres, almacenada con scrypt (N=32768, r=8, p=3), sal aleatoria individual y comparación constante. Las respuestas API no incluyen claves ni hashes. Las sesiones tienen tokens aleatorios de 256 bits, solo su hash en base de datos, cookie HttpOnly/SameSite Strict/Secure y caducidad de 180 días. La licencia permanente no evita la caducidad de la sesión. Cerrar sesión revoca solo la sesión actual.
 
-Se utilizan tablas `PublicWodProfile`, `PublicWodEntry` y `PublicWodRateLimit`, separadas de pacientes. Validación estricta, comprobación de origen, pertenencia de cada WOD, límites de cuerpo y cuotas duraderas contra abuso. No se registra contenido sanitario ni claves en logs. Hay borrado propio y por CEO, con cascada del historial, y eliminación de perfiles sin acceso permanente a los 180 días de inactividad mediante cron autenticado. Las licencias permanentes y su historial no caducan por inactividad.
+El cambio de contraseña usa un enlace de un solo uso, válido durante 30 minutos, con clave en el fragmento retirada de la barra al abrirlo. Se guarda únicamente su hash y se revocan todas las sesiones al canjearlo. La respuesta a la solicitud no confirma si existe el email; hay cuotas por IP/email. Requiere `RESEND_API_KEY` y un remitente verificado (`EMAIL_FROM`). No se envían respuestas clínicas en ese correo. Los perfiles anteriores sin contraseña mantienen el flujo privado de recuperación hasta actualizar su acceso.
+
+Se utilizan tablas `PublicWodProfile`, `PublicWodEntry`, `PublicWodSession` y `PublicWodRateLimit`, separadas de pacientes. Validación estricta, comprobación de origen, pertenencia de cada WOD, límites de cuerpo y cuotas duraderas contra abuso. No se registra contenido sanitario ni claves en logs. Hay borrado propio y por CEO, con cascada del historial, y eliminación de perfiles sin acceso permanente a los 180 días de inactividad mediante cron autenticado. Las licencias permanentes y su historial no caducan por inactividad.
 
 Equipo comercial: métricas y seguimiento; contacto disponible con opt-in o petición de ayuda. Equipo sanitario/dirección: acceso al detalle y contacto para atención. Un clic en WhatsApp se registra como clic, no como conversación ni como consentimiento comercial. Los únicos emails automáticos de este flujo son los enlaces de recuperación que solicita el propio usuario; no se envían campañas ni WhatsApps.
 
@@ -59,8 +65,8 @@ Las fotos pasan por el lector de WODs existente (Anthropic); el adaptador no alm
 ## Activación
 
 1. Desplegar con el comando habitual `npm run build:prod`.
-2. Como CEO, abrir Contenido → Lead magnets → Adaptador de WODs y pulsar **Preparar almacenamiento** si aparece. Ejecuta únicamente la migración aditiva y repetible de estas tres tablas. Alternativa de operador: `scripts/migrations/20261125-public-wod.sql` en PostgreSQL.
-3. Aplicar también `scripts/migrations/20261203-public-wod-access.sql` antes de desplegar esta ampliación. El botón de almacenamiento incluye ambas migraciones.
+2. Como CEO, abrir Contenido → Lead magnets → Adaptador de WODs y pulsar **Preparar almacenamiento** si aparece. Ejecuta únicamente las migraciones aditivas y repetibles de este módulo. Alternativa de operador: `scripts/migrations/20261125-public-wod.sql` en PostgreSQL.
+3. Aplicar también `scripts/migrations/20261203-public-wod-access.sql` antes de desplegar esta ampliación. Aplicar además `scripts/migrations/20261211-public-wod-accounts.sql` antes de desplegar el acceso con contraseña. El botón de almacenamiento incluye las tres migraciones.
 4. Como CEO, abrir **Acceso y venta**, guardar la invitación a Hombro Antifrágil y activar el acceso. Copiar el enlace gratuito permanente para la descripción de la comunidad; no publicarlo en la landing.
 5. Verificar `CRON_SECRET` para la tarea diaria de caducidad y `ANTHROPIC_API_KEY` para OCR; ambas son configuraciones usadas por la app.
 6. Hacer un recorrido con datos ficticios, incluyendo foto real de pizarra, registro y siguiente propuesta. Revisar textos y reglas clínicas antes de difundir el enlace a público.
@@ -77,3 +83,6 @@ No ejecutar `prisma db push` sobre producción para esta entrega. La migración 
 - Compilación de producción completada. El chequeo TypeScript global conserva errores ajenos preexistentes; no aparecen diagnósticos en los archivos nuevos.
 - El 3 de diciembre se verificó en producción una captura sintética con el proveedor real: lectura correcta, adaptación, feedback, ajuste solo del thruster marcado, recuperación del historial y borrado. No era una foto manuscrita y no se usaron datos de pacientes.
 - `node --import tsx scripts/test-public-wod-access.ts`: frontera de siete días, permanencia, validación de pago, reintentos, devoluciones/disputas, replay y acceso gratuito independiente. Los cargos reales no se ejecutan en estas pruebas.
+
+- `node --import tsx scripts/test-public-wod-accounts.ts`: alta, duplicados, sesiones independientes, compatibilidad de perfiles previos, reset de un solo uso, caducidad, revocación y cuotas. Persistencia y correo simulados; red y SDK real de correo bloqueados en la prueba.
+- `node --import tsx scripts/test-public-wod-entry.ts`: entradas públicas y protección de rutas de equipo.
