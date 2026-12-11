@@ -1,0 +1,47 @@
+# Reto RECUPERA · enero 2027
+
+El participante se registra una sola vez y llega a su bienvenida. Ve las tres actividades futuras con candado; las ya abiertas permanecen disponibles. El bloqueo se comprueba en el servidor tanto al entregar contenido como al aceptar respuestas.
+
+## Accesos
+
+- Participantes: `/reto-recupera`.
+- Dirección / Head Success: `/fisio/contenido/lanzamiento`, también en Contenido → Reto · Enero.
+- Vista previa: `/reto-recupera/preview`. Requiere el mismo permiso del equipo; las respuestas de prueba solo viven en la pestaña. Los controles de fecha no se aceptan en las API del participante.
+
+## Calendario fijo de esta edición
+
+| Contenido | Apertura (Europe/Madrid) |
+| --- | --- |
+| Bienvenida | Inmediatamente tras la inscripción |
+| Tu punto de partida | 11 enero 2027, 00:00 |
+| Lo que estás echando de menos | 12 enero 2027, 00:00 |
+| Tu vuelta al box | 13 enero 2027, 00:00 |
+| Clase | 14 enero 2027, 19:30 |
+
+Las fechas incluyen el desplazamiento UTC explícito del invierno peninsular. El cliente consulta el estado cada 30 segundos y al recuperar el foco. No requiere cron para desbloquear.
+
+## Antes de abrir captación
+
+1. Revisar la vista previa en Registro, Lunes, Martes, Miércoles y Clase.
+2. Añadir los cuatro vídeos desde el panel: bienvenida y una introducción por actividad. Se admiten YouTube, Vimeo, Loom y MP4/WebM HTTPS. Los vídeos externos se cargan al pulsar reproducir.
+3. Añadir el enlace de la clase.
+4. Activar «Inscripciones abiertas». Por defecto están cerradas; la vista previa funciona igual.
+5. La landing comercial y las automatizaciones RECUPERA de Instagram/anuncios se conectarán después a este acceso. No se ha configurado publicidad ni enviado mensajes.
+
+## Cuentas, datos y permisos
+
+- Las cuentas nuevas tienen email y contraseña (mínimo 12 caracteres), sesión de 90 días con token aleatorio hasheado, recuperación de contraseña y consentimiento explícito para las respuestas de salud.
+- Una cuenta existente de paciente o del adaptador puede usar su contraseña habitual; un paciente que entra por código puede abrir su acceso habitual en otra pestaña y volver al reto. No se crea una nueva contraseña para las cuentas vinculadas.
+- Una sesión ya iniciada de paciente o del adaptador permite inscribirse directamente. El acceso al reto no crea sesiones de paciente ni habilita servicios de pago.
+- Los borradores se guardan automáticamente. Cada actividad lleva una revisión; dos pestañas no pueden sobrescribir silenciosamente una respuesta. Los errores de red mantienen el borrador en pantalla y permiten reintentar.
+- «Mi resumen» muestra únicamente lo escrito por el participante. No genera diagnósticos ni recomendaciones clínicas automáticas.
+- Respuestas y progreso son visibles solo para el propio participante y dirección / Head Success. Las API de equipo no forman parte de la allowlist pública.
+- No se envían respuestas a IA, ni se suscribe a publicidad. Los únicos correos nuevos son recuperación de acceso solicitada por el usuario.
+
+## Despliegue
+
+`npm run build:prod` incluye `test:launch` y la migración aditiva `scripts/sql/launch-recupera.sql`. La migración solo se ejecuta en Vercel production. Crea cuatro tablas con índices y borrado en cascada para la relación de sus propios datos; no cambia registros clínicos ni del adaptador.
+
+La configuración se guarda en `LandingConfig`, clave `launch-recupera-2027`. El identificador de campaña es `recupera-enero-2027`. No se reutiliza el identificador de una edición que ya tenga participantes para otra campaña.
+
+Validación: `npm run test:launch` cubre consentimientos, alta, reutilización de cuentas, sesiones y recuperación, aislamiento entre participantes, medianoche peninsular, recuperación de actividades pasadas, clase, validación de respuestas, conflictos de escritura y permisos del equipo. Las pruebas utilizan almacenamiento aislado y bloquean conexiones HTTP y correo reales.
