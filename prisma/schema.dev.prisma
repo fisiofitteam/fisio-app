@@ -4011,6 +4011,60 @@ model CeoDirectionSettings {
   updatedAt DateTime @updatedAt
 }
 
+// Launch-only accounts never grant access to paid patient modules.
+model LaunchAccount {
+  resetHash    String? @unique
+  resetExpiresAt DateTime?
+  id           String @id @default(cuid())
+  email        String @unique
+  name         String
+  passwordHash String?
+  patientId    String? @unique
+  patient      Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  wodProfileId String? @unique
+  wodProfile   PublicWodProfile? @relation(fields: [wodProfileId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  sessions     LaunchSession[]
+  enrollments  LaunchEnrollment[]
+}
+
+model LaunchSession {
+  id        String @id @default(cuid())
+  tokenHash String @unique
+  accountId String
+  account   LaunchAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model LaunchEnrollment {
+  id                 String @id @default(cuid())
+  campaignId         String
+  accountId          String
+  account            LaunchAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  consentVersion     String
+  consentAt          DateTime @default(now())
+  welcomeCompletedAt DateTime?
+  createdAt          DateTime @default(now())
+  responses          LaunchResponse[]
+  @@unique([campaignId, accountId])
+  @@index([campaignId, createdAt])
+}
+
+model LaunchResponse {
+  id           String @id @default(cuid())
+  enrollmentId String
+  enrollment   LaunchEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  activityId   String
+  answersJson  String @default("{}")
+  step         Int @default(0)
+  revision     Int @default(0)
+  completedAt  DateTime?
+  updatedAt    DateTime @updatedAt
+  @@unique([enrollmentId, activityId])
+}
+
 // Business agents: isolated from clinical models; strings hold validated JSON contracts.
 model CeoAgentConfig {
   founderId String
@@ -4116,56 +4170,3 @@ model CeoAgentMessage {
   @@index([founderId, createdAt])
 }
 
-// Launch-only accounts never grant access to paid patient modules.
-model LaunchAccount {
-  resetHash    String? @unique
-  resetExpiresAt DateTime?
-  id           String @id @default(cuid())
-  email        String @unique
-  name         String
-  passwordHash String?
-  patientId    String? @unique
-  patient      Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  wodProfileId String? @unique
-  wodProfile   PublicWodProfile? @relation(fields: [wodProfileId], references: [id], onDelete: Cascade)
-  createdAt    DateTime @default(now())
-  sessions     LaunchSession[]
-  enrollments  LaunchEnrollment[]
-}
-
-model LaunchSession {
-  id        String @id @default(cuid())
-  tokenHash String @unique
-  accountId String
-  account   LaunchAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  @@index([accountId])
-  @@index([expiresAt])
-}
-
-model LaunchEnrollment {
-  id                 String @id @default(cuid())
-  campaignId         String
-  accountId          String
-  account            LaunchAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  consentVersion     String
-  consentAt          DateTime @default(now())
-  welcomeCompletedAt DateTime?
-  createdAt          DateTime @default(now())
-  responses          LaunchResponse[]
-  @@unique([campaignId, accountId])
-  @@index([campaignId, createdAt])
-}
-
-model LaunchResponse {
-  id           String @id @default(cuid())
-  enrollmentId String
-  enrollment   LaunchEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  activityId   String
-  answersJson  String @default("{}")
-  step         Int @default(0)
-  revision     Int @default(0)
-  completedAt  DateTime?
-  updatedAt    DateTime @updatedAt
-  @@unique([enrollmentId, activityId])
-}
