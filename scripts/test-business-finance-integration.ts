@@ -4,7 +4,7 @@ import { prisma } from "../lib/prisma";
 import { computeMonthlySalary } from "../lib/compensation";
 import { computeBusinessMetrics, computeMonthlyBusinessMetrics } from "../lib/business-metrics";
 import { calculateFinanceSummary, parseSpecificMonth, getPeriodRange } from "../lib/finance";
-import { calculateSalesMetrics } from "../lib/sales";
+import { calculateSalesByCloser, calculateSalesMetrics } from "../lib/sales";
 import { getFinanceLedger, type FinanceLedgerSources, type LedgerPeriod } from "../lib/finance-ledger";
 import { moneyCents, roundMoney } from "../lib/money";
 
@@ -36,6 +36,7 @@ function matches(row: FixtureRow, where: FixtureRow | undefined): boolean {
       return actual === condition;
     }
     return Object.entries(condition).every(([operator, expected]) => {
+      if (operator === "hasSome") return (expected as unknown[]).some(value => actual.includes(value));
       if (operator === "notIn") return !(expected as unknown[]).includes(actual);
       if (operator === "in") return (expected as unknown[]).includes(actual);
       if (operator === "not") return actual !== expected;
@@ -364,4 +365,27 @@ test("deleted billing stays excluded from monthly and annual summaries while cas
   assert.equal(year.billed, 0);
   assert.equal(year.countNew, 0);
   assert.equal(year.income, 1200);
+});
+
+test("sales breakdown includes active secondary closers once and preserves historical attribution", async (t) => {
+  const at = date("2025-01-05T12:00:00Z");
+  const fixture = program(at.toISOString(), []);
+  const base = { active: true, deletedAt: null, role: "closer", extraRoles: [] };
+  fixture.professionals = [
+    { ...base, id: "ceo", role: "ceo", extraRoles: ["closer"] },
+    { ...base, id: "closer", role: "fisio", extraRoles: ["closer"] },
+    { ...base, id: "inactive", active: false },
+    { ...base, id: "former", deletedAt: at },
+    { ...base, id: "coach", role: "fisio" },
+  ];
+  fixture.leads = ["closer", "former"].map(closerId => ({
+    closerId, callScheduledAt: at, decidedAt: at, status: "won",
+  }));
+  installFixture(t, fixture);
+  const range = monthRange(2025, 0);
+  const rows = await calculateSalesByCloser(...range);
+  assert.deepEqual(rows.map(r => [r.id, r.scheduled, r.won, r.revenue]), [
+    ["ceo", 0, 0, 0], ["closer", 1, 1, 1200],
+  ]);
+  assert.equal((await calculateSalesMetrics(...range)).won, 2);
 });
