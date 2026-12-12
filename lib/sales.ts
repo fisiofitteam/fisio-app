@@ -162,7 +162,15 @@ export type CloserBreakdown = {
 
 export async function calculateSalesByCloser(start: Date, end: Date): Promise<CloserBreakdown[]> {
   const closers = await prisma.professional.findMany({
-    where: { role: { in: ["ceo", "closer"] } },
+    where: {
+      active: true,
+      deletedAt: null,
+      OR: [
+        { role: { in: ["ceo", "closer"] } },
+        { extraRoles: { hasSome: ["ceo", "closer"] } },
+      ],
+    },
+    select: { id: true, fullName: true, role: true },
     orderBy: { fullName: "asc" },
   });
 
