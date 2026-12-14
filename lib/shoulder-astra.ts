@@ -4,6 +4,8 @@ import type { PilotConfig } from "./shoulder-pilot";
 import { buildVideoInstruction, buildVideoOutputSchema, matchesVideoOutputSchema, parseAIDraft, VideoError, videoContext } from "./shoulder-video-analysis";
 import type { FramePlan } from "./shoulder-astra-client";
 
+// The decoder exposes a virtual 24 Hz timeline, independent of camera metadata.
+const SOURCE_FPS = 24;
 const MODEL = "gpt-6.3-astra";
 const unavailable = () => new VideoError(502, "Astra no ha completado el análisis. Puedes revisar el vídeo manualmente.");
 const invalid = () => new VideoError(400, "Sesión de vídeo no válida o caducada. Vuelve a abrir la valoración.");
@@ -92,7 +94,7 @@ function reads(output:Item[],b:Clip,offset:number){
     if(c.video_id!=="test" || c.execution!=="client" || !c.call_id)throw unavailable();
     const common={call_id:c.call_id,execution:"client"};
     if(c.type==="video_metadata_call"){
-      outputs.push({...common,type:"video_metadata_call_output",output:{duration_seconds:b.duration,width:b.width,height:b.height,has_audio:false}});
+      outputs.push({...common,type:"video_metadata_call_output",output:{duration_seconds:b.duration,width:b.width,height:b.height,source_fps:SOURCE_FPS,has_audio:false}});
       continue;
     }
     const {start_seconds:start,end_seconds:end}=c;
@@ -101,7 +103,7 @@ function reads(output:Item[],b:Clip,offset:number){
     const area=crop??{x:0,y:0,width:b.width,height:b.height};
     const count=Math.ceil((end-start)*fps-1e-8);
     const item={...common,type:"video_read_call_output",status:"completed"};
-    if(![start,end,fps].every(Number.isFinite)||start<0||end>b.duration+.001||end<=start||fps<=0||fps>30||
+    if(![start,end,fps].every(Number.isFinite)||start<0||end>b.duration+.001||end<=start||fps<=0||fps>SOURCE_FPS||
        ![width,height,area.x,area.y,area.width,area.height].every(Number.isSafeInteger)||
        width<1||height<1||width*height>1100000||Math.max(width,height)>1600||
        area.x<0||area.y<0||area.width<=0||area.height<=0||area.x+area.width>b.width||area.y+area.height>b.height||
@@ -114,7 +116,7 @@ function reads(output:Item[],b:Clip,offset:number){
       const time=start+i/fps;
       const jpeg=b.images[offset+plans.length];
       frames.push({timestamp_seconds:time,image_url:"data:image/jpeg;base64,"+(jpeg??"")});
-      plans.push({time,width,height,area});
+      plans.push({time:Math.floor(time*SOURCE_FPS+1e-8)/SOURCE_FPS,width,height,area});
     }
     outputs.push({...item,output:{frames}});
   }
