@@ -238,8 +238,8 @@ export function RegistrationForm({
       )}
       {landing && (state.identity || mode === "register") && (
         <p className="reto-muted">
-          Después verás cómo entrar en el grupo de WhatsApp del reto y abrir tu
-          bienvenida en la app.
+          La bienvenida estará disponible al apuntarte. Los avisos de cada día
+          se compartirán en el grupo de WhatsApp del reto.
         </p>
       )}
       {error && (

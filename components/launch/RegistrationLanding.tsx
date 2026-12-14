@@ -312,7 +312,7 @@ export function RegistrationLanding({
                 <strong>¿Y cómo narices vuelves a hacerlas?</strong>
               </p>
               <p>
-                Elige el movimiento de CrossFit que echas de menos. Esta semana
+                Elige el movimiento de CrossFit que echas de menos. En el reto
                 te enseñaré a dividirlo en pasos y a reconocer qué tendría que
                 mejorar para dar el siguiente.
               </p>
