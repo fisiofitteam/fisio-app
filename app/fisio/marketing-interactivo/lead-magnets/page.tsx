@@ -2,21 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
-import { ContentNav } from "@/components/ContentNav";
+import { InteractiveMarketingNav } from "@/components/InteractiveMarketingNav";
 import { canAccessSemaforoPanel } from "@/lib/semaforo/access";
 import { TIPOS_ACTIVOS } from "@/lib/semaforo/tipos";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Índice de lead magnets del área Contenido. Una card por tipo de
- * Semáforo activo (hombro, lumbar, …). Cada card lleva al panel
- * común con `?tipo=` para que abra en el tab correcto.
- *
- * Accesible a CEO / head_success / setter / closer (mismos que el
- * panel). En el sidebar solo aparece el link directo al setter; el
- * CEO llega desde Contenido > Lead magnets.
- */
+// Each Semáforo card links to the corresponding type via its query string.
 export default async function LeadMagnetsIndexPage() {
   const user = await getActiveProfessional();
   if (!user) redirect("/login");
@@ -58,30 +50,23 @@ export default async function LeadMagnetsIndexPage() {
   } catch { /* tabla aún no creada */ }
 
   return (
-    <main className="p-4 md:p-6 max-w-[1200px] mx-auto">
-      <ContentNav active="lead-magnets" role={user.role} />
+    <main className="space-y-6">
+      <InteractiveMarketingNav active="lead-magnets" user={user} />
 
-      <header className="mb-5">
-        <h1 className="text-xl font-semibold">🧲 Lead magnets</h1>
-        <p className="text-xs text-neutral-500 mt-0.5">
-          Tests y descargables que captan leads desde Instagram / anuncios.
-        </p>
-      </header>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <Link href="/fisio/contenido/lead-magnets/adaptador-wod" className="block rounded-xl p-5 transition-colors border border-amber-300 bg-amber-50">
-          <div className="text-sm text-neutral-600 mb-1">Herramienta gratuita · Uso recurrente</div>
+      <h1 className="sr-only">Lead magnets</h1>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Link href="/fisio/marketing-interactivo/lead-magnets/adaptador-wod" className="card block p-5 transition-colors hover:border-amber-400">
+          <div className="text-[11px] uppercase tracking-wide text-neutral-500 mb-1">Herramienta interactiva</div>
           <h2 className="text-lg font-semibold">Adaptador de WODs · Hombro</h2>
           <p className="text-sm text-neutral-600 mt-2">Perfiles, WODs, registros de dolor y solicitudes de ayuda. Seguimiento de uso y conversiones.</p>
-          <div className="text-sm text-neutral-600 mt-4">URL pública: <code>/adaptador-wod</code></div>
+          <div className="text-sm text-neutral-600 mt-4">Enlace público · <code className="break-all">/adaptador-wod</code></div>
         </Link>
 
         {cardsData.map(({ tipo: t, total30d, completadas30d, alarmas30d }) => (
           <Link
             key={t.slug}
-            href={`/fisio/contenido/lead-magnets/semaforo?tipo=${t.slug}`}
-            className="block rounded-xl p-5 transition-colors"
-            style={{ background: "white", border: "1px solid #E5E5E5" }}
+            href={`/fisio/marketing-interactivo/lead-magnets/semaforo?tipo=${t.slug}`}
+            className="card block p-5 transition-colors hover:border-amber-400"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -92,20 +77,19 @@ export default async function LeadMagnetsIndexPage() {
               <span className="text-neutral-400 text-xl">→</span>
             </div>
             <div className="grid grid-cols-3 gap-2 mt-4">
-              <MiniTile label="30d" value={total30d} />
+              <MiniTile label="30 días" value={total30d} />
               <MiniTile label="Completados" value={completadas30d} />
               <MiniTile label="Alarmas" value={alarmas30d} color={alarmas30d > 0 ? "#DC2626" : undefined} />
             </div>
             <div className="text-[11px] text-neutral-500 mt-3">
-              URL pública: <code>{t.landingPath}</code>
+              Enlace público · <code className="break-all">{t.landingPath}</code>
             </div>
           </Link>
         ))}
 
         <Link
-          href="/fisio/contenido/lead-magnets/autotest-hombro"
-          className="block rounded-xl p-5 transition-colors"
-          style={{ background: "white", border: "1px solid #E5E5E5" }}
+          href="/fisio/marketing-interactivo/lead-magnets/autotest-hombro"
+          className="card block p-5 transition-colors hover:border-amber-400"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -118,12 +102,12 @@ export default async function LeadMagnetsIndexPage() {
             <span className="text-neutral-400 text-xl">→</span>
           </div>
           <div className="grid grid-cols-3 gap-2 mt-4">
-            <MiniTile label="30d" value={autotest.total30d} />
+            <MiniTile label="30 días" value={autotest.total30d} />
             <MiniTile label="Completados" value={autotest.completadas30d} />
-            <MiniTile label="Click WA" value={autotest.waClicks30d} />
+            <MiniTile label="Clics en WhatsApp" value={autotest.waClicks30d} />
           </div>
           <div className="text-[11px] text-neutral-500 mt-3">
-            URL pública: <code>/autotest-hombro</code>
+            Enlace público · <code className="break-all">/autotest-hombro</code>
           </div>
         </Link>
       </div>
@@ -133,9 +117,9 @@ export default async function LeadMagnetsIndexPage() {
 
 function MiniTile({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
-    <div className="rounded-lg p-2" style={{ background: "#FAFAFA", border: "1px solid #E5E5E5" }}>
+    <div className="rounded-lg bg-neutral-50 border border-neutral-200 p-2">
       <div className="text-[10px] text-neutral-500">{label}</div>
-      <div className="text-lg font-semibold tabular-nums" style={{ color: color ?? "#171717" }}>{value}</div>
+      <div className="text-lg font-semibold tabular-nums" style={{ color }}>{value}</div>
     </div>
   );
 }

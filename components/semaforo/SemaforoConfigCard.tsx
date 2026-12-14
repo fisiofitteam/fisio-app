@@ -1,7 +1,7 @@
 "use client";
 /**
  * Card de configuración del lead magnet Semáforo del Hombro, embebido
- * en el panel /fisio/contenido/lead-magnets/semaforo.
+ * en el panel /fisio/marketing-interactivo/lead-magnets/semaforo.
  *
  * Controla:
  *   · Toggle "Convertir en Quiz Funnel" — cambia el comportamiento de la

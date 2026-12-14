@@ -3,16 +3,16 @@ import { redirect } from "next/navigation";
 import { getActiveProfessional } from "@/lib/session";
 import { canAccessSemaforoPanel, canDeleteSemaforo } from "@/lib/semaforo/access";
 import { LEGAL_REVISADO, CAMPAIGN_PARAM_NAME, IG_PARAM_NAME } from "@/lib/semaforo/config";
-import { ContentNav } from "@/components/ContentNav";
+import { InteractiveMarketingNav } from "@/components/InteractiveMarketingNav";
 import { SemaforoPanel } from "@/components/semaforo/SemaforoPanel";
 import { parseTipo } from "@/lib/semaforo/tipos";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Panel del Semáforo dentro de Contenido > Lead magnets. Reutiliza el
+ * Panel del Semáforo dentro de Marketing interactivo > Lead magnets. Reutiliza el
  * mismo componente que /fisio/semaforo — solo cambia la envoltura de
- * navegación (ContentNav + breadcrumb). Admite `?tipo=` para abrir
+ * navegación (InteractiveMarketingNav + breadcrumb). Admite `?tipo=` para abrir
  * directamente en el tab de un tipo concreto (hombro, lumbar, …).
  */
 export default async function SemaforoLeadMagnetPage({
@@ -27,10 +27,10 @@ export default async function SemaforoLeadMagnetPage({
   const tipoInicial = parseTipo(searchParams?.tipo);
 
   return (
-    <div className="p-4 md:p-6 max-w-[1400px] mx-auto">
-      <ContentNav active="lead-magnets" role={user.role} />
-      <div className="text-[11px] text-neutral-500 mb-2">
-        <Link href="/fisio/contenido/lead-magnets" className="hover:underline">Lead magnets</Link>
+    <div className="space-y-6">
+      <InteractiveMarketingNav active="lead-magnets" user={user} />
+      <div className="text-sm text-neutral-500">
+        <Link href="/fisio/marketing-interactivo/lead-magnets" className="hover:underline">Lead magnets</Link>
         {" · "}
         <span>🚦 Semáforo</span>
       </div>

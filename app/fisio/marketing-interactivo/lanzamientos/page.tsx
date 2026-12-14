@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getActiveProfessional } from "@/lib/auth";
-import { ContentNav } from "@/components/ContentNav";
+import { InteractiveMarketingNav } from "@/components/InteractiveMarketingNav";
 import { LaunchAdmin } from "@/components/launch/LaunchAdmin";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -13,7 +13,7 @@ export default async function Page({
   if (!user.isManager) redirect("/fisio");
   return (
     <div className="space-y-6">
-      <ContentNav active="lanzamiento" role={user.role} />
+      <InteractiveMarketingNav active="lanzamientos" user={user} />
       <LaunchAdmin initialView={searchParams.vista} />
     </div>
   );

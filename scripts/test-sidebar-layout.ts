@@ -1,3 +1,5 @@
+import { marketingTabs, MAGNETS_PATH, WOD_PANEL, LAUNCHES_PATH, LANDINGS_PATH } from "../lib/interactive-marketing";
+import { itemsForRoles } from "../lib/sidebar-items";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sidebarIdsForRole } from "../lib/sidebar-order";
@@ -198,4 +200,48 @@ test("recordings is available to every professional role, including additional r
   assert.ok(sidebarIdsForRole("closer", ["fisio"]).includes("grabaciones"));
   const previous = wrap([folder("folder-clinica", ["pacientes", "testimonios"])]);
   assert.ok(flattenSidebarLayout(normalizeSidebarLayout(previous, sidebarIdsForRole("fisio"))).includes("grabaciones"));
+});
+
+test("Marketing interactivo joins the existing content folder in place", () => {
+  const prior = wrap([folder("folder-mkt", ["contenido", "testimonios", "anuncios"])]);
+  const normalized = normalizeSidebarLayout(prior, allowed);
+  const marketing = normalized.items[0] as SidebarFolder;
+  assert.deepEqual(marketing.pages, ["contenido", "marketing-interactivo", "testimonios", "anuncios"]);
+  assert.deepEqual((prior.items[0] as SidebarFolder).pages, ["contenido", "testimonios", "anuncios"]);
+  assert.deepEqual(normalizeSidebarLayout(normalized, allowed), normalized);
+  allOnce(normalized);
+  assert.deepEqual(flattenSidebarLayout(normalizeSidebarLayout(["panel", "contenido", "anuncios"], allowed)).slice(0, 4),
+    ["panel", "contenido", "marketing-interactivo", "anuncios"]);
+});
+
+test("Marketing respects a custom position and replaces the setter shortcut only once", () => {
+  const custom = wrap([folder("folder-mkt", ["contenido"]), {type:"page",id:"anuncios"}, {type:"page",id:"marketing-interactivo"}]);
+  const saved = validateSidebarLayout(custom,allowed);
+  assert.deepEqual(saved.items.slice(0,3),custom.items);
+  const ids = sidebarIdsForRole("setter");
+  for (const previous of [
+    ["lead-magnets", "contenido"],
+    wrap([folder("folder-setter", ["lead-magnets", "contenido"])]),
+  ]) {
+    const next = normalizeSidebarLayout(previous, ids);
+    assert.deepEqual(flattenSidebarLayout(next).slice(0, 2), ["marketing-interactivo", "contenido"]);
+    allOnce(next, ids);
+  }
+  assert.ok(!sidebarIdsForRole("fisio").includes("marketing-interactivo"));
+  assert.equal(sidebarIdsForRole("ceo",["setter","head_success"]).filter(id => id === "marketing-interactivo").length,1);
+});
+
+test("Marketing shows the permitted panels and the sidebar marks only the new section", () => {
+  const paths = (role: Parameters<typeof marketingTabs>[0]["role"], isManager=false) =>
+    marketingTabs({role, isManager}).map(t=>t.href);
+  assert.deepEqual(paths("ceo", true), [MAGNETS_PATH, LAUNCHES_PATH, LANDINGS_PATH]);
+  assert.deepEqual(paths("head_success", true), [MAGNETS_PATH, LAUNCHES_PATH]);
+  assert.deepEqual(paths("setter"), [MAGNETS_PATH, LANDINGS_PATH]);
+  assert.deepEqual(paths("closer"), [MAGNETS_PATH]);
+  assert.deepEqual(paths("fisio", true), [WOD_PANEL, LAUNCHES_PATH]);
+  const menu = itemsForRoles("ceo", ["setter"], {withResumenes:true});
+  for (const path of [MAGNETS_PATH, WOD_PANEL, LAUNCHES_PATH, LANDINGS_PATH]) {
+    assert.deepEqual(menu.filter(item=>item.match(path)).map(item=>item.id), ["marketing-interactivo"]);
+  }
+  assert.deepEqual(menu.filter(item=>item.match("/fisio/contenido/calendario")).map(item=>item.id), ["contenido"]);
 });

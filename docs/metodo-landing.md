@@ -3,7 +3,7 @@
 ## Uso del equipo
 
 - Página pública: `/metodo`. Enlace recomendado para Instagram: `/metodo?utm_source=instagram&utm_medium=bio&utm_campaign=metodo`.
-- Contenido → Método: `/fisio/contenido/metodo`. CEO y setter ven las métricas. Solo CEO puede editar y publicar (`?tab=editor`).
+- Marketing interactivo → Landings: `/fisio/marketing-interactivo/landings`. CEO y setter ven las métricas. Solo CEO puede editar y publicar (`?tab=editor`).
 - El editor guarda titulares, textos, orden de preguntas e historias, visibilidad, imágenes, vídeo, SEO, herramientas, botones y mensaje de WhatsApp. El número vacío hereda la configuración comercial de la landing de agenda; no hay un segundo número obligatorio.
 - Imágenes: subida mediante el componente existente de Blob. La fotografía del equipo reutiliza la imagen pública de la landing de agenda si su campo está vacío; se puede sustituir desde este editor o volver a la foto compartida con «Usar la foto de agenda». No es necesario subirla otra vez. Vídeos: URL de YouTube o archivo MP4/WebM/MOV público de Blob; portada opcional. Nada se reproduce automáticamente. La presentación y ambas fotos de Ales siguen disponibles, sin material de stock ni sustitutos inventados.
 - Resultados: seleccionar una fuente de Testimonios (general/legacy, preparada) o Casos de éxito activos. Escribir el nombre público, título, extracto y comparativa autorizados; documentar la autorización y activar su publicación. No se copian notas clínicas, datos del paciente ni texto privado. Si cambia el origen, la historia deja de aparecer hasta revisar y renovar su selección/autorización. Para renovar una fuente modificada, quitarla de esta selección y volver a añadirla desde el buscador; esto no borra el original.
