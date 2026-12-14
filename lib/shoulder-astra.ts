@@ -92,7 +92,7 @@ function reads(output:Item[],b:Clip,offset:number){
     if(c.video_id!=="test" || c.execution!=="client" || !c.call_id)throw unavailable();
     const common={call_id:c.call_id,execution:"client"};
     if(c.type==="video_metadata_call"){
-      outputs.push({...common,type:"video_metadata_call_output",status:"completed",output:{duration_seconds:b.duration,width:b.width,height:b.height,has_audio:false}});
+      outputs.push({...common,type:"video_metadata_call_output",output:{duration_seconds:b.duration,width:b.width,height:b.height,has_audio:false}});
       continue;
     }
     const {start_seconds:start,end_seconds:end}=c;
