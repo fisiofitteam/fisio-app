@@ -4755,6 +4755,14 @@ model LaunchSession {
 }
 
 // One optional visit per browser and campaign, with no account or response key.
+// Single counter per campaign. No per-visitor records.
+model LaunchAudience {
+  campaignId String @id
+  views      Int    @default(0)
+  visitors   Int    @default(0)
+}
+
+// Legacy table, retained for backwards-compatible migrations only.
 model LaunchVisit {
   id             String   @id
   campaignId     String

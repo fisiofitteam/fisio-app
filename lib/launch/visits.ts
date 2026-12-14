@@ -1,39 +1,39 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { getActiveProfessional } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hashToken } from "@/lib/public-wod/server";
-import { CAMPAIGN, VISIT_SECONDS, VISIT_VERSION } from "./contracts";
+import { CAMPAIGN, SEEN_COOKIE, AUDIENCE_END } from "./contracts";
 
-export const VISITOR_COOKIE = "ff-recupera-2027-visit";
-export function visitKey(token = cookies().get(VISITOR_COOKIE)?.value) {
-  return token && /^[A-Za-z0-9_-]{43}$/.test(token)
-    ? hashToken(CAMPAIGN + ":" + token)
-    : null;
-}
-export function setVisitor(token: string) {
-  cookies().set(VISITOR_COOKIE, token, {
-    path: "/api/reto-recupera",
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: token ? VISIT_SECONDS : 0,
-  });
-}
-
-// Runs only after the account transaction commits. Analytics cannot roll it back.
-export async function markConversion() {
-  const id = visitKey();
-  if (!id) return;
-  await prisma.launchVisit
-    .updateMany({
-      where: {
-        id,
-        campaignId: CAMPAIGN,
-        consentVersion: VISIT_VERSION,
-        converted: false,
+// Called once on the registration page, never from the account API. Middleware
+// sets this flag only for an actual HTML navigation (not HEAD, prefetch or RSC).
+// One row per campaign, no browser IDs, event records or joins with accounts.
+export async function countLandingView(
+  registrationOpen: boolean,
+  enrolled: boolean,
+) {
+  if (!registrationOpen || enrolled || Date.now() >= Date.parse(AUDIENCE_END))
+    return false;
+  try {
+    if (
+      headers().get("x-recupera-document") !== "1" ||
+      (await getActiveProfessional())
+    )
+      return false;
+    const jar = cookies();
+    // Honour any former refusal by counting only a page view, without storage.
+    const declined = jar.get("ff-recupera-2027-choice")?.value === "v1.no";
+    const first = !declined && jar.get(SEEN_COOKIE)?.value !== "1";
+    await prisma.launchAudience.upsert({
+      where: { campaignId: CAMPAIGN },
+      create: { campaignId: CAMPAIGN, views: 1, visitors: Number(first) },
+      update: {
+        views: { increment: 1 },
+        visitors: { increment: Number(first) },
       },
-      data: { converted: true },
-    })
-    .catch(() => {
-      console.warn("RECUPERA: no se pudo contabilizar una conversión.");
     });
+    return first;
+  } catch {
+    // A counter failure must not stop athletes from registering.
+    console.warn("RECUPERA: contador de página no disponible.");
+    return false;
+  }
 }

@@ -43,13 +43,33 @@ const PUBLIC_PATHS = [
 
 const STATIC_PREFIXES = ["/_next", "/api/_internal", "/favicon", "/icon-", "/box.jpg", "/manifest.json"];
 
+// Count only public HTML document loads, not a platform fetching a social
+// card, a Next router prefetch, a background refresh or a monitoring probe.
+function registrationResponse(req: NextRequest) {
+  const headers = new Headers(req.headers);
+  const ua = headers.get("user-agent") || "";
+  const dest = headers.get("sec-fetch-dest");
+  const documentLoad =
+    req.method === "GET" &&
+    (!dest || dest === "document") &&
+    /text\/html|application\/xhtml\+xml/i.test(headers.get("accept") || "") &&
+    !headers.has("rsc") && !headers.has("next-router-prefetch") &&
+    !headers.has("x-middleware-prefetch") &&
+    !/prefetch|prerender/i.test([headers.get("purpose"), headers.get("sec-purpose"), headers.get("x-purpose")].join(" ")) &&
+    !/bot\b|crawler|spider|slurp|facebookexternalhit|facebookcatalog|meta-external|whatsapp\/|telegrambot|skypeuripreview|bingpreview|Google-InspectionTool|GoogleOther|Google-Read-Aloud|Google-PageRenderer|HeadlessChrome|lighthouse|uptimerobot|vercel-screenshot/i.test(ua);
+  // Overwrite any external value, even on requests that do not qualify.
+  headers.set("x-recupera-document", documentLoad ? "1" : "0");
+  return NextResponse.next({ request: { headers } });
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Public launch shell. Each data handler checks the account and enrollment;
   // staff preview and launch-admin deliberately stay outside this allowlist.
-  if (["/reto-recupera", "/reto-recupera/registro", "/reto-recupera/registro/og", "/reto-recupera/privacidad", "/api/reto-recupera", "/api/reto-recupera/visit", "/api/reto-recupera/access", "/api/reto-recupera/activity"].includes(pathname.replace(/\/$/, ""))) {
-    const res = NextResponse.next();
+  if (["/reto-recupera", "/reto-recupera/registro", "/reto-recupera/registro/og", "/reto-recupera/privacidad", "/api/reto-recupera", "/api/reto-recupera/access", "/api/reto-recupera/activity"].includes(pathname.replace(/\/$/, ""))) {
+    const isLanding = pathname.replace(/\/$/, "") === "/reto-recupera/registro";
+    const res = isLanding ? registrationResponse(req) : NextResponse.next();
     res.headers.set("Cache-Control", "private, no-store, max-age=0");
     res.headers.set("Referrer-Policy", "no-referrer");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -35,21 +35,21 @@ export default function Page() {
           participación a través del contacto indicado en la política de
           privacidad.
         </p>
-        <h2 id="medicion">Medición opcional de la página de registro</h2>
+        <h2 id="medicion">Visitas a la página de registro</h2>
         <p>
-          El registro indica si te has apuntado a través de esta página. Si
-          aceptas la medición, también contamos una visita por navegador y
-          marcamos si desde él se completa la inscripción en la página. Este
-          recuento usa un código aleatorio separado de tu cuenta, tu email y las
-          respuestas del reto. Guardamos tu elección y, si aceptas, el código en
-          cookies propias durante un máximo de 60 días.
+          FisioFit cuenta las visitas y estima cuántos navegadores abren la
+          página. Para distinguir una primera visita de una recarga, usamos la
+          cookie propia «ff-recupera-2027-seen». Solo se aplica a esta página
+          de registro. Su valor es el mismo para todos (1). Caduca al finalizar
+          el 31 de enero de 2027, hora peninsular española, sin renovarse.
         </p>
         <p>
-          Puedes rechazar la medición sin perder el acceso. En «Preferencias de
-          medición», al pie de la{" "}
-          <Link href="/reto-recupera/registro">página de registro</Link>, puedes
-          cambiar de opinión y borrar la visita de ese navegador mientras
-          conserve el código. Tu inscripción se mantiene.
+          Guardamos dos contadores para todo el reto, sin identificadores de
+          visitantes ni historial individual. La cookie no se envía al
+          formulario ni se vincula a tu cuenta o a tus respuestas. Puedes
+          eliminarla o bloquearla desde tu navegador y seguir apuntándote.
+          La inscripción indica si se completó desde la página de registro.
+          Comparamos los totales para estimar la conversión.
         </p>
         <h2>Grupo de WhatsApp</h2>
         <p>

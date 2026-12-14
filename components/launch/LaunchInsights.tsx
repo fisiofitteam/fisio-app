@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, LockKeyhole, RefreshCw, Search } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  LockKeyhole,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { formatDate } from "@/lib/launch/contracts";
 import {
   defaultReading,
@@ -67,50 +73,62 @@ function Summary({
     <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <KPI
-          title="Visitantes únicos"
-          value={m.visitors}
-          detail="Navegadores medidos"
+          title="Visitas a la landing"
+          value={m.views}
+          detail="Incluye las visitas repetidas"
         />
         <KPI
-          title="Altas medidas"
-          value={m.converted}
-          detail="En esos mismos navegadores"
+          title="Visitantes estimados"
+          value={m.visitors}
+          detail="Primera visita por navegador"
+        />
+        <KPI
+          title="Inscritos desde la landing"
+          value={m.landing}
+          detail={m.total + " inscritos en total en el reto"}
         />
         <KPI
           title="Opt-in de la landing"
-          value={percent(m.converted, m.visitors)}
-          detail={
-            m.visitors
-              ? m.converted + " de " + m.visitors + " visitantes"
-              : "Aún sin visitas medidas"
+          value={
+            m.visitors && m.landing <= m.visitors
+              ? percent(m.landing, m.visitors)
+              : "—"
           }
-        />
-        <KPI
-          title="Inscritos totales"
-          value={m.total}
-          detail={m.landing + " desde el formulario de la landing"}
+          detail={
+            !m.visitors
+              ? "Aún sin visitantes registrados"
+              : m.landing > m.visitors
+                ? "Hay más altas que visitantes estimados"
+                : m.landing +
+                  " altas de " +
+                  m.visitors +
+                  " visitantes estimados"
+          }
         />
       </dl>
       <details className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <summary className="cursor-pointer font-medium">
-          El opt-in solo incluye a quienes aceptan la medición. ¿Cómo se
-          calcula?
+          ¿Cómo se calcula el opt-in?
         </summary>
         <p className="mt-2">
-          Calculamos qué porcentaje de los navegadores que visitaron la landing
-          con las inscripciones abiertas completó el registro allí. Cada
-          navegador cuenta una vez, aunque recargue la página. Las vistas
-          previas quedan fuera. Cambiar de navegador o borrar las cookies puede
-          afectar al dato.
+          Dividimos las inscripciones realizadas desde la landing entre sus
+          visitantes estimados. Solo contamos las visitas con el registro
+          abierto. Excluimos las vistas previas, al equipo con sesión y a
+          quienes ya han entrado con su inscripción.
         </p>
         <p className="mt-2">
-          El total incluye todas las altas, también las que llegan por otros
-          accesos o sin aceptar la medición.
+          Si alguien entra tres veces desde el mismo navegador, suma tres
+          visitas y un visitante. Cambiar de navegador, bloquear o borrar las
+          cookies puede hacer que cuente más de una vez. Varias personas que
+          compartan navegador pueden contar como una.
         </p>
       </details>
       <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">Después del registro</h3>
+          <h3 className="text-lg font-semibold">
+            Después del registro · {m.total}{" "}
+            {m.total === 1 ? "inscrito" : "inscritos"}
+          </h3>
           <button
             className={secondary + " inline-flex items-center gap-2"}
             onClick={onClass}
@@ -280,7 +298,11 @@ function Classroom({
                 <option key={v}>{v}</option>
               ))}
             </select>
-            <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" size={16} />
+            <ChevronDown
+              aria-hidden
+              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+              size={16}
+            />
           </span>
         </label>
       </section>
@@ -335,7 +357,11 @@ function Classroom({
                     </option>
                   ))}
               </select>
-              <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" size={16} />
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                size={16}
+              />
             </span>
           </label>
           <form

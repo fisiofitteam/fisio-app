@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RegistrationLanding } from "@/components/launch/RegistrationLanding";
+import { countLandingView } from "@/lib/launch/visits";
 import { getState } from "@/lib/launch/server";
 
 export const dynamic = "force-dynamic";
@@ -38,8 +39,10 @@ export const metadata: Metadata = {
 export default async function RegistrationPage() {
   const { identity, enrolled, registrationOpen, whatsappUrl } =
     await getState();
+  const markSeen = await countLandingView(registrationOpen, enrolled);
   return (
     <RegistrationLanding
+      markSeen={markSeen}
       initial={{ identity, enrolled, registrationOpen, whatsappUrl }}
     />
   );

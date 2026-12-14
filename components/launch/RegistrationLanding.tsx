@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -15,9 +15,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import teamLogo from "@/public/brand/fisiofitteam.png";
-import type { LaunchState } from "@/lib/launch/contracts";
+import {
+  AUDIENCE_END,
+  SEEN_COOKIE,
+  type LaunchState,
+} from "@/lib/launch/contracts";
 import { RegistrationForm, WhatsAppButton } from "./RegistrationForm";
-import { VisitChoice } from "./VisitChoice";
 import { launchRequest } from "./request";
 import "./launch.css";
 import "./registration.css";
@@ -230,14 +233,30 @@ function Confirmation({
 
 export function RegistrationLanding({
   initial,
+  markSeen = false,
   preview = false,
 }: {
   initial: RegistrationState;
+  markSeen?: boolean;
   preview?: boolean;
 }) {
   const [state, setState] = useState(initial);
   const open = state.registrationOpen;
   const showSignup = open && !state.enrolled;
+  useEffect(() => {
+    if (!markSeen || preview) return;
+    try {
+      // The exact same flag and fixed expiry for everyone. Only sent to the
+      // landing path, never to the registration API or other campaigns.
+      document.cookie =
+        SEEN_COOKIE +
+        "=1; Path=/reto-recupera/registro; SameSite=Lax; Expires=" +
+        new Date(AUDIENCE_END).toUTCString() +
+        (location.protocol === "https:" ? "; Secure" : "");
+    } catch {
+      // Blocked storage must not interrupt signup.
+    }
+  }, [markSeen, preview]);
   const enter = async () => {
     if (preview) {
       setState({ ...state, enrolled: true });
@@ -514,7 +533,6 @@ export function RegistrationLanding({
       )}
       <footer className="rr-wrap rr-footer">
         <span>FisioFit Team · RECUPERA</span>
-        <VisitChoice active={showSignup} preview={preview} />
         <a href="/reto-recupera/privacidad" target="_blank" rel="noreferrer">
           Privacidad
         </a>

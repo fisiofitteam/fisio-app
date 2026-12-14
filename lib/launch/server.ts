@@ -138,12 +138,9 @@ export async function enroll(
   accountId: string,
   fromLanding: boolean,
 ) {
-  // A retry or a returning participant must never attribute a second conversion.
-  const id = newToken();
-  const saved = await tx.launchEnrollment.upsert({
+  return tx.launchEnrollment.upsert({
     where: { campaignId_accountId: { campaignId: CAMPAIGN, accountId } },
     create: {
-      id,
       fromLanding,
       campaignId: CAMPAIGN,
       accountId,
@@ -151,7 +148,6 @@ export async function enroll(
     },
     update: {},
   });
-  return saved.id === id;
 }
 export async function requireEnrollment() {
   const identity = await getIdentity();
