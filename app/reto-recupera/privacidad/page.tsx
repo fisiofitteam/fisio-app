@@ -35,6 +35,22 @@ export default function Page() {
           participación a través del contacto indicado en la política de
           privacidad.
         </p>
+        <h2 id="medicion">Medición opcional de la página de registro</h2>
+        <p>
+          El registro indica si te has apuntado a través de esta página. Si
+          aceptas la medición, también contamos una visita por navegador y
+          marcamos si desde él se completa la inscripción en la página. Este
+          recuento usa un código aleatorio separado de tu cuenta, tu email y las
+          respuestas del reto. Guardamos tu elección y, si aceptas, el código en
+          cookies propias durante un máximo de 60 días.
+        </p>
+        <p>
+          Puedes rechazar la medición sin perder el acceso. En «Preferencias de
+          medición», al pie de la{" "}
+          <Link href="/reto-recupera/registro">página de registro</Link>, puedes
+          cambiar de opinión y borrar la visita de ese navegador mientras
+          conserve el código. Tu inscripción se mantiene.
+        </p>
         <h2>Grupo de WhatsApp</h2>
         <p>
           Tú decides si te unes. Al pulsar la invitación se abre WhatsApp y

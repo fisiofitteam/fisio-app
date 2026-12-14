@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, MessageCircle } from "lucide-react";
 import type { LaunchState } from "@/lib/launch/contracts";
+import { acceptsMeasurement } from "./VisitChoice";
 import { launchRequest } from "./request";
 
 export function WhatsAppButton({ url }: { url: string }) {
@@ -96,13 +97,16 @@ export function RegistrationForm({
     setError("");
     setMessage("");
     try {
+      const origin = landing
+        ? { landing: true, measure: acceptsMeasurement() }
+        : {};
       const body =
         mode === "reset"
           ? { action: "reset", key, password }
           : state.identity
-            ? { action: "enroll", consent }
+            ? { action: "enroll", consent, ...origin }
             : mode === "register"
-              ? { action: mode, name, email, password, consent }
+              ? { action: mode, name, email, password, consent, ...origin }
               : mode === "request-reset"
                 ? { action: mode, email }
                 : { action: mode, email, password };

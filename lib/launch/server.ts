@@ -133,16 +133,25 @@ export async function logout() {
     maxAge: 0,
   });
 }
-export async function enroll(tx: Prisma.TransactionClient, accountId: string) {
-  return tx.launchEnrollment.upsert({
+export async function enroll(
+  tx: Prisma.TransactionClient,
+  accountId: string,
+  fromLanding: boolean,
+) {
+  // A retry or a returning participant must never attribute a second conversion.
+  const id = newToken();
+  const saved = await tx.launchEnrollment.upsert({
     where: { campaignId_accountId: { campaignId: CAMPAIGN, accountId } },
     create: {
+      id,
+      fromLanding,
       campaignId: CAMPAIGN,
       accountId,
       consentVersion: CONSENT_VERSION,
     },
     update: {},
   });
+  return saved.id === id;
 }
 export async function requireEnrollment() {
   const identity = await getIdentity();

@@ -17,6 +17,7 @@ import {
 import teamLogo from "@/public/brand/fisiofitteam.png";
 import type { LaunchState } from "@/lib/launch/contracts";
 import { RegistrationForm, WhatsAppButton } from "./RegistrationForm";
+import { VisitChoice } from "./VisitChoice";
 import { launchRequest } from "./request";
 import "./launch.css";
 import "./registration.css";
@@ -513,6 +514,7 @@ export function RegistrationLanding({
       )}
       <footer className="rr-wrap rr-footer">
         <span>FisioFit Team · RECUPERA</span>
+        <VisitChoice active={showSignup} preview={preview} />
         <a href="/reto-recupera/privacidad" target="_blank" rel="noreferrer">
           Privacidad
         </a>

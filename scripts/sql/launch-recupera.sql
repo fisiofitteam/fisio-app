@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS "LaunchResponse" (
   "revision" INTEGER NOT NULL DEFAULT 0, "completedAt" TIMESTAMP(3), "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "LaunchResponse_enrollmentId_activityId_key" ON "LaunchResponse"("enrollmentId", "activityId");
+ALTER TABLE "LaunchEnrollment" ADD COLUMN IF NOT EXISTS "fromLanding" BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS "LaunchVisit" (
+  "id" TEXT PRIMARY KEY, "campaignId" TEXT NOT NULL, "consentVersion" TEXT NOT NULL,
+  "converted" BOOLEAN NOT NULL DEFAULT FALSE, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS "LaunchVisit_campaignId_converted_idx" ON "LaunchVisit"("campaignId", "converted");

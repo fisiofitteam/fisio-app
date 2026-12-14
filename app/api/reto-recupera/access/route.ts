@@ -25,13 +25,19 @@ import {
   failure,
   LaunchError,
 } from "@/lib/launch/server";
+import { markConversion } from "@/lib/launch/visits";
 import { sendLaunchReset } from "@/lib/launch/email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+const originFields = {
+  landing: z.boolean().optional(),
+  measure: z.boolean().optional(),
+};
 const schema = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("register"),
+      ...originFields,
       name: z.string().trim().min(2).max(100),
       email: accountEmail,
       password: accountPassword,
@@ -45,7 +51,13 @@ const schema = z.discriminatedUnion("action", [
       password: z.string().min(1).max(128),
     })
     .strict(),
-  z.object({ action: z.literal("enroll"), consent: z.literal(true) }).strict(),
+  z
+    .object({
+      action: z.literal("enroll"),
+      ...originFields,
+      consent: z.literal(true),
+    })
+    .strict(),
   z.object({ action: z.literal("logout") }).strict(),
   z
     .object({ action: z.literal("request-reset"), email: accountEmail })
@@ -156,13 +168,14 @@ export async function POST(req: NextRequest) {
           "No se puede crear otra cuenta con este email. Prueba «Ya tengo cuenta» o recupera tu acceso.",
         );
       const passwordHash = await hashPassword(input.password);
-      const token = await prisma.$transaction(async (tx) => {
+      const { token, created } = await prisma.$transaction(async (tx) => {
         const account = await tx.launchAccount.create({
           data: { name: input.name, email: input.email, passwordHash },
         });
-        await enroll(tx, account.id);
-        return makeSession(tx, account.id);
+        const created = await enroll(tx, account.id, input.landing === true);
+        return { token: await makeSession(tx, account.id), created };
       });
+      if (created && input.landing && input.measure) await markConversion();
       setCookie(token);
       return json({ ok: true }, 201);
     }
@@ -174,7 +187,7 @@ export async function POST(req: NextRequest) {
           403,
           "Las inscripciones todavía no están abiertas.",
         );
-      const token = await prisma.$transaction(async (tx) => {
+      const { token, created } = await prisma.$transaction(async (tx) => {
         const account =
           identity.account ||
           (await tx.launchAccount.create({
@@ -185,9 +198,10 @@ export async function POST(req: NextRequest) {
               wodProfileId: identity.wodProfileId,
             },
           }));
-        await enroll(tx, account.id);
-        return makeSession(tx, account.id);
+        const created = await enroll(tx, account.id, input.landing === true);
+        return { token: await makeSession(tx, account.id), created };
       });
+      if (created && input.landing && input.measure) await markConversion();
       setCookie(token);
       return json({ ok: true });
     }
