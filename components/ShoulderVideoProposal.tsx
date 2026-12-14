@@ -38,7 +38,7 @@ export function ShoulderVideoProposal({source,initial,entry,disabled,conflict,ba
       {progress?<div className="flex gap-3 items-center"><span role="status" className="text-xs">{progress}</span><button type="button" className="text-xs underline" onClick={onCancel}>Detener análisis</button></div>:<button type="button" className="btn btn-ghost" onClick={onAnalyze} disabled={batchBusy}>{entry?.error?"Reintentar análisis con IA":draft?"Volver a analizar el vídeo":"Proponer revisión con IA"}</button>}
       {entry?.error&&<p role="alert" className="text-sm text-red-700">{entry.error}</p>}
       {draft&&<div className="text-sm space-y-2"><strong>Propuesta pendiente de verificación</strong>
-        {draft.model&&<p className="text-xs text-neutral-500">Modelo: {draft.model==="claude-opus-5-5"?"Claude Opus 5.5":draft.model}</p>}
+        {draft.model&&<p className="text-xs text-neutral-500">Modelo: {draft.model==="gpt-6.3-astra"?"GPT-6.3 Astra":draft.model==="claude-opus-5-5"?"Claude Opus 5.5":draft.model}</p>}
         {draft.notes&&<p className="whitespace-pre-wrap">{draft.notes}</p>}
         {numericDraft&&<div className="rounded border border-neutral-200 bg-white p-2 text-xs space-y-1">
           <p className="font-semibold">{proposedNumbers.length} {proposedNumbers.length===1?"medida propuesta":"medidas propuestas"}{pendingNumbers.length>0?" · "+pendingNumbers.length+" sin estimar":""}</p>

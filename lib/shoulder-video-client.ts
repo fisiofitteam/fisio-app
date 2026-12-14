@@ -1,4 +1,5 @@
 "use client";
+import { inspectVideo } from "./shoulder-astra-client";
 import {
   SHOULDER_VIDEO_TESTS, canAnalyzeShoulderTest, MAX_CLIP_SECONDS, MAX_FRAME_REQUEST_BYTES,
   type ShoulderAIDraft, type VideoInput, type FrameSheet,
@@ -49,6 +50,8 @@ export async function analyzeShoulderVideo(input:VideoInput, progress?:(message:
     if(!Number.isFinite(duration)||duration<0.5||duration>MAX_CLIP_SECONDS+0.01)
       throw new Error("Para el borrador IA utiliza un vídeo de entre 0,5 y 60 segundos. El vídeo original sigue disponible para revisión manual.");
     if(!v.videoWidth||!v.videoHeight)throw new Error("No se puede medir este vídeo.");
+    if(session.provider==="astra")return await inspectVideo(v,input,endpoint,
+      time=>mediaEvent(v,"seeked",()=>{v.currentTime=time;},signal),progress,signal);
     const landscape=v.videoWidth>=v.videoHeight;
     const tileW=landscape?256:176,tileH=landscape?160:240;
     const scale=Math.min(tileW/v.videoWidth,tileH/v.videoHeight);

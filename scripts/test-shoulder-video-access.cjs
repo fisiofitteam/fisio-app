@@ -1,3 +1,4 @@
+delete process.env.OPENAI_API_KEY; // Isolate legacy provider doubles.
 // Execute actual Next route flow against isolated access/storage/provider doubles.
 const fs=require("fs"),path=require("path"),vm=require("vm"),ts=require("typescript"),assert=require("node:assert/strict");
 class PilotHttpError extends Error {constructor(status,message){super(message);this.status=status}}

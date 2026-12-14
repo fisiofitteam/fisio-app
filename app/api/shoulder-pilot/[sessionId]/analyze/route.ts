@@ -31,7 +31,7 @@ async function checked(a:Awaited<ReturnType<typeof requirePilotAccess>>,v:{video
 export async function GET(req:NextRequest,{params}:RouteCtx){
   try{const a=await requirePilotAccess(params.sessionId,true);
     const q=req.nextUrl.searchParams;await checked(a,{videoId:q.get("videoId")||"",testId:q.get("testId")||"",uploadedAt:q.get("uploadedAt")||""});
-    return json({available:true});}catch(e){return failure(e);}
+    return json({available:true,provider:process.env.OPENAI_API_KEY?"astra":"legacy"});}catch(e){return failure(e);}
 }
 // Stop duplicate work on a single worker. Output is transient; no image or result logging/storage.
 const inFlight=new Set<string>();
@@ -43,8 +43,11 @@ export async function POST(req:NextRequest,{params}:RouteCtx){
     if(!pilotSameOrigin(req))throw new VideoError(403,"Origen no permitido.");
     const raw=await readLimitedBody(req);
     const probeInput=raw&&typeof raw==="object"&&"mode" in raw&&raw.mode==="contact-probe"?validateContactProbe(raw):undefined;
-    const frameInput=probeInput?undefined:validateFrames(raw);
-    const input=probeInput??frameInput!;
+    const astra=raw&&typeof raw==="object"&&"mode" in raw&&raw.mode==="astra";
+    if(!probeInput && Boolean(astra)!==Boolean(process.env.OPENAI_API_KEY))throw new VideoError(409,"El análisis ha cambiado. Recarga la página.");
+    const clip=astra?(await import("@/lib/shoulder-astra")).validateClip(raw):undefined;
+    const frameInput=probeInput||clip?undefined:validateFrames(raw);
+    const input=probeInput??clip??frameInput!;
     // Recheck the assigned source revision and its review policy immediately before and after inference.
     const fresh=await requirePilotAccess(params.sessionId,true);
     await checked(fresh,input);
@@ -53,7 +56,9 @@ export async function POST(req:NextRequest,{params}:RouteCtx){
     inFlight.add(key);activeKey=key;
     // Contact probes are isolated observations, never clinical draft fields.
     // Both paths share patient/source/revision/origin/concurrency checks.
-    const result=probeInput?{probe:await analyzeContactProbe(probeInput)}:{draft:await analyzeFrames(frameInput!,fresh.config)};
+    const result=probeInput?{probe:await analyzeContactProbe(probeInput)}
+      :clip?await (await import("@/lib/shoulder-astra")).reviewClip(clip,fresh.config,JSON.stringify([fresh.actor.kind==="professional"?fresh.actor.pro.id:null,params.sessionId]),req.signal)
+      :{draft:await analyzeFrames(frameInput!,fresh.config)};
     const after=await requirePilotAccess(params.sessionId,true);
     await checked(after,input);
     return json(result);
