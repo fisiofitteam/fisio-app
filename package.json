@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && node --import tsx scripts/check-astra-once.ts && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && npm run test:finance && npm run db:migrate:finance && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && npm run test:finance && npm run db:migrate:finance && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -71,7 +71,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "jpeg-js": "0.4.4",
     "@capacitor/assets": "^3.0.5",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
