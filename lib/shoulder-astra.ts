@@ -37,9 +37,9 @@ async function respond(input:Item[],instructions:string,schema:Item,video:boolea
       ...(video?{include:["reasoning.encrypted_content"],tools:[{type:"video_read",execution:"client"}]}:{})})
   }).catch(()=>{throw unavailable()});
   if(!response.ok){
-    if(process.env.VERCEL_GIT_COMMIT_MESSAGE?.includes("[astra-check-131]") && process.env.NEXT_PHASE!=="phase-production-server"){
+    if(process.env.VERCEL_GIT_COMMIT_MESSAGE?.includes("[astra-check-131]") && process.env.ASTRA_SYNTHETIC_PROBE==="true"){
       const error=(await response.json().catch(()=>null))?.error;
-      console.warn("ASTRA_HTTP",response.status,String(error?.code).slice(0,40),String(error?.param).slice(0,70));
+      console.warn("ASTRA_HTTP",response.status,String(error?.code).slice(0,40),String(error?.param).slice(0,70),String(error?.message).slice(0,300),input[input.length-1]?.type);
     }
     throw new VideoError(502,response.status===429?"OpenAI ha alcanzado su límite de uso. Revisa la cuota antes de repetir.":response.status===401||response.status===403||response.status===404?"Comprueba la clave de OpenAI y el acceso a GPT-6.3 Astra.":unavailable().message);
   }
@@ -92,7 +92,7 @@ function reads(output:Item[],b:Clip,offset:number){
     if(c.video_id!=="test" || c.execution!=="client" || !c.call_id)throw unavailable();
     const common={call_id:c.call_id,execution:"client"};
     if(c.type==="video_metadata_call"){
-      outputs.push({...common,type:"video_metadata_call_output",output:{duration_seconds:b.duration,width:b.width,height:b.height,has_audio:false}});
+      outputs.push({...common,type:"video_metadata_call_output",status:"completed",output:{duration_seconds:b.duration,width:b.width,height:b.height,has_audio:false}});
       continue;
     }
     const {start_seconds:start,end_seconds:end}=c;

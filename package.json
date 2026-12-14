@@ -71,6 +71,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "jpeg-js": "0.4.4",
     "@capacitor/assets": "^3.0.5",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
