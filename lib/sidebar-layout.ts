@@ -1,4 +1,5 @@
-import { normalizeSidebarOrder, SIDEBAR_PAGES } from "@/lib/sidebar-order";
+import { MARKETING } from "@/lib/interactive-marketing";
+import { currentSidebarId, normalizeSidebarOrder, SIDEBAR_PAGES } from "@/lib/sidebar-order";
 
 export const SIDEBAR_FOLDER_ICONS = [
   { id: "folder", label: "Carpeta" },
@@ -55,8 +56,9 @@ export function normalizeSidebarLayout(
   }
   for (const node of input) {
     if (!record(node)) continue;
-    if (node.type === "page" && take(node.id))
-      items.push({ type: "page", id: node.id });
+    const pageId = currentSidebarId(node.id);
+    if (node.type === "page" && take(pageId))
+      items.push({ type: "page", id: pageId });
     else if (
       node.type === "folder" &&
       typeof node.id === "string" &&
@@ -76,9 +78,23 @@ export function normalizeSidebarLayout(
           typeof node.icon === "string" && iconIds.has(node.icon)
             ? (node.icon as SidebarFolderIconName)
             : "folder",
-        pages: node.pages.filter(take),
+        pages: node.pages.map(currentSidebarId).filter(take),
       });
     }
+  }
+  // Place the new page beside Contenido in an existing folder or flat menu.
+  // Once organised explicitly by the professional, its chosen position wins.
+  if (permitted.has(MARKETING) && !seen.has(MARKETING) && seen.has("contenido")) {
+    const folder = items.find((item): item is SidebarFolder =>
+      item.type === "folder" && item.pages.includes("contenido"),
+    );
+    if (folder) {
+      folder.pages.splice(folder.pages.indexOf("contenido") + 1, 0, MARKETING);
+    } else {
+      const index = items.findIndex((item) => item.id === "contenido");
+      items.splice(index + 1, 0, { type: "page", id: MARKETING });
+    }
+    seen.add(MARKETING);
   }
   for (const id of allowed) if (!seen.has(id)) items.push({ type: "page", id });
   return { version: 1, items };

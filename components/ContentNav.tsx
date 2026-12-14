@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 
-type Tab = { key: string; label: string; href: string; ceoOnly?: boolean; managerOnly?: boolean; external?: boolean };
+type Tab = { key: string; label: string; href: string; ceoOnly?: boolean; external?: boolean };
 
 const TABS: Tab[] = [
-  { key: "lanzamiento", label: "Reto · Enero", href: "/fisio/contenido/lanzamiento", managerOnly: true },
-  { key: "metodo", label: "Método · Landing", href: "/fisio/contenido/metodo" },
   { key: "calendar", label: "📅 Calendario", href: "/fisio/contenido/calendario" },
   { key: "dossier", label: "📄 Dossier", href: "/fisio/contenido/dossier" },
   { key: "historias", label: "📱 Historias", href: "/fisio/contenido/historias" },
@@ -18,12 +16,11 @@ const TABS: Tab[] = [
   { key: "carousel-maker", label: "🎞 Carrusel Maker", href: "/fisio/contenido/carrusel-maker" },
   { key: "metrics", label: "📈 Métricas", href: "/fisio/contenido/metricas" },
   { key: "bank", label: "🗂 Banco recursos", href: "/fisio/contenido/banco" },
-  { key: "lead-magnets", label: "🧲 Lead magnets", href: "/fisio/contenido/lead-magnets", ceoOnly: true },
   { key: "brief-ia", label: "✨ Brief IA", href: "/fisio/contenido/brief-ia", ceoOnly: true },
 ];
 
 export function ContentNav({ active, role }: { active: string; role?: string }) {
-  const visibleTabs = TABS.filter((t) => (!t.ceoOnly || role === "ceo") && (!t.managerOnly || role === "ceo" || role === "head_success"));
+  const visibleTabs = TABS.filter((t) => !t.ceoOnly || role === "ceo");
   return (
     <div className="mb-4 flex gap-1 border-b border-neutral-200 overflow-x-auto">
       {visibleTabs.map((tab) => {

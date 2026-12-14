@@ -1,6 +1,6 @@
 # Adaptador público de WODs · Hombro
 
-Herramienta para personas externas: acceso permanente por compra única de 27 € o mediante el enlace/código gratuito de Hombro Antifrágil. No hay prueba gratuita en el lanzamiento; la opción de siete días queda desactivada en el panel. Entrada: `/adaptador-wod`. Gestión: `/fisio/contenido/lead-magnets/adaptador-wod`, enlazada desde Contenido → Lead magnets. WhatsApp reutiliza el número ya configurado para el autotest de hombro.
+Herramienta para personas externas: acceso permanente por compra única de 27 € o mediante el enlace/código gratuito de Hombro Antifrágil. No hay prueba gratuita en el lanzamiento; la opción de siete días queda desactivada en el panel. Entrada: `/adaptador-wod`. Gestión: `/fisio/marketing-interactivo/lead-magnets/adaptador-wod`, enlazada desde Marketing interactivo → Lead magnets. WhatsApp reutiliza el número ya configurado para el autotest de hombro.
 
 ## Recorrido
 
@@ -65,7 +65,7 @@ Las fotos pasan por el lector de WODs existente (Anthropic); el adaptador no alm
 ## Activación
 
 1. Desplegar con el comando habitual `npm run build:prod`.
-2. Como CEO, abrir Contenido → Lead magnets → Adaptador de WODs y pulsar **Preparar almacenamiento** si aparece. Ejecuta únicamente las migraciones aditivas y repetibles de este módulo. Alternativa de operador: `scripts/migrations/20261125-public-wod.sql` en PostgreSQL.
+2. Como CEO, abrir Marketing interactivo → Lead magnets → Adaptador de WODs y pulsar **Preparar almacenamiento** si aparece. Ejecuta únicamente las migraciones aditivas y repetibles de este módulo. Alternativa de operador: `scripts/migrations/20261125-public-wod.sql` en PostgreSQL.
 3. Aplicar también `scripts/migrations/20261203-public-wod-access.sql` antes de desplegar esta ampliación. Aplicar además `scripts/migrations/20261211-public-wod-accounts.sql` antes de desplegar el acceso con contraseña. El botón de almacenamiento incluye las tres migraciones.
 4. Como CEO, abrir **Acceso y venta**, guardar la invitación a Hombro Antifrágil y activar el acceso. Copiar el enlace gratuito permanente para la descripción de la comunidad; no publicarlo en la landing.
 5. Verificar `CRON_SECRET` para la tarea diaria de caducidad y `ANTHROPIC_API_KEY` para OCR; ambas son configuraciones usadas por la app.
@@ -89,7 +89,7 @@ No ejecutar `prisma db push` sobre producción para esta entrega. La migración 
 
 ## Vídeos y revisión de seis entrenamientos (11 diciembre 2026)
 
-Dirección configura cuatro tarjetas en Contenido → Lead magnets → Adaptador WOD → Vídeos y acompañamiento. Cada una tiene activación, condición (entrada, primera adaptación, primer feedback o revisión igual/peor), título, texto, vídeo opcional y botón. Sin vídeo se muestra la explicación con su botón. Se admiten YouTube, Vimeo, Loom y archivos HTTPS MP4/WebM; los reproductores se cargan al pulsar y no se reproducen automáticamente. No se aceptan iframes arbitrarios.
+Dirección configura cuatro tarjetas en Marketing interactivo → Lead magnets → Adaptador WOD → Vídeos y acompañamiento. Cada una tiene activación, condición (entrada, primera adaptación, primer feedback o revisión igual/peor), título, texto, vídeo opcional y botón. Sin vídeo se muestra la explicación con su botón. Se admiten YouTube, Vimeo, Loom y archivos HTTPS MP4/WebM; los reproductores se cargan al pulsar y no se reproducen automáticamente. No se aceptan iframes arbitrarios.
 
 Las tarjetas se presentan automáticamente una vez por perfil y se guardan en `PublicWodProfile.guidanceJson`, compartido entre dispositivos. Se pueden cerrar y volver a consultar desde Ayuda y vídeos. Los cambios de contenido no vuelven a lanzar avisos ya vistos. `LandingConfig.public-wod-guidance` contiene la configuración; únicamente dirección puede editarla.
 

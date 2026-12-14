@@ -552,7 +552,7 @@ export function Challenge({
     <main className="reto-app">
       <header className="reto-header">
         <Link
-          href={preview ? "/fisio/contenido/lanzamiento" : "/"}
+          href={preview ? "/fisio/marketing-interactivo/lanzamientos" : "/"}
           className="reto-brand"
         >
           <Image

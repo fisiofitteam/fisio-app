@@ -1,3 +1,4 @@
+import { MARKETING, MARKETING_PATH } from "@/lib/interactive-marketing";
 import {
   LayoutDashboard,
   Users,
@@ -24,7 +25,7 @@ import {
   AlertTriangle,
   Sunrise,
   Bot,
-  TrafficCone,
+  MousePointerClick,
   Video,
   LifeBuoy,
   LucideIcon,
@@ -75,17 +76,12 @@ const SETTER_IA: Item = { id: "setter-ia", label: "Setter IA", Icon: Bot, href: 
 const ALERTAS: Item = { id: "alertas", label: "Alertas", Icon: AlertTriangle, href: "/fisio/alertas", match: (p) => p.startsWith("/fisio/alertas") };
 const RESUMENES: Item = { id: "resumenes", label: "Resúmenes", Icon: Sunrise, href: "/fisio/resumenes", match: (p) => p.startsWith("/fisio/resumenes") };
 const AJUSTES: Item = { id: "ajustes", label: "Ajustes", Icon: Settings, href: "/fisio/ajustes", match: (p) => p.startsWith("/fisio/ajustes") };
-// Lead magnets — para el setter va directo en el sidebar (es su
-// fuente principal de leads). El CEO lo ve dentro de Contenido, y el
-// resto de roles no lo tienen a la vista (acceden por URL si hace
-// falta). Empareja con "/fisio/contenido/lead-magnets" y con la ruta
-// standalone "/fisio/semaforo" que se mantiene por compat.
-const LEAD_MAGNETS: Item = {
-  id: "lead-magnets",
-  label: "Lead magnets",
-  Icon: TrafficCone,
-  href: "/fisio/contenido/lead-magnets",
-  match: (p) => p.startsWith("/fisio/contenido/lead-magnets") || p.startsWith("/fisio/semaforo"),
+const MARKETING_INTERACTIVO: Item = {
+  id: MARKETING,
+  label: "Marketing interactivo",
+  Icon: MousePointerClick,
+  href: MARKETING_PATH,
+  match: (p) => p === MARKETING_PATH || p.startsWith(MARKETING_PATH + "/") || p === "/fisio/semaforo",
 };
 
 /**
@@ -102,20 +98,17 @@ function itemsForRole(role: string, opts: { withResumenes: boolean }): Item[] {
   const R = (opts.withResumenes || isManager) ? [RESUMENES] : [];
   if (role === "ceo") {
     // CEO no ve el buzon de Alertas (lo gestionan head_success y fisios).
-    // Lead magnets vive dentro de Contenido → Lead magnets, no en el
-    // sidebar (para no ensuciar la navegación principal).
-    return [PANEL, CEO_IA, PACIENTES, GRABACIONES, TESTIMONIOS, ...R, ADVANCE, LLAMADAS_VENTA, REFERIDOS, CONTENIDO, ANUNCIOS, BIBLIOTECA, REUNIONES, CALENDARIO, COMUNIDAD, TAREAS, RECURSOS, FINANZAS, EQUIPO, CHAT, FISIO_IA, SETTER_IA, AJUSTES];
+    return [PANEL, CEO_IA, PACIENTES, GRABACIONES, TESTIMONIOS, ...R, ADVANCE, LLAMADAS_VENTA, REFERIDOS, CONTENIDO, MARKETING_INTERACTIVO, ANUNCIOS, BIBLIOTECA, REUNIONES, CALENDARIO, COMUNIDAD, TAREAS, RECURSOS, FINANZAS, EQUIPO, CHAT, FISIO_IA, SETTER_IA, AJUSTES];
   }
   if (role === "head_success") {
-    return [PANEL, PACIENTES, GRABACIONES, TESTIMONIOS, ALERTAS, ...R, ADVANCE, BIBLIOTECA, REUNIONES, CALENDARIO, COMUNIDAD, TAREAS, LLAMADAS, RECURSOS, EQUIPO, CHAT, FISIO_IA, AJUSTES];
+    return [PANEL, PACIENTES, GRABACIONES, TESTIMONIOS, ALERTAS, ...R, ADVANCE, MARKETING_INTERACTIVO, BIBLIOTECA, REUNIONES, CALENDARIO, COMUNIDAD, TAREAS, LLAMADAS, RECURSOS, EQUIPO, CHAT, FISIO_IA, AJUSTES];
   }
   if (role === "setter") {
-    // Setter tiene Lead magnets DIRECTO en el sidebar — es su fuente
-    // principal de leads entrantes.
-    return [PANEL, GRABACIONES, LEADS, PACIENTES, LEAD_MAGNETS, REGALOS, CONTENIDO, COMUNIDAD, REUNIONES, CALENDARIO, EQUIPO, CHAT, FISIO_IA, AJUSTES];
+    // El primer panel de Marketing interactivo sigue siendo Lead magnets.
+    return [PANEL, GRABACIONES, LEADS, PACIENTES, REGALOS, CONTENIDO, MARKETING_INTERACTIVO, COMUNIDAD, REUNIONES, CALENDARIO, EQUIPO, CHAT, FISIO_IA, AJUSTES];
   }
   if (role === "closer") {
-    return [PANEL, GRABACIONES, LLAMADAS_VENTA, FOLLOWUP, CALENDARIO_LLAMADAS, COMUNIDAD, REUNIONES, CALENDARIO, EQUIPO, CHAT, FISIO_IA, AJUSTES];
+    return [PANEL, GRABACIONES, LLAMADAS_VENTA, FOLLOWUP, CALENDARIO_LLAMADAS, MARKETING_INTERACTIVO, COMUNIDAD, REUNIONES, CALENDARIO, EQUIPO, CHAT, FISIO_IA, AJUSTES];
   }
   // fisio normal
   return [PANEL, PACIENTES, GRABACIONES, TESTIMONIOS, ALERTAS, ...R, ROLLING_LECTURA, BIBLIOTECA, REUNIONES, CALENDARIO, COMUNIDAD, TAREAS, LLAMADAS, RECURSOS, EQUIPO, CHAT, FISIO_IA, AJUSTES];
