@@ -236,6 +236,7 @@ export function RegistrationLanding({
 }) {
   const [state, setState] = useState(initial);
   const open = state.registrationOpen;
+  const showSignup = open && !state.enrolled;
   const enter = async () => {
     if (preview) {
       setState({ ...state, enrolled: true });
@@ -266,236 +267,249 @@ export function RegistrationLanding({
   );
   return (
     <main className="reto-app rr">
-      <header className="rr-wrap rr-header">
-        <div className="reto-brand">
-          <Image
-            src={teamLogo}
-            alt="FisioFit Team"
-            width={500}
-            height={500}
-            sizes="(max-width:760px) 104px,120px"
-            priority
-          />
-        </div>
-        {preview && (
-          <span className="rr-preview">Vista previa · Sin envíos</span>
-        )}
-        {!state.enrolled && (
-          <a
-            className="rr-plain"
-            href={preview ? "/reto-recupera/preview" : "/reto-recupera#entrar"}
-          >
-            Ya tengo acceso <ArrowRight size={17} aria-hidden />
-          </a>
-        )}
-      </header>
-      {state.enrolled ? (
-        <Confirmation
-          url={state.whatsappUrl}
-          preview={preview}
-          restart={() => {
-            setState(initial);
-            window.scrollTo(0, 0);
-          }}
-        />
-      ) : (
-        <>
-          <section className="rr-hero rr-wrap">
-            <div className="rr-intro">
-              <p className="rr-eyebrow">Reto gratuito · RECUPERA</p>
-              <h1>
-                ¿Otro WOD adaptado <em>por el hombro?</em>
-              </h1>
-              <p>
-                Ves dominadas en la pizarra y te vas directo a las anillas a
-                hacer remo. Llevas meses cambiándolas.{" "}
-                <strong>¿Y cómo narices vuelves a hacerlas?</strong>
-              </p>
-              <p>
-                Elige el movimiento de CrossFit que echas de menos. En el reto
-                te enseñaré a dividirlo en pasos y a reconocer qué tendría que
-                mejorar para dar el siguiente.
-              </p>
-              <div className="rr-date">
-                <CalendarDays size={19} aria-hidden />
-                Del 11 al 14 de enero de 2027 · Online
-              </div>
-              {open ? (
-                cta
-              ) : (
-                <a className="reto-primary rr-cta" href="#programa">
-                  Ver cómo funciona <ArrowDown size={18} />
-                </a>
-              )}
-              <small>
-                {open
-                  ? "Al apuntarte tendrás acceso a la app y al grupo de WhatsApp del reto."
-                  : "Las inscripciones aún no están abiertas."}
-              </small>
+      <div>
+        <header className={showSignup ? "rr-sticky" : undefined}>
+          <div className="rr-wrap rr-header">
+            <div className="reto-brand">
+              <Image
+                src={teamLogo}
+                alt="FisioFit Team"
+                width={500}
+                height={500}
+                sizes="(max-width:760px) 104px,120px"
+                priority
+              />
             </div>
-            <SummaryExample />
-          </section>
-          <div className="rr-strip">
-            <div className="rr-wrap">
-              <span>
-                <Clock3 />3 actividades de 5–10 min
-              </span>
-              <span>
-                <MessageCircle />
-                Avisos por WhatsApp
-              </span>
-              <span>
-                <Video />
-                Clase en directo con Ales Faus
-              </span>
-            </div>
+            {preview && (
+              <span className="rr-preview">Vista previa · Sin envíos</span>
+            )}
+            {!state.enrolled && (
+              <a
+                className="rr-plain"
+                href={
+                  preview ? "/reto-recupera/preview" : "/reto-recupera#entrar"
+                }
+              >
+                <span className="rr-access-label">Ya tengo acceso</span>
+                <span className="rr-access-short">Entrar</span>
+                <ArrowRight size={17} aria-hidden />
+              </a>
+            )}
+            {showSignup && (
+              <a className="reto-primary rr-header-cta" href="#inscripcion">
+                Apuntarme gratis <ArrowRight size={17} aria-hidden />
+              </a>
+            )}
           </div>
-          <section className="rr-wrap rr-section rr-plan" id="programa">
-            <div>
-              <p className="rr-eyebrow">Dentro del reto</p>
-              <h2>
-                El remo te resuelve el WOD de hoy.{" "}
-                <em>¿Y dentro de tres meses?</em>
-              </h2>
-              <p>
-                Calientas el hombro, haces tus ejercicios con la goma y ese día
-                entrenas bastante bien. Pero el viernes vuelven a tocar
-                dominadas y ahí estás otra vez, preguntándole al coach por qué
-                las cambias.
-              </p>
-              <p>
-                Vamos a partir de lo que te pasa a ti. Al apuntarte ya podrás
-                ver la bienvenida. Después te abriré una actividad al día en
-                FisioFit.
-              </p>
-            </div>
-            <ol>
-              {days.map(([day, date, title, body]) => (
-                <li key={date}>
-                  <time dateTime={"2027-01-" + date}>
-                    {day}
-                    <b>{date}</b>
-                  </time>
-                  <div>
-                    <h3>{title}</h3>
-                    <p>{body}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section className="rr-wrap">
-            <div className="rr-live">
-              <div>
-                <p className="rr-eyebrow">
-                  Clase en directo · Jueves 14 de enero
-                </p>
-                <h2>
-                  Vamos a coger el snatch <em>y a desmontarlo.</em>
-                </h2>
+        </header>
+        {state.enrolled ? (
+          <Confirmation
+            url={state.whatsappUrl}
+            preview={preview}
+            restart={() => {
+              setState(initial);
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : (
+          <>
+            <section className="rr-hero rr-wrap">
+              <div className="rr-intro">
+                <p className="rr-eyebrow">Reto gratuito · RECUPERA</p>
+                <h1>
+                  ¿Otro WOD adaptado <em>por el hombro?</em>
+                </h1>
                 <p>
-                  Imagina que tu objetivo es hacer squat snatch en un WOD. ¿Qué
-                  cambia si recibes la barra más arriba? ¿Y si puedes hacer una
-                  repetición, pero en la tercera ronda el hombro te pasa
-                  factura?
+                  Ves dominadas en la pizarra y te vas directo a las anillas a
+                  hacer remo. Llevas meses cambiándolas.{" "}
+                  <strong>¿Y cómo narices vuelves a hacerlas?</strong>
                 </p>
                 <p>
-                  En la pizarra iremos hacia atrás desde el movimiento completo.
-                  Verás cómo separar la carga, el recorrido y las repeticiones
-                  para entender qué paso te falta. Trae tu resumen y tu
-                  pregunta.
+                  Elige el movimiento de CrossFit que echas de menos. En el reto
+                  te enseñaré a dividirlo en pasos y a reconocer qué tendría que
+                  mejorar para dar el siguiente.
                 </p>
-                <p className="rr-byline">
-                  <strong>Ales Faus</strong> · Fisioterapeuta y fundador de
-                  FisioFit Team
-                </p>
-              </div>
-              <div className="rr-live-side">
-                <Video size={28} aria-hidden />
-                <strong>19:30 h</strong>
-                <span>Hora peninsular española</span>
-                <small>Jueves 14 · Hasta 90 minutos</small>
+                <div className="rr-date">
+                  <CalendarDays size={19} aria-hidden />
+                  Del 11 al 14 de enero de 2027 · Online
+                </div>
                 {open ? (
                   cta
                 ) : (
-                  <a href="#inscripcion" className="rr-plain">
-                    Ver inscripción <ArrowDown size={16} />
+                  <a className="reto-primary rr-cta" href="#programa">
+                    Ver cómo funciona <ArrowDown size={18} />
                   </a>
                 )}
+                <small>
+                  {open
+                    ? "Al apuntarte tendrás acceso a la app y al grupo de WhatsApp del reto."
+                    : "Las inscripciones aún no están abiertas."}
+                </small>
+              </div>
+              <SummaryExample />
+            </section>
+            <div className="rr-strip">
+              <div className="rr-wrap">
+                <span>
+                  <Clock3 />3 actividades de 5–10 min
+                </span>
+                <span>
+                  <MessageCircle />
+                  Avisos por WhatsApp
+                </span>
+                <span>
+                  <Video />
+                  Clase en directo con Ales Faus
+                </span>
               </div>
             </div>
-          </section>
-          <section className="rr-wrap rr-section rr-faq">
-            <div>
-              <p className="rr-eyebrow">Antes de apuntarte</p>
-              <h2>
-                ¿Te queda <em>alguna duda?</em>
-              </h2>
-            </div>
-            <div>
-              {questions.map(([question, answer]) => (
-                <details key={question}>
-                  <summary>
-                    {question}
-                    <ChevronDown size={20} aria-hidden />
-                  </summary>
-                  <p>{answer}</p>
-                </details>
-              ))}
-            </div>
-          </section>
-          <section className="rr-signup">
-            <div className="rr-wrap rr-section rr-signup-grid">
+            <section className="rr-wrap rr-section rr-plan" id="programa">
               <div>
-                <p className="rr-eyebrow">Del 11 al 14 de enero</p>
+                <p className="rr-eyebrow">Dentro del reto</p>
                 <h2>
-                  ¿Qué movimiento te haría ilusión <em>volver a hacer?</em>
+                  El remo te resuelve el WOD de hoy.{" "}
+                  <em>¿Y dentro de tres meses?</em>
                 </h2>
-                <ul>
-                  <li>
-                    <Check />
-                    Un espacio en la app con la bienvenida y las tres
-                    actividades.
-                  </li>
-                  <li>
-                    <Check />
-                    Tu resumen con lo que te frena, tu primera meta y tu
-                    pregunta para la clase.
-                  </li>
-                  <li>
-                    <Check />
-                    La clase práctica del jueves y el grupo de WhatsApp para
-                    seguir el reto.
-                  </li>
-                </ul>
+                <p>
+                  Calientas el hombro, haces tus ejercicios con la goma y ese
+                  día entrenas bastante bien. Pero el viernes vuelven a tocar
+                  dominadas y ahí estás otra vez, preguntándole al coach por qué
+                  las cambias.
+                </p>
+                <p>
+                  Vamos a partir de lo que te pasa a ti. Al apuntarte ya podrás
+                  ver la bienvenida. Después te abriré una actividad al día en
+                  FisioFit.
+                </p>
+                {open && cta}
               </div>
-              <div id="inscripcion" tabIndex={-1}>
-                {open ? (
-                  <RegistrationForm
-                    landing
-                    state={state}
-                    onEntered={enter}
-                    preview={preview}
-                  />
-                ) : (
-                  <div className="reto-access-form">
-                    <span className="reto-kicker">
-                      RETO GRATUITO · RECUPERA
-                    </span>
-                    <h2>Inscripciones cerradas</h2>
-                    <p>
-                      Cuando abramos las inscripciones, podrás apuntarte aquí.
-                      Si ya tienes tu plaza, puedes volver a tu espacio.
-                    </p>
-                    <a className="reto-primary" href="/reto-recupera#entrar">
-                      Entrar en mi reto <ArrowRight size={18} />
+              <ol>
+                {days.map(([day, date, title, body]) => (
+                  <li key={date}>
+                    <time dateTime={"2027-01-" + date}>
+                      {day}
+                      <b>{date}</b>
+                    </time>
+                    <div>
+                      <h3>{title}</h3>
+                      <p>{body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+            <section className="rr-wrap">
+              <div className="rr-live">
+                <div>
+                  <p className="rr-eyebrow">
+                    Clase en directo · Jueves 14 de enero
+                  </p>
+                  <h2>
+                    Vamos a coger el snatch <em>y a desmontarlo.</em>
+                  </h2>
+                  <p>
+                    Imagina que tu objetivo es hacer squat snatch en un WOD.
+                    ¿Qué cambia si recibes la barra más arriba? ¿Y si puedes
+                    hacer una repetición, pero en la tercera ronda el hombro te
+                    pasa factura?
+                  </p>
+                  <p>
+                    En la pizarra iremos hacia atrás desde el movimiento
+                    completo. Verás cómo separar la carga, el recorrido y las
+                    repeticiones para entender qué paso te falta. Trae tu
+                    resumen y tu pregunta.
+                  </p>
+                  <p className="rr-byline">
+                    <strong>Ales Faus</strong> · Fisioterapeuta y fundador de
+                    FisioFit Team
+                  </p>
+                </div>
+                <div className="rr-live-side">
+                  <Video size={28} aria-hidden />
+                  <strong>19:30 h</strong>
+                  <span>Hora peninsular española</span>
+                  <small>Jueves 14 · Hasta 90 minutos</small>
+                  {open ? (
+                    cta
+                  ) : (
+                    <a href="#inscripcion" className="rr-plain">
+                      Ver inscripción <ArrowDown size={16} />
                     </a>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
+            </section>
+            <section className="rr-wrap rr-section rr-faq">
+              <div>
+                <p className="rr-eyebrow">Antes de apuntarte</p>
+                <h2>
+                  ¿Te queda <em>alguna duda?</em>
+                </h2>
+              </div>
+              <div>
+                {questions.map(([question, answer]) => (
+                  <details key={question}>
+                    <summary>
+                      {question}
+                      <ChevronDown size={20} aria-hidden />
+                    </summary>
+                    <p>{answer}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+      {!state.enrolled && (
+        <section className="rr-signup">
+          <div className="rr-wrap rr-section rr-signup-grid">
+            <div>
+              <p className="rr-eyebrow">Del 11 al 14 de enero</p>
+              <h2>
+                ¿Qué movimiento te haría ilusión <em>volver a hacer?</em>
+              </h2>
+              <ul>
+                <li>
+                  <Check />
+                  Un espacio en la app con la bienvenida y las tres actividades.
+                </li>
+                <li>
+                  <Check />
+                  Tu resumen con lo que te frena, tu primera meta y tu pregunta
+                  para la clase.
+                </li>
+                <li>
+                  <Check />
+                  La clase práctica del jueves y el grupo de WhatsApp para
+                  seguir el reto.
+                </li>
+              </ul>
             </div>
-          </section>
-        </>
+            <div id="inscripcion" tabIndex={-1}>
+              {open ? (
+                <RegistrationForm
+                  landing
+                  state={state}
+                  onEntered={enter}
+                  preview={preview}
+                />
+              ) : (
+                <div className="reto-access-form">
+                  <span className="reto-kicker">RETO GRATUITO · RECUPERA</span>
+                  <h2>Inscripciones cerradas</h2>
+                  <p>
+                    Cuando abramos las inscripciones, podrás apuntarte aquí. Si
+                    ya tienes tu plaza, puedes volver a tu espacio.
+                  </p>
+                  <a className="reto-primary" href="/reto-recupera#entrar">
+                    Entrar en mi reto <ArrowRight size={18} />
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       )}
       <footer className="rr-wrap rr-footer">
         <span>FisioFit Team · RECUPERA</span>

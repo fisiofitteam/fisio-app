@@ -8,9 +8,9 @@ export default async function Page() {
   if (!user) redirect("/login");
   if (!user.isManager) redirect("/fisio");
   return (
-    <>
+    <div className="space-y-6">
       <ContentNav active="lanzamiento" role={user.role} />
       <LaunchAdmin />
-    </>
+    </div>
   );
 }

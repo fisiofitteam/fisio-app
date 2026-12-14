@@ -9,7 +9,6 @@ import {
   type SavedResponse,
 } from "@/lib/launch/contracts";
 import { launchRequest } from "./request";
-import "./launch.css";
 type Participant = {
   id: string;
   name: string;
@@ -27,6 +26,7 @@ type Detail = {
 };
 export function LaunchAdmin() {
   const [config, setConfig] = useState<LaunchConfig | null>(null);
+  const [publishedOpen, setPublishedOpen] = useState(false);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [whatsappClicks, setWhatsappClicks] = useState(0);
   const [total, setTotal] = useState(0);
@@ -39,6 +39,7 @@ export function LaunchAdmin() {
     try {
       const data = await launchRequest(`/api/launch-admin?page=${page}`);
       setConfig((c) => c || data.config);
+      setPublishedOpen(data.config.registrationOpen);
       setParticipants(data.participants);
       setTotal(data.total);
       setWhatsappClicks(data.whatsappClicks);
@@ -57,6 +58,7 @@ export function LaunchAdmin() {
     try {
       const data = await launchRequest("/api/launch-admin", config, "PUT");
       setConfig(data.config);
+      setPublishedOpen(data.config.registrationOpen);
       setMessage("Configuración guardada.");
     } catch (e) {
       setError((e as Error).message);
@@ -64,72 +66,108 @@ export function LaunchAdmin() {
       setSaving(false);
     }
   }
+  const metrics = [
+    ["Inscripciones", publishedOpen ? "Abiertas" : "Cerradas"],
+    ["Participantes", total],
+    ["Clics únicos en WhatsApp", whatsappClicks],
+    [
+      "Inscritos que pulsaron el enlace",
+      total ? Math.round((100 * whatsappClicks) / total) + " %" : "Sin datos",
+    ],
+  ];
+  const validInvite =
+    !!config && whatsAppInvite.safeParse(config.whatsappUrl).success;
   return (
-    <div className="reto-app reto-admin">
-      <span className="reto-kicker">LANZAMIENTO · ENERO 2027</span>
-      <h1>Reto RECUPERA</h1>
-      <p className="reto-muted">
-        Bienvenida desde el registro. Actividades el 11, 12 y 13 de enero a las
-        00:00 h; clase el jueves 14 a las 19:30 h. Horario de España peninsular.
-      </p>
-      <div className="reto-button-row">
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Reto RECUPERA</h1>
+        <p className="mt-2 text-neutral-600">
+          Del 11 al 14 de enero de 2027 · Registro, grupo de WhatsApp y
+          seguimiento del reto.
+        </p>
+      </div>
+      <nav className="flex flex-wrap gap-3" aria-label="Enlaces del reto">
         <Link
-          className="reto-primary"
+          className="btn btn-accent dark:!text-neutral-950"
           href="/reto-recupera/preview/registro"
           target="_blank"
+          rel="noopener noreferrer"
         >
-          Probar registro y WhatsApp ↗
+          Probar registro y WhatsApp
         </Link>
         <Link
-          className="reto-secondary"
+          className="btn btn-ghost"
           href="/reto-recupera/registro"
           target="_blank"
+          rel="noopener noreferrer"
         >
-          Abrir landing pública ↗
+          Abrir landing pública
         </Link>
         <Link
-          className="reto-primary"
+          className="btn btn-ghost"
           href="/reto-recupera/preview"
           target="_blank"
+          rel="noopener noreferrer"
         >
-          Recorrer el reto ↗
+          Recorrer el reto
         </Link>
-        <Link className="reto-secondary" href="/reto-recupera" target="_blank">
-          Abrir acceso del participante ↗
+        <Link
+          className="btn btn-ghost"
+          href="/reto-recupera"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Abrir acceso del participante
         </Link>
-      </div>
+      </nav>
       {error && (
-        <p className="reto-error" role="alert">
+        <p className="card text-sm text-red-700" role="alert">
           {error}
         </p>
       )}
-      {message && (
-        <p className="reto-note" role="status">
-          {message}
+      <section aria-label="Resumen del lanzamiento" className="space-y-3">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {metrics.map(([label, value]) => (
+            <div className="card flex flex-col justify-between" key={label}>
+              <dt className="text-sm text-neutral-600">{label}</dt>
+              <dd className="mt-3 text-xl font-semibold tracking-tight sm:text-2xl">
+                {config ? value : "…"}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-sm text-neutral-600">
+          Cada persona cuenta una sola vez. WhatsApp no confirma si llegó a
+          unirse al grupo.
         </p>
-      )}
-      <div className="reto-admin-grid">
-        <form className="reto-admin-card" onSubmit={save}>
-          <h2>Registro, WhatsApp y vídeos</h2>
-          <p className="reto-muted">
-            Pega enlaces de YouTube, Vimeo, Loom, Google Drive o archivos
-            MP4/WebM. No se mostrarán vídeos de ejemplo a los participantes.
-          </p>
+      </section>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <form
+          className="card min-w-0 space-y-4 text-sm"
+          onSubmit={save}
+          onChange={() => setMessage("")}
+        >
+          <h2 className="text-lg font-semibold">Registro, WhatsApp y vídeos</h2>
           {config ? (
             <>
-              <label>
+              <label className="flex items-center gap-2 font-medium">
                 <input
+                  className="h-4 w-4 accent-amber-400"
                   type="checkbox"
                   checked={config.registrationOpen}
                   onChange={(e) =>
                     setConfig({ ...config, registrationOpen: e.target.checked })
                   }
-                />{" "}
+                />
                 Inscripciones abiertas
+                {publishedOpen !== config.registrationOpen && (
+                  <span className="pill-warn">Sin guardar</span>
+                )}
               </label>
-              <label>
+              <label className="block">
                 Invitación al grupo de WhatsApp del reto
                 <input
+                  className="input mt-1"
                   type="url"
                   inputMode="url"
                   placeholder="https://chat.whatsapp.com/…"
@@ -139,25 +177,34 @@ export function LaunchAdmin() {
                   }
                 />
               </label>
-              {!whatsAppInvite.safeParse(config.whatsappUrl).success ? (
-                <p className="reto-error" role="alert">
+              {!validInvite ? (
+                <p className="break-words text-red-700" role="alert">
                   Usa el enlace de invitación del grupo que empieza por
                   https://chat.whatsapp.com/
                 </p>
               ) : !config.whatsappUrl.trim() ? (
-                <p className="reto-note">
-                  Falta el enlace del grupo. Hasta que lo guardes, los inscritos
-                  podrán abrir la bienvenida sin pasar por WhatsApp.
+                <p className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-900">
+                  <strong className="mb-1 block">
+                    Falta el enlace del grupo.
+                  </strong>
+                  Hasta que lo guardes, los inscritos podrán abrir la bienvenida
+                  sin pasar por WhatsApp.
                 </p>
               ) : (
-                <small>
+                <p className="text-neutral-600">
                   Los inscritos verán el botón al terminar el registro y en la
                   bienvenida.
-                </small>
+                </p>
               )}
-              <label>
+              <p className="border-t border-neutral-200 pt-4 text-neutral-600">
+                Puedes usar vídeos de YouTube, Vimeo, Loom o Google Drive y
+                archivos MP4 o WebM. Los vídeos de ejemplo solo aparecen en la
+                vista previa.
+              </p>
+              <label className="block">
                 Vídeo de bienvenida
                 <input
+                  className="input mt-1"
                   type="url"
                   value={config.welcomeVideo}
                   placeholder="https://…"
@@ -167,9 +214,10 @@ export function LaunchAdmin() {
                 />
               </label>
               {ACTIVITIES.map((a) => (
-                <label key={a.id}>
+                <label className="block" key={a.id}>
                   {a.eyebrow} · {a.title}
                   <input
+                    className="input mt-1"
                     type="url"
                     value={
                       config.activityVideos[
@@ -189,9 +237,10 @@ export function LaunchAdmin() {
                   />
                 </label>
               ))}
-              <label>
+              <label className="block">
                 Enlace de la clase del jueves
                 <input
+                  className="input mt-1"
                   type="url"
                   value={config.liveUrl}
                   placeholder="https://…"
@@ -200,83 +249,89 @@ export function LaunchAdmin() {
                   }
                 />
               </label>
-              <small>
+              <p className="text-xs text-neutral-600">
                 El enlace de la clase solo aparece para inscritos cuando llega
                 su hora.
-              </small>
-              <button
-                className="reto-primary"
-                disabled={
-                  saving ||
-                  !whatsAppInvite.safeParse(config.whatsappUrl).success
-                }
-              >
-                {saving ? "Guardando…" : "Guardar configuración"}
-              </button>
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  className="btn btn-accent dark:!text-neutral-950 disabled:opacity-50"
+                  disabled={saving || !validInvite}
+                >
+                  {saving ? "Guardando…" : "Guardar configuración"}
+                </button>
+                {message && (
+                  <p className="text-emerald-700" role="status">
+                    {message}
+                  </p>
+                )}
+              </div>
             </>
           ) : (
             <p>Cargando configuración…</p>
           )}
         </form>
-        <div className="reto-admin-card">
-          <h2>El recorrido del participante</h2>
-          <p className="reto-muted">
-            Las actividades futuras se ven con candado. El bloqueo también se
-            comprueba al guardar; cambiar la hora del móvil no abre actividades.
+        <section className="card min-w-0 space-y-4 text-sm">
+          <h2 className="text-lg font-semibold">
+            El recorrido del participante
+          </h2>
+          <p className="text-neutral-600">
+            Cada actividad se desbloquea a las 00:00 h de su día y sigue
+            disponible el resto del reto. Horario de España peninsular.
           </p>
-          <div className="reto-summary">
+          <ol className="divide-y divide-neutral-200">
             {[
               { title: "Bienvenida", date: "Desde el registro" },
               ...ACTIVITIES.map((a, i) => ({
                 title: a.title,
                 date: `${11 + i} de enero`,
               })),
+              { title: "Clase en directo", date: "14 de enero · 19:30 h" },
             ].map((a) => (
-              <div key={a.title}>
-                <span>{a.date}</span>
-                <p>{a.title}</p>
-              </div>
+              <li
+                className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3"
+                key={a.title}
+              >
+                <span className="font-medium">{a.title}</span>
+                <span className="text-neutral-600">{a.date}</span>
+              </li>
             ))}
-          </div>
-          <p className="reto-muted">
-            Cada respuesta se guarda al avanzar y mientras escriben. Las
-            actividades anteriores siguen abiertas para quien llegue más tarde.
-            Dirección y Head Success pueden consultar el progreso y las
-            respuestas desde este panel.
+          </ol>
+          <p className="text-neutral-600">
+            Las respuestas se guardan mientras escriben y al avanzar. Dirección
+            y Head Success pueden consultarlas en la tabla de participantes.
           </p>
-          <p className="reto-note">
-            Las inscripciones empiezan cerradas para que puedas revisar el
-            recorrido y añadir tus vídeos antes de compartir el enlace.
-          </p>
-        </div>
+        </section>
       </div>
-      <section className="reto-admin-card" style={{ marginTop: 20 }}>
-        <h2>Participantes · {total}</h2>
-        <p className="reto-muted">
-          Han pulsado el enlace de WhatsApp {whatsappClicks} de {total}{" "}
-          inscritos
-          {total > 0
-            ? " (" + Math.round((100 * whatsappClicks) / total) + " %)"
-            : ""}
-          . Cada persona cuenta una sola vez. WhatsApp no confirma aquí si llegó
-          a unirse.
-        </p>
-        <div className="reto-admin-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Participante</th>
-                <th>Bienvenida</th>
+      <section className="card min-w-0 space-y-4">
+        <h2 className="text-lg font-semibold">Participantes · {total}</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-neutral-600">
+              <tr className="border-b border-neutral-200">
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Participante
+                </th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  Bienvenida
+                </th>
                 {ACTIVITIES.map((a, i) => (
-                  <th key={a.id}>Actividad {i + 1}</th>
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 font-medium"
+                    key={a.id}
+                  >
+                    Actividad {i + 1}
+                  </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-neutral-200">
               {participants.map((p) => (
                 <tr key={p.id}>
-                  <td>
+                  <td className="px-3 py-3">
                     <button
+                      className="text-left font-medium underline underline-offset-2"
                       onClick={async () => {
                         setError("");
                         setDetail(null);
@@ -293,11 +348,15 @@ export function LaunchAdmin() {
                     >
                       {p.name}
                     </button>
-                    <small>{p.email}</small>
+                    <span className="block text-xs text-neutral-600">
+                      {p.email}
+                    </span>
                   </td>
-                  <td>{p.welcomeCompleted ? "Completada" : "Pendiente"}</td>
+                  <td className="px-3 py-3">
+                    {p.welcomeCompleted ? "Completada" : "Pendiente"}
+                  </td>
                   {ACTIVITIES.map((a) => (
-                    <td key={a.id}>
+                    <td key={a.id} className="px-3 py-3">
                       {p.completed.includes(a.id)
                         ? "Completada"
                         : p.started.includes(a.id)
@@ -311,18 +370,20 @@ export function LaunchAdmin() {
           </table>
         </div>
         {!participants.length && (
-          <p className="reto-muted">Aún no hay participantes en esta página.</p>
+          <p className="text-sm text-neutral-600">
+            Aún no hay participantes en esta página.
+          </p>
         )}
-        <div className="reto-button-row">
+        <div className="flex flex-wrap gap-3">
           <button
-            className="reto-secondary"
+            className="btn btn-ghost disabled:opacity-50"
             disabled={page === 0}
             onClick={() => setPage((p) => p - 1)}
           >
             Anterior
           </button>
           <button
-            className="reto-secondary"
+            className="btn btn-ghost disabled:opacity-50"
             disabled={(page + 1) * 50 >= total}
             onClick={() => setPage((p) => p + 1)}
           >
@@ -331,17 +392,22 @@ export function LaunchAdmin() {
         </div>
       </section>
       {detail && (
-        <section className="reto-admin-card reto-admin-detail">
-          <h2>{detail.name}</h2>
-          <p>{detail.email}</p>
+        <section className="card space-y-4 break-words text-sm">
+          <div>
+            <h2 className="text-lg font-semibold">{detail.name}</h2>
+            <p className="text-neutral-600">{detail.email}</p>
+          </div>
           {ACTIVITIES.map((a) => {
             const response = detail.responses.find(
               (r) => r.activityId === a.id,
             );
             return (
-              <div key={a.id}>
-                <h2>{a.title}</h2>
-                <small>
+              <div
+                className="space-y-3 border-t border-neutral-200 pt-4"
+                key={a.id}
+              >
+                <h3 className="font-semibold">{a.title}</h3>
+                <small className="text-neutral-600">
                   {response?.completedAt
                     ? "Completada"
                     : response
@@ -350,8 +416,8 @@ export function LaunchAdmin() {
                 </small>
                 {a.questions.map((q) => (
                   <div key={q.id}>
-                    <strong>{q.title}</strong>
-                    <p>
+                    <strong className="font-medium">{q.title}</strong>
+                    <p className="mt-1 whitespace-pre-wrap text-neutral-600">
                       {answerText(response?.answers || {}, q.id) ||
                         "Sin respuesta"}
                     </p>

@@ -36,6 +36,39 @@
   border-bottom: 1px solid var(--reto-border);
   gap: 14px;
 }
+/* Its parent ends before the form so the bar scrolls away on arrival. */
+.rr-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-top: env(safe-area-inset-top);
+  margin-top: calc(-1 * env(safe-area-inset-top));
+  background: rgba(11, 11, 12, 0.94);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--reto-border);
+}
+.rr-sticky .rr-header {
+  gap: 24px;
+  border: 0;
+}
+.rr-sticky .reto-brand {
+  width: 90px;
+  height: 60px;
+}
+.rr-sticky .reto-brand img {
+  width: 90px;
+  height: 90px;
+  top: -15px;
+}
+.rr-sticky .rr-plain {
+  margin-left: auto;
+}
+.rr-access-short {
+  display: none;
+}
+.rr-plan .rr-cta {
+  margin-top: 10px;
+}
 .rr .rr-plain {
   display: inline-flex;
   align-items: center;
@@ -493,8 +526,11 @@
   width: 20px;
   height: 20px;
 }
+.rr-sticky ~ * :is(button, summary, a) {
+  scroll-margin-top: calc(96px + env(safe-area-inset-top));
+}
 .rr #inscripcion {
-  scroll-margin-top: 24px;
+  scroll-margin-top: calc(24px + env(safe-area-inset-top));
   outline: none;
 }
 .rr #inscripcion h2 {
@@ -611,6 +647,32 @@
     flex-wrap: wrap;
     gap: 2px 6px;
     padding: 4px 0;
+  }
+  .rr-sticky .rr-header {
+    gap: 2px 10px;
+    padding: 6px 0;
+  }
+  .rr-sticky .reto-brand {
+    width: 72px;
+    height: 48px;
+  }
+  .rr-sticky .reto-brand img {
+    width: 72px;
+    height: 72px;
+    top: -12px;
+  }
+  .rr-sticky .rr-header-cta {
+    padding: 10px 13px;
+    min-height: 44px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .rr-sticky .rr-access-short {
+    display: inline;
+  }
+  .rr-sticky .rr-access-label,
+  .rr-sticky .rr-plain svg {
+    display: none;
   }
   .rr-header .rr-preview {
     order: 3;
@@ -754,6 +816,9 @@
   }
 }
 @media (max-width: 380px) {
+  .rr-sticky .rr-header-cta svg {
+    display: none;
+  }
   .rr-phone {
     padding-inline: 12px;
   }
