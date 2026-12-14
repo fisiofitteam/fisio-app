@@ -22,16 +22,22 @@ Con una valoración publicada, **Abrir informe y PDF** permite grabar un Loom mo
 
 En los dos isométricos (PVC lift off y bumper hold), la IA propone tiempos de sostén, de altura sobre las orejas y de pérdida de posición o recolocación. La estabilidad se calcula a partir del tiempo de sostén y la pérdida de postura; los intervalos solapados se cuentan una sola vez. Un temblor no resta puntos. Si no se distingue la posición, el dato queda pendiente de revisión. Los cuatro movimientos específicos generan observaciones cualitativas; los nueve tests restantes se valoran manualmente. Las notas y el radar se calculan con el baremo del programa.
 
-El análisis empieza cuando lo pide un profesional con acceso a la ficha. Para preparar la propuesta se envían fotogramas a Anthropic, sin el audio, la URL privada ni la ficha del paciente. Las retiradas de permiso registradas se respetan. Los vídeos antiguos entregados para revisión manual sin habilitar la IA siguen siendo de revisión manual. El análisis admite vídeos que el navegador pueda decodificar de entre 0,5 y 60 segundos. El límite de subida sigue siendo de 1 GB.
+El análisis empieza cuando lo pide un profesional con acceso a la ficha. Para preparar la propuesta se envían fotogramas al proveedor configurado, sin el audio, la URL privada ni la ficha del paciente. Las retiradas de permiso registradas se respetan. Los vídeos antiguos entregados para revisión manual sin habilitar la IA siguen siendo de revisión manual. El análisis admite vídeos que el navegador pueda decodificar de entre 0,5 y 60 segundos. El límite de subida sigue siendo de 1 GB.
 
 En los borradores antiguos, un valor que mezclaba pérdidas de postura y temblores no se reutiliza como pérdida de postura: se conservan los demás tiempos y se revisa esa medición con el nuevo criterio. Los informes ya publicados conservan sus notas; el radar no compara la estabilidad entre metodologías diferentes.
 
 ## Despliegue
 
-El piloto usa las tablas de `scripts/migrations/20261111-shoulder-pilot.sql`, `scripts/migrations/20261111-shoulder-pilot-config.sql` y `scripts/migrations/20261111-shoulder-report-share.sql`, el almacén privado de valoraciones y el proveedor Anthropic existente (`ANTHROPIC_API_KEY`; opcional `SHOULDER_VIDEO_AI_MODEL`). Los pesos de cada asignación se fijan en la primera escritura para que su inicial y su retest utilicen los mismos. La mejora de revisión en lote no requiere variables nuevas.
+El piloto usa las tablas de `scripts/migrations/20261111-shoulder-pilot.sql`, `scripts/migrations/20261111-shoulder-pilot-config.sql` y `scripts/migrations/20261111-shoulder-report-share.sql`, el almacén privado de valoraciones y el proveedor anterior en ausencia de OPENAI_API_KEY (`ANTHROPIC_API_KEY`; opcional `SHOULDER_VIDEO_AI_MODEL`). Los pesos de cada asignación se fijan en la primera escritura para que su inicial y su retest utilicen los mismos. La mejora de revisión en lote no requiere variables nuevas.
 
 La generación de comentarios usa el proveedor existente; opcionalmente se puede seleccionar el modelo con `SHOULDER_NARRATIVE_AI_MODEL`. Pruebas específicas: `npx tsx scripts/test-shoulder-narrative.ts` y `npx tsx scripts/test-shoulder-report-share.ts`.
 
 Las pruebas `npx tsx scripts/test-shoulder-test-feedback.ts` y `npx tsx scripts/test-shoulder-feedback-report.tsx` cubren las sensaciones por test: escritura parcial, publicación y presentación de cambios entre semanas.
 
 Pruebas del baremo, del acceso y del análisis: `node scripts/test-shoulder-pilot.cjs`, `node scripts/test-shoulder-video-access.cjs`, `npx tsx scripts/test-shoulder-analysis-queue.ts` y `npx tsx scripts/test-shoulder-video.ts`. Esta última usa una imagen sintética, ffmpeg y un proveedor simulado; no necesita imágenes de pacientes ni credenciales.
+
+
+### GPT-6.3 Astra
+Al configurar OPENAI_API_KEY en el servidor y desplegar, el análisis de vídeo y la comparación de contacto usan OpenAI Responses con gpt-6.3-astra. Sin clave se conserva el flujo anterior. Si falla Astra, no se reenvían datos a otro proveedor. La redacción independiente del informe no cambia.
+
+El navegador decodifica los intervalos solicitados mediante video_read (client). Se envían imágenes, tiempos y dimensiones sin audio ni URL privada. store=false, historial cifrado con caducidad de diez minutos, máximo cinco consultas y cien fotogramas por intento. Los turnos sucesivos vuelven a incluir las imágenes previas. La facturación depende del uso. La revisión manual sigue siendo necesaria. Prueba aislada con ffmpeg y respuestas simuladas mediante node --import tsx scripts/test-shoulder-astra.ts.

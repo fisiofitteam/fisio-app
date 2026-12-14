@@ -1,3 +1,4 @@
+delete process.env.OPENAI_API_KEY; // Isolate legacy provider doubles.
 // Synthetic JPEG fixtures, read-only database doubles and a loopback provider only.
 // These tests verify transport/permissions; they do not establish visual accuracy.
 import assert from "node:assert/strict";
