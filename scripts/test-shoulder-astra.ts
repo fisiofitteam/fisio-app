@@ -32,6 +32,8 @@ async function main(){
     const first=await run(clip);
     assert(first.plans&&first.token);assert.equal(first.plans.length,24);
     assert.equal(calls[1].input.at(-1).output.has_audio,false);
+    assert.equal(calls[1].input.at(-1).output.source_fps,24);
+    assert.equal(calls[1].input.at(-1).status,undefined);
     const next=validateClip({...clip,token:first.token,images:first.plans.map(()=>jpeg)});
     await assert.rejects(run(next,"other"));
     await assert.rejects(run({...next,uploadedAt:"changed"}));
