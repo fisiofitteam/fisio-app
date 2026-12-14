@@ -136,7 +136,7 @@ function questionStats(q: Question, submissions: Answers[]) {
 export function buildMetrics(
   rows: Row[],
   visitors: number,
-  converted: number,
+  views: number,
   now: Date,
   filter?: ReadingFilter,
 ) {
@@ -198,7 +198,7 @@ export function buildMetrics(
   return {
     updatedAt: now.toISOString(),
     visitors,
-    converted,
+    views,
     total: rows.length,
     landing: rows.filter((r) => r.fromLanding).length,
     whatsapp: rows.filter((r) => r.whatsappClicked).length,

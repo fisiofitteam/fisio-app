@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireOrigin, readJson } from "@/lib/public-wod/server";
-import { CAMPAIGN, VISIT_VERSION } from "@/lib/launch/contracts";
+import { CAMPAIGN } from "@/lib/launch/contracts";
 import { buildMetrics, fields, movements } from "@/lib/launch/metrics";
 import { requireManager, failure, json } from "@/lib/launch/server";
 
@@ -45,15 +45,20 @@ export async function POST(req: NextRequest) {
           },
         },
       }),
-      prisma.launchVisit.groupBy({
-        by: ["converted"],
-        where: { campaignId: CAMPAIGN, consentVersion: VISIT_VERSION },
-        _count: { _all: true },
+      prisma.launchAudience.findUnique({
+        where: { campaignId: CAMPAIGN },
+        select: { views: true, visitors: true },
       }),
     ]);
-    const visitors = visits.reduce((total, row) => total + row._count._all, 0);
-    const converted = visits.find((v) => v.converted)?._count._all ?? 0;
-    return json(buildMetrics(rows, visitors, converted, new Date(), reading));
+    return json(
+      buildMetrics(
+        rows,
+        visits?.visitors ?? 0,
+        visits?.views ?? 0,
+        new Date(),
+        reading,
+      ),
+    );
   } catch (e) {
     return failure(e);
   }

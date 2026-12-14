@@ -39,3 +39,6 @@ CREATE TABLE IF NOT EXISTS "LaunchVisit" (
   "converted" BOOLEAN NOT NULL DEFAULT FALSE, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS "LaunchVisit_campaignId_converted_idx" ON "LaunchVisit"("campaignId", "converted");
+CREATE TABLE IF NOT EXISTS "LaunchAudience" (
+  "campaignId" TEXT PRIMARY KEY, "views" INTEGER NOT NULL DEFAULT 0, "visitors" INTEGER NOT NULL DEFAULT 0
+);

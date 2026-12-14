@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const CAMPAIGN = "recupera-enero-2027";
 export const CONSENT_VERSION = "recupera-2027-v1";
-export const VISIT_VERSION = "recupera-enero-2027-v1";
-export const VISIT_SECONDS = 60 * 86400;
+export const SEEN_COOKIE = "ff-recupera-2027-seen";
+export const AUDIENCE_END = "2027-02-01T00:00:00+01:00";
 export const TIMEZONE = "Europe/Madrid";
 export type Question = {
   id: string;

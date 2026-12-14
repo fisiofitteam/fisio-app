@@ -7,7 +7,8 @@ import {
   CLASS_DATE,
   DEFAULT_CONFIG,
   CAMPAIGN,
-  VISIT_VERSION,
+  SEEN_COOKIE,
+  AUDIENCE_END,
   isOpen,
   validateAnswers,
   videoSource,
@@ -32,6 +33,7 @@ const at = (date: string) => {
   clock = RealDate.parse(date);
 };
 const jar = new Map<string, string>();
+let requestHeaders = new Headers();
 const rates = new Map<string, any>();
 const messages: any[] = [];
 let serial = 0;
@@ -44,7 +46,6 @@ const rows: Record<string, Map<string, any>> = Object.fromEntries(
     "launchSession",
     "launchEnrollment",
     "launchResponse",
-    "launchVisit",
     "patient",
     "publicWodProfile",
   ].map((k) => [k, new Map()]),
@@ -70,7 +71,6 @@ const unique: Record<string, string[][]> = {
   launchSession: [["tokenHash"]],
   launchEnrollment: [["campaignId", "accountId"]],
   launchResponse: [["enrollmentId", "activityId"]],
-  launchVisit: [["id"]],
 };
 function checkUnique(model: string, data: any, id?: string) {
   for (const row of rows[model].values())
@@ -109,7 +109,6 @@ for (const model of Object.keys(rows))
         resetExpiresAt: null,
         welcomeCompletedAt: null,
         whatsappClicked: false,
-        converted: false,
         fromLanding: false,
         completedAt: null,
         ...data,
@@ -157,22 +156,29 @@ for (const model of Object.keys(rows))
       return { count: list.length };
     },
   };
-db.launchVisit.groupBy = async ({ where }: any) =>
-  [true, false].map((converted) => ({
-    converted,
-    _count: {
-      _all: [...rows.launchVisit.values()].filter(
-        (r) => r.converted === converted && matches(r, where),
-      ).length,
-    },
-  }));
-for (const model of ["launchEnrollment", "launchVisit"])
-  db[model].upsert = async ({ where, create, update }: any) => {
-    const row = await db[model].findUnique({ where });
-    return row
-      ? db[model].update({ where: { id: row.id }, data: update })
-      : db[model].create({ data: create });
-  };
+const counters = new Map<
+  string,
+  { campaignId: string; views: number; visitors: number }
+>();
+db.launchAudience = {
+  findUnique: async ({ where }: any) => counters.get(where.campaignId) ?? null,
+  upsert: async ({ where, create, update }: any) => {
+    const row = counters.get(where.campaignId);
+    if (!row) {
+      counters.set(where.campaignId, create);
+      return create;
+    }
+    row.views += update.views.increment;
+    row.visitors += update.visitors.increment;
+    return row;
+  },
+};
+db.launchEnrollment.upsert = async ({ where, create, update }: any) => {
+  const row = await db.launchEnrollment.findUnique({ where });
+  return row
+    ? db.launchEnrollment.update({ where: { id: row.id }, data: update })
+    : db.launchEnrollment.create({ data: create });
+};
 let config = {
   ...DEFAULT_CONFIG,
   activityVideos: { ...DEFAULT_CONFIG.activityVideos },
@@ -206,6 +212,7 @@ const original = (Module as any)._load;
 (Module as any)._load = function (name: string, ...args: any[]) {
   if (name === "next/headers")
     return {
+      headers: () => requestHeaders,
       cookies: () => ({
         get: (k: string) => (jar.has(k) ? { value: jar.get(k) } : undefined),
         has: (k: string) => jar.has(k),
@@ -254,14 +261,10 @@ const req = (
 async function main() {
   const access = await import("../app/api/reto-recupera/access/route");
   const activity = await import("../app/api/reto-recupera/activity/route");
-  const visit = await import("../app/api/reto-recupera/visit/route");
+  const { countLandingView } = await import("../lib/launch/visits");
   const report = await import("../app/api/launch-admin/metrics/route");
   const { defaultReading, buildMetrics } =
     await import("../lib/launch/metrics");
-  const { VISITOR_COOKIE } = await import("../lib/launch/visits");
-  const visitData = { consent: true, version: VISIT_VERSION };
-  const postVisit = (body: any = visitData) =>
-    visit.POST(req("/api/reto-recupera/visit", body));
   const stats = (b: any = {}) =>
     report.POST(req("/api/launch-admin/metrics", b));
   const session = await import("../app/api/reto-recupera/route");
@@ -281,12 +284,31 @@ async function main() {
     consent: true,
   };
   assert.equal((await postAccess(signup)).status, 403, "Closed registration");
-  assert.equal((await postVisit()).status, 200);
-  assert.equal(
-    rows.launchVisit.size,
-    0,
-    "No measurement with registration closed",
-  );
+  function loadDocument(
+    extra: Record<string, string> = {},
+    method = "GET",
+    enrolled = false,
+  ) {
+    const res = middleware(
+      new NextRequest(origin + "/reto-recupera/registro", {
+        method,
+        headers: {
+          accept: "text/html,application/xhtml+xml",
+          "user-agent": "Mozilla/5.0 (iPhone) Instagram 390.0",
+          "sec-fetch-dest": "document",
+          "x-recupera-document": "1",
+          ...extra,
+        },
+      }),
+    );
+    requestHeaders = new Headers({
+      "x-recupera-document":
+        res.headers.get("x-middleware-request-x-recupera-document") || "",
+    });
+    return countLandingView(config.registrationOpen, enrolled);
+  }
+  assert.equal(await loadDocument(), false);
+  assert.equal(counters.size, 0, "Closed registration");
   assert.equal((await stats()).status, 401);
   const { whatsappUrl: _, ...oldConfig } = config;
   assert.equal(configSchema.parse(oldConfig).whatsappUrl, "");
@@ -309,36 +331,80 @@ async function main() {
   assert.equal((await postActivity({ action: "whatsapp" })).status, 401);
   config.registrationOpen = true;
   actor = { role: "ceo", isManager: true };
-  assert.equal((await postVisit()).status, 200);
-  assert.equal(rows.launchVisit.size, 0, "Team visits excluded");
+  assert.equal(await loadDocument(), false);
+  assert.equal(counters.size, 0, "Team excluded");
   actor = null;
-  assert.equal((await postVisit({ ...visitData, consent: false })).status, 400);
+  for (const [k, v] of [
+    ["rsc", "1"],
+    ["next-router-prefetch", "1"],
+    ["x-middleware-prefetch", "1"],
+    ["purpose", "prefetch"],
+    ["sec-purpose", "prefetch;prerender"],
+    ["user-agent", "facebookexternalhit/1.1"],
+    ["user-agent", "WhatsApp/2.0"],
+    ["user-agent", "Googlebot/2.1"],
+    ["user-agent", "meta-externalagent/1.1"],
+    ["sec-fetch-dest", "image"],
+    ["accept", "text/x-component"],
+  ])
+    assert.equal(await loadDocument({ [k]: v }), false, k + " " + v);
+  assert.equal(await loadDocument({}, "HEAD"), false);
+  assert.equal(await loadDocument({}, "POST"), false);
+  assert.equal(counters.size, 0, "No automatic or internal traffic");
+  assert.equal(await loadDocument(), true);
+  assert.equal(jar.size, 0, "No visitor token issued");
+  assert.deepEqual(counters.get(CAMPAIGN), {
+    campaignId: CAMPAIGN,
+    views: 1,
+    visitors: 1,
+  });
+  jar.set(SEEN_COOKIE, "1");
+  assert.equal(await loadDocument(), false);
+  assert.equal(await loadDocument(), false);
+  assert.deepEqual(counters.get(CAMPAIGN), {
+    campaignId: CAMPAIGN,
+    views: 3,
+    visitors: 1,
+  });
+  jar.clear();
+  jar.set("ff-recupera-2027-choice", "v1.no");
+  assert.equal(await loadDocument(), false, "No marker after previous refusal");
+  jar.clear();
   assert.equal(
-    (await postVisit({ ...visitData, version: "invalid" })).status,
-    400,
+    await loadDocument({ "sec-fetch-dest": "" }),
+    true,
+    "Browser without fetch metadata",
   );
-  assert.equal(
-    (
-      await visit.POST(
-        req(
-          "/api/reto-recupera/visit",
-          visitData,
-          "POST",
-          "https://other.example",
-        ),
-      )
-    ).status,
-    403,
-  );
-  assert.equal(rows.launchVisit.size, 0);
-  assert.equal((await postVisit()).status, 200);
-  const visitor = jar.get(VISITOR_COOKIE)!;
-  assert(visitor);
-  await postVisit();
-  assert.equal(rows.launchVisit.size, 1, "Reloads count once");
-  const tracked = [...rows.launchVisit.values()][0];
-  assert(!JSON.stringify(tracked).includes(visitor));
-  assert.equal(tracked.converted, false);
+  assert.deepEqual(counters.get(CAMPAIGN), {
+    campaignId: CAMPAIGN,
+    views: 5,
+    visitors: 2,
+  });
+  const realUpsert = db.launchAudience.upsert;
+  db.launchAudience.upsert = async () => {
+    throw Error("offline");
+  };
+  const warn = console.warn;
+  let warnings = 0;
+  try {
+    console.warn = () => {
+      warnings++;
+    };
+    assert.equal(
+      await loadDocument(),
+      false,
+      "Counter failure does not break landing",
+    );
+    assert.equal(warnings, 1);
+  } finally {
+    db.launchAudience.upsert = realUpsert;
+    console.warn = warn;
+  }
+  counters.set("different-campaign", {
+    campaignId: "different-campaign",
+    views: 40,
+    visitors: 30,
+  });
 
   assert.equal((await postAccess(signup, "https://attacker.test")).status, 403);
   assert.equal((await postAccess({ ...signup, consent: false })).status, 400);
@@ -355,21 +421,14 @@ async function main() {
       (a: any) => !a.questions.length && !a.video && !a.response,
     ),
   );
-  assert.equal(tracked.converted, false);
-  assert.equal(
-    (await postAccess({ ...signup, landing: true, measure: true })).status,
-    201,
-  );
-  assert.equal(tracked.converted, true);
+  assert.equal((await postAccess({ ...signup, landing: true })).status, 201);
   assert.equal([...rows.launchEnrollment.values()][0].fromLanding, true);
-  jar.delete(VISITOR_COOKIE);
-  await postVisit();
-  assert.equal(
-    rows.launchVisit.size,
-    1,
-    "Enrolled accounts bypass measurement",
+  assert.equal(await loadDocument({}, "GET", true), false);
+  assert.deepEqual(
+    counters.get(CAMPAIGN),
+    { campaignId: CAMPAIGN, views: 5, visitors: 2 },
+    "Neither signup nor subsequent confirmation opens change the audience",
   );
-  jar.set(VISITOR_COOKIE, visitor);
   const keyOne = jar.get(server.COOKIE)!;
   const accountOne = [...rows.launchAccount.values()][0];
   assert.equal(accountOne.email, "one@example.test");
@@ -577,8 +636,9 @@ async function main() {
   assert.equal(before.landing, 1);
   assert.equal(before.whatsapp, 1);
   assert.equal(before.welcome, 1);
-  assert.equal(before.visitors, 1);
-  assert.equal(before.converted, 1);
+  assert.equal(before.visitors, 2);
+  assert.equal(before.views, 5);
+  assert(!("converted" in before));
   assert.equal(before.started, 1);
   assert.equal(before.activities[0].completed, 0);
   assert.equal(before.reading, null);
@@ -591,7 +651,7 @@ async function main() {
   );
   for (const secret of [
     keyOne,
-    visitor,
+    SEEN_COOKIE,
     accountOne.email,
     accountOne.name,
     invitation,
@@ -641,19 +701,6 @@ async function main() {
   assert.equal(classData.reading.total, 0);
   assert.equal(classData.activities[2].started, 0);
   actor = null;
-  jar.clear();
-  jar.set(VISITOR_COOKIE, visitor);
-  assert.equal(
-    (await visit.DELETE(req("/api/reto-recupera/visit", undefined, "DELETE")))
-      .status,
-    200,
-  );
-  assert.equal(rows.launchVisit.size, 0);
-  assert.equal(
-    rows.launchEnrollment.size,
-    3,
-    "Withdrawal preserves registrations",
-  );
   jar.clear();
   rates.clear();
   assert.equal(
@@ -765,10 +812,11 @@ async function main() {
   assert.equal(linked?.account?.patientId, "patient-one");
   assert.equal(linked?.account?.passwordHash, null);
   patientIdentity = null;
-  // A new cookie cannot turn an already existing enrollment into a fresh opt-in.
+  // A repeat enrollment must not change its original source.
   jar.clear();
-  await postVisit();
-  const newBrowser = [...rows.launchVisit.values()].at(-1)!;
+  const landingCount = () =>
+    [...rows.launchEnrollment.values()].filter((r) => r.fromLanding).length;
+  const previousLanding = landingCount();
   assert.equal(
     (
       await postAccess({
@@ -790,7 +838,7 @@ async function main() {
     ).status,
     200,
   );
-  assert.equal(newBrowser.converted, false);
+  assert.equal(landingCount(), previousLanding);
   jar.clear();
   rates.clear();
   assert.equal(
@@ -803,7 +851,11 @@ async function main() {
     ).status,
     201,
   );
-  assert.equal(newBrowser.converted, false);
+  assert.equal(
+    landingCount(),
+    previousLanding + 1,
+    "Signup counted independently of any marker",
+  );
   const sample = Array.from({ length: 105 }, (_, i) => ({
     whatsappClicked: i % 2 === 0,
     fromLanding: i < 90,
@@ -840,13 +892,16 @@ async function main() {
       },
     ],
   }));
-  const counts = buildMetrics(sample, 100, 37, new Date(), {
+  const counts = buildMetrics(sample, 100, 137, new Date(), {
     ...defaultReading,
     movement: "Dominadas",
     topic: "Dolor y molestias",
     search: "cuando",
     page: 1,
   });
+  assert.equal(counts.views, 137);
+  assert.equal(counts.visitors, 100);
+  assert.equal(counts.landing, 90);
   assert.equal(counts.group, 52);
   assert.equal(counts.total, 105);
   assert.equal(counts.activities[0].completed, 104);
@@ -890,7 +945,6 @@ async function main() {
     ),
   );
   for (const path of [
-    "/api/reto-recupera/visit",
     "/reto-recupera/registro",
     "/reto-recupera/registro/og",
   ]) {
@@ -940,8 +994,15 @@ async function main() {
   assert.throws(() =>
     configSchema.parse({ ...config, liveUrl: "javascript:alert(1)" }),
   );
+  at(AUDIENCE_END);
+  assert.equal(await loadDocument(), false);
+  assert.deepEqual(counters.get(CAMPAIGN), {
+    campaignId: CAMPAIGN,
+    views: 5,
+    visitors: 2,
+  });
   console.log(
-    "Launch: opt-in, withdrawal, movement filters, class topics, pagination, aggregate privacy, account reuse, consent, session isolation/reset, release boundaries, catch-up, validation, concurrent saves, summary privacy and staff permissions passed.",
+    "Launch: aggregate views, deduplication, source attribution, bot filtering, movement filters, class topics, pagination, aggregate privacy, account reuse, consent, session isolation/reset, release boundaries, catch-up, validation, concurrent saves, summary privacy and staff permissions passed.",
   );
 }
 main()

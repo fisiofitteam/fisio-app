@@ -25,12 +25,12 @@ import {
   failure,
   LaunchError,
 } from "@/lib/launch/server";
-import { markConversion } from "@/lib/launch/visits";
 import { sendLaunchReset } from "@/lib/launch/email";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const originFields = {
   landing: z.boolean().optional(),
+  // Accept older cached forms without using their former tracking preference.
   measure: z.boolean().optional(),
 };
 const schema = z.discriminatedUnion("action", [
@@ -168,14 +168,13 @@ export async function POST(req: NextRequest) {
           "No se puede crear otra cuenta con este email. Prueba «Ya tengo cuenta» o recupera tu acceso.",
         );
       const passwordHash = await hashPassword(input.password);
-      const { token, created } = await prisma.$transaction(async (tx) => {
+      const token = await prisma.$transaction(async (tx) => {
         const account = await tx.launchAccount.create({
           data: { name: input.name, email: input.email, passwordHash },
         });
-        const created = await enroll(tx, account.id, input.landing === true);
-        return { token: await makeSession(tx, account.id), created };
+        await enroll(tx, account.id, input.landing === true);
+        return makeSession(tx, account.id);
       });
-      if (created && input.landing && input.measure) await markConversion();
       setCookie(token);
       return json({ ok: true }, 201);
     }
@@ -187,7 +186,7 @@ export async function POST(req: NextRequest) {
           403,
           "Las inscripciones todavía no están abiertas.",
         );
-      const { token, created } = await prisma.$transaction(async (tx) => {
+      const token = await prisma.$transaction(async (tx) => {
         const account =
           identity.account ||
           (await tx.launchAccount.create({
@@ -198,10 +197,9 @@ export async function POST(req: NextRequest) {
               wodProfileId: identity.wodProfileId,
             },
           }));
-        const created = await enroll(tx, account.id, input.landing === true);
-        return { token: await makeSession(tx, account.id), created };
+        await enroll(tx, account.id, input.landing === true);
+        return makeSession(tx, account.id);
       });
-      if (created && input.landing && input.measure) await markConversion();
       setCookie(token);
       return json({ ok: true });
     }
