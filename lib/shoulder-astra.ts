@@ -39,10 +39,6 @@ async function respond(input:Item[],instructions:string,schema:Item,video:boolea
       ...(video?{include:["reasoning.encrypted_content"],tools:[{type:"video_read",execution:"client"}]}:{})})
   }).catch(()=>{throw unavailable()});
   if(!response.ok){
-    if(process.env.VERCEL_GIT_COMMIT_MESSAGE?.includes("[astra-check-131]") && process.env.ASTRA_SYNTHETIC_PROBE==="true"){
-      const error=(await response.json().catch(()=>null))?.error;
-      console.warn("ASTRA_HTTP",response.status,String(error?.code).slice(0,40),String(error?.param).slice(0,70),String(error?.message).slice(0,300),input[input.length-1]?.type);
-    }
     throw new VideoError(502,response.status===429?"OpenAI ha alcanzado su límite de uso. Revisa la cuota antes de repetir.":response.status===401||response.status===403||response.status===404?"Comprueba la clave de OpenAI y el acceso a GPT-6.3 Astra.":unavailable().message);
   }
   const r=await response.json().catch(()=>null);
