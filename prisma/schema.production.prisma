@@ -4754,7 +4754,18 @@ model LaunchSession {
   @@index([expiresAt])
 }
 
+// One optional visit per browser and campaign, with no account or response key.
+model LaunchVisit {
+  id             String   @id
+  campaignId     String
+  consentVersion String
+  converted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  @@index([campaignId, converted])
+}
+
 model LaunchEnrollment {
+  fromLanding        Boolean @default(false)
   id                 String @id @default(cuid())
   campaignId         String
   accountId          String

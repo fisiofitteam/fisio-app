@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     await requireManager();
+    if (req.nextUrl.searchParams.get("config") === "1")
+      return json({ config: await getConfig() });
     const id = req.nextUrl.searchParams.get("id");
     if (id) {
       const row = await prisma.launchEnrollment.findFirst({

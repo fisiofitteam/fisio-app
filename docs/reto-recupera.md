@@ -32,6 +32,15 @@ Las fechas incluyen el desplazamiento UTC explícito del invierno peninsular. El
 
 El panel cuenta los inscritos que han pulsado la invitación al menos una vez, incluso si lo han hecho en varias pantallas. El clic se registra en segundo plano y puede perderse si falla la red. No mide altas en WhatsApp.
 
+## Métricas y preparación de la clase
+
+- «Métricas» muestra la campaña completa. Para el opt-in dividimos navegadores que completaron el formulario entre navegadores que aceptaron la medición y visitaron la página con la inscripción abierta. Las recargas cuentan una vez y las vistas previas, el equipo con sesión y los accesos ya inscritos quedan fuera. Sin visitas medidas se muestra un guion. Distintos navegadores, borrar cookies o un fallo de conexión pueden cambiar la cobertura.
+- Al crear una inscripción se registra si llegó por el formulario de la landing, también al reutilizar una cuenta. Es independiente del consentimiento opcional. Con este permiso guardamos el identificador aleatorio del navegador en una cookie propia de 60 días y su hash en una tabla separada, sin clave de cuenta. Retirar el permiso desde las preferencias de la landing elimina esa visita y conserva la inscripción.
+- La participación usa todos los inscritos. La primera respuesta guardada cuenta como inicio y la última versión marca si se completó la actividad. Editar y dejar un borrador vuelve a situarla en curso. Una actividad futura aparece pendiente de apertura.
+- «Preparar la clase» en `/fisio/contenido/lanzamiento?vista=clase` analiza actividades completadas. El filtro por movimiento requiere que esté completada la primera. Cada porcentaje se calcula sobre quienes respondieron esa pregunta. Una pregunta de selección múltiple puede superar el 100 % al sumar opciones.
+- Las preguntas del jueves se agrupan por palabras clave, con posibles coincidencias en varios temas. El buscador ignora tildes y mayúsculas. Se pueden consultar otras respuestas abiertas y los campos «Otro». La lectura devuelve ocho textos cada vez, sin identificadores de cuenta. El contenido puede incluir referencias personales. El equipo debe utilizarlo para preparar ejemplos, sin proyectar las respuestas originales.
+- Configuración y participantes se mantienen en sus pestañas. El panel de métricas no solicita la lista de nombres ni los textos.
+
 ## Cuentas, datos y permisos
 
 - Las cuentas nuevas tienen email y contraseña (mínimo 12 caracteres), sesión de 90 días con token aleatorio hasheado, recuperación de contraseña y consentimiento explícito para las respuestas de salud.
@@ -44,7 +53,7 @@ El panel cuenta los inscritos que han pulsado la invitación al menos una vez, i
 
 ## Despliegue
 
-`npm run build:prod` incluye `test:launch` y la migración aditiva `scripts/sql/launch-recupera.sql`. La migración solo se ejecuta en Vercel production. Crea cuatro tablas y añade la marca de clic en WhatsApp a LaunchEnrollment.
+`npm run build:prod` incluye `test:launch` y la migración aditiva `scripts/sql/launch-recupera.sql`. La migración solo se ejecuta en Vercel production. Crea las tablas del reto, incluida LaunchVisit para la medición opcional, y añade el origen del registro y la marca del clic en WhatsApp a LaunchEnrollment.
 
 La configuración se guarda en `LandingConfig`, clave `launch-recupera-2027`. El identificador de campaña es `recupera-enero-2027`. No se reutiliza el identificador de una edición que ya tenga participantes para otra campaña.
 

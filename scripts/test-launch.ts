@@ -7,6 +7,7 @@ import {
   CLASS_DATE,
   DEFAULT_CONFIG,
   CAMPAIGN,
+  VISIT_VERSION,
   isOpen,
   validateAnswers,
   videoSource,
@@ -43,6 +44,7 @@ const rows: Record<string, Map<string, any>> = Object.fromEntries(
     "launchSession",
     "launchEnrollment",
     "launchResponse",
+    "launchVisit",
     "patient",
     "publicWodProfile",
   ].map((k) => [k, new Map()]),
@@ -68,6 +70,7 @@ const unique: Record<string, string[][]> = {
   launchSession: [["tokenHash"]],
   launchEnrollment: [["campaignId", "accountId"]],
   launchResponse: [["enrollmentId", "activityId"]],
+  launchVisit: [["id"]],
 };
 function checkUnique(model: string, data: any, id?: string) {
   for (const row of rows[model].values())
@@ -106,6 +109,8 @@ for (const model of Object.keys(rows))
         resetExpiresAt: null,
         welcomeCompletedAt: null,
         whatsappClicked: false,
+        converted: false,
+        fromLanding: false,
         completedAt: null,
         ...data,
       };
@@ -124,11 +129,11 @@ for (const model of Object.keys(rows))
         [...rows[model].values()].find((r) => matches(r, where)),
         include,
       ),
-    findMany: async ({ where, include, skip = 0, take = 1000 }: any) =>
+    findMany: async ({ where, select, include, skip = 0, take = 1000 }: any) =>
       [...rows[model].values()]
         .filter((r) => matches(r, where))
         .slice(skip, skip + take)
-        .map((r) => expand(model, r, include)),
+        .map((r) => expand(model, r, include || select)),
     count: async ({ where }: any) =>
       [...rows[model].values()].filter((r) => matches(r, where)).length,
     update: async ({ where, data }: any) => {
@@ -152,7 +157,16 @@ for (const model of Object.keys(rows))
       return { count: list.length };
     },
   };
-for (const model of ["launchEnrollment"])
+db.launchVisit.groupBy = async ({ where }: any) =>
+  [true, false].map((converted) => ({
+    converted,
+    _count: {
+      _all: [...rows.launchVisit.values()].filter(
+        (r) => r.converted === converted && matches(r, where),
+      ).length,
+    },
+  }));
+for (const model of ["launchEnrollment", "launchVisit"])
   db[model].upsert = async ({ where, create, update }: any) => {
     const row = await db[model].findUnique({ where });
     return row
@@ -240,6 +254,16 @@ const req = (
 async function main() {
   const access = await import("../app/api/reto-recupera/access/route");
   const activity = await import("../app/api/reto-recupera/activity/route");
+  const visit = await import("../app/api/reto-recupera/visit/route");
+  const report = await import("../app/api/launch-admin/metrics/route");
+  const { defaultReading, buildMetrics } =
+    await import("../lib/launch/metrics");
+  const { VISITOR_COOKIE } = await import("../lib/launch/visits");
+  const visitData = { consent: true, version: VISIT_VERSION };
+  const postVisit = (body: any = visitData) =>
+    visit.POST(req("/api/reto-recupera/visit", body));
+  const stats = (b: any = {}) =>
+    report.POST(req("/api/launch-admin/metrics", b));
   const session = await import("../app/api/reto-recupera/route");
   const admin = await import("../app/api/launch-admin/route");
   const server = await import("../lib/launch/server");
@@ -257,6 +281,13 @@ async function main() {
     consent: true,
   };
   assert.equal((await postAccess(signup)).status, 403, "Closed registration");
+  assert.equal((await postVisit()).status, 200);
+  assert.equal(
+    rows.launchVisit.size,
+    0,
+    "No measurement with registration closed",
+  );
+  assert.equal((await stats()).status, 401);
   const { whatsappUrl: _, ...oldConfig } = config;
   assert.equal(configSchema.parse(oldConfig).whatsappUrl, "");
   const invitation =
@@ -277,6 +308,38 @@ async function main() {
   config.whatsappUrl = invitation;
   assert.equal((await postActivity({ action: "whatsapp" })).status, 401);
   config.registrationOpen = true;
+  actor = { role: "ceo", isManager: true };
+  assert.equal((await postVisit()).status, 200);
+  assert.equal(rows.launchVisit.size, 0, "Team visits excluded");
+  actor = null;
+  assert.equal((await postVisit({ ...visitData, consent: false })).status, 400);
+  assert.equal(
+    (await postVisit({ ...visitData, version: "invalid" })).status,
+    400,
+  );
+  assert.equal(
+    (
+      await visit.POST(
+        req(
+          "/api/reto-recupera/visit",
+          visitData,
+          "POST",
+          "https://other.example",
+        ),
+      )
+    ).status,
+    403,
+  );
+  assert.equal(rows.launchVisit.size, 0);
+  assert.equal((await postVisit()).status, 200);
+  const visitor = jar.get(VISITOR_COOKIE)!;
+  assert(visitor);
+  await postVisit();
+  assert.equal(rows.launchVisit.size, 1, "Reloads count once");
+  const tracked = [...rows.launchVisit.values()][0];
+  assert(!JSON.stringify(tracked).includes(visitor));
+  assert.equal(tracked.converted, false);
+
   assert.equal((await postAccess(signup, "https://attacker.test")).status, 403);
   assert.equal((await postAccess({ ...signup, consent: false })).status, 400);
   assert.equal(
@@ -292,7 +355,21 @@ async function main() {
       (a: any) => !a.questions.length && !a.video && !a.response,
     ),
   );
-  assert.equal((await postAccess(signup)).status, 201);
+  assert.equal(tracked.converted, false);
+  assert.equal(
+    (await postAccess({ ...signup, landing: true, measure: true })).status,
+    201,
+  );
+  assert.equal(tracked.converted, true);
+  assert.equal([...rows.launchEnrollment.values()][0].fromLanding, true);
+  jar.delete(VISITOR_COOKIE);
+  await postVisit();
+  assert.equal(
+    rows.launchVisit.size,
+    1,
+    "Enrolled accounts bypass measurement",
+  );
+  jar.set(VISITOR_COOKIE, visitor);
   const keyOne = jar.get(server.COOKIE)!;
   const accountOne = [...rows.launchAccount.values()][0];
   assert.equal(accountOne.email, "one@example.test");
@@ -468,6 +545,7 @@ async function main() {
     401,
   );
   actor = { role: "setter", isManager: false };
+  assert.equal((await stats()).status, 403);
   assert.equal(
     (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
     403,
@@ -477,6 +555,51 @@ async function main() {
     403,
   );
   actor = { role: "head_success", isManager: true };
+  const subset = await (
+    await admin.GET(req("/api/launch-admin?config=1", undefined, "GET"))
+  ).json();
+  assert.deepEqual(Object.keys(subset), ["config"]);
+  assert.equal(
+    (await stats({ reading: { ...defaultReading, field: "passwordHash" } }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await report.POST(
+        req("/api/launch-admin/metrics", {}, "POST", "https://other.example"),
+      )
+    ).status,
+    403,
+  );
+  const before = await (await stats()).json();
+  assert.equal(before.total, 2);
+  assert.equal(before.landing, 1);
+  assert.equal(before.whatsapp, 1);
+  assert.equal(before.welcome, 1);
+  assert.equal(before.visitors, 1);
+  assert.equal(before.converted, 1);
+  assert.equal(before.started, 1);
+  assert.equal(before.activities[0].completed, 0);
+  assert.equal(before.reading, null);
+  assert.equal(before.activities[0].questions.length, 0);
+  const partial = await (await stats({ reading: defaultReading })).json();
+  assert.equal(
+    partial.activities[0].questions[0].answered,
+    0,
+    "Draft excluded",
+  );
+  for (const secret of [
+    keyOne,
+    visitor,
+    accountOne.email,
+    accountOne.name,
+    invitation,
+    "answersJson",
+    "passwordHash",
+  ])
+    assert(!JSON.stringify(partial).includes(secret));
+
   assert.equal(
     (await (await admin.GET(req("/api/launch-admin", undefined, "GET"))).json())
       .whatsappClicks,
@@ -505,7 +628,32 @@ async function main() {
     404,
     "Campaign boundary",
   );
+  await db.launchResponse.create({
+    data: {
+      enrollmentId: alien.id,
+      activityId: ACTIVITIES[2].id,
+      completedAt: new Date(),
+      answersJson: JSON.stringify({ classQuestion: "Alien campaign" }),
+    },
+  });
+  const classData = await (await stats({ reading: defaultReading })).json();
+  assert.equal(classData.total, 2);
+  assert.equal(classData.reading.total, 0);
+  assert.equal(classData.activities[2].started, 0);
   actor = null;
+  jar.clear();
+  jar.set(VISITOR_COOKIE, visitor);
+  assert.equal(
+    (await visit.DELETE(req("/api/reto-recupera/visit", undefined, "DELETE")))
+      .status,
+    200,
+  );
+  assert.equal(rows.launchVisit.size, 0);
+  assert.equal(
+    rows.launchEnrollment.size,
+    3,
+    "Withdrawal preserves registrations",
+  );
   jar.clear();
   rates.clear();
   assert.equal(
@@ -617,7 +765,132 @@ async function main() {
   assert.equal(linked?.account?.patientId, "patient-one");
   assert.equal(linked?.account?.passwordHash, null);
   patientIdentity = null;
+  // A new cookie cannot turn an already existing enrollment into a fresh opt-in.
+  jar.clear();
+  await postVisit();
+  const newBrowser = [...rows.launchVisit.values()].at(-1)!;
+  assert.equal(
+    (
+      await postAccess({
+        action: "login",
+        email: "wod@example.test",
+        password: signup.password,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await postAccess({
+        action: "enroll",
+        consent: true,
+        landing: true,
+        measure: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(newBrowser.converted, false);
+  jar.clear();
+  rates.clear();
+  assert.equal(
+    (
+      await postAccess({
+        ...signup,
+        email: "nometric@example.test",
+        landing: true,
+      })
+    ).status,
+    201,
+  );
+  assert.equal(newBrowser.converted, false);
+  const sample = Array.from({ length: 105 }, (_, i) => ({
+    whatsappClicked: i % 2 === 0,
+    fromLanding: i < 90,
+    welcomeCompletedAt: i < 85 ? new Date() : null,
+    responses: [
+      {
+        activityId: ACTIVITIES[0].id,
+        completedAt: i === 104 ? null : new Date(),
+        answersJson: JSON.stringify({
+          ...full,
+          movement: i % 2 === 0 ? "Snatch" : "Dominadas",
+          obstacles: ["Organizarme", "Saber qué hacer"],
+          movementOther: "Discarded",
+        }),
+      },
+      {
+        activityId: ACTIVITIES[1].id,
+        completedAt: i < 51 ? new Date() : null,
+        answersJson: JSON.stringify({
+          situation: "Situación " + i,
+          miss: "Otra cosa",
+          missOther: "Otro texto",
+        }),
+      },
+      {
+        activityId: ACTIVITIES[2].id,
+        completedAt: i < 49 ? new Date() : null,
+        answersJson: JSON.stringify({
+          classQuestion:
+            "¿Cuándo subo el peso si me duele? " +
+            i +
+            " test@example.test +34 666 111 000",
+        }),
+      },
+    ],
+  }));
+  const counts = buildMetrics(sample, 100, 37, new Date(), {
+    ...defaultReading,
+    movement: "Dominadas",
+    topic: "Dolor y molestias",
+    search: "cuando",
+    page: 1,
+  });
+  assert.equal(counts.group, 52);
+  assert.equal(counts.total, 105);
+  assert.equal(counts.activities[0].completed, 104);
+  assert.equal(counts.allDone, 49);
+  assert.equal(counts.activities[0].submissions, 52);
+  const multi = counts.activities[0].questions.find(
+    (q) => q.id === "obstacles",
+  )!;
+  assert.equal(multi.answered, 52);
+  assert.deepEqual(
+    multi.options.slice(0, 2).map((o) => o.count),
+    [52, 52],
+  );
+  assert.equal(counts.reading?.matched, 24);
+  assert.equal(counts.reading?.items.length, 8);
+  assert.equal(counts.reading?.page, 1);
+  assert(
+    counts.reading?.topics.some(
+      (t) => t.label === "Peso y carga" && t.count === 24,
+    ),
+  );
+  assert(!JSON.stringify(counts).includes("test@example.test"));
+  assert(!JSON.stringify(counts).includes("666 111"));
+  assert.equal(
+    buildMetrics(sample, 0, 0, new Date(), {
+      ...defaultReading,
+      field: "movementOther",
+    }).reading?.total,
+    0,
+  );
+  assert.equal(
+    buildMetrics(sample, 0, 0, new Date(), {
+      ...defaultReading,
+      field: "missOther",
+    }).reading?.total,
+    51,
+  );
+  assert(
+    buildMetrics([], 0, 0, new RealDate("2026-12-01")).activities.every(
+      (a) => a.locked,
+    ),
+  );
   for (const path of [
+    "/api/reto-recupera/visit",
     "/reto-recupera/registro",
     "/reto-recupera/registro/og",
   ]) {
@@ -668,7 +941,7 @@ async function main() {
     configSchema.parse({ ...config, liveUrl: "javascript:alert(1)" }),
   );
   console.log(
-    "Launch: account reuse, consent, session isolation/reset, release boundaries, catch-up, validation, concurrent saves, summary privacy and staff permissions passed.",
+    "Launch: opt-in, withdrawal, movement filters, class topics, pagination, aggregate privacy, account reuse, consent, session isolation/reset, release boundaries, catch-up, validation, concurrent saves, summary privacy and staff permissions passed.",
   );
 }
 main()

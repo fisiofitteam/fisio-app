@@ -48,7 +48,7 @@ export function middleware(req: NextRequest) {
 
   // Public launch shell. Each data handler checks the account and enrollment;
   // staff preview and launch-admin deliberately stay outside this allowlist.
-  if (["/reto-recupera", "/reto-recupera/registro", "/reto-recupera/registro/og", "/reto-recupera/privacidad", "/api/reto-recupera", "/api/reto-recupera/access", "/api/reto-recupera/activity"].includes(pathname.replace(/\/$/, ""))) {
+  if (["/reto-recupera", "/reto-recupera/registro", "/reto-recupera/registro/og", "/reto-recupera/privacidad", "/api/reto-recupera", "/api/reto-recupera/visit", "/api/reto-recupera/access", "/api/reto-recupera/activity"].includes(pathname.replace(/\/$/, ""))) {
     const res = NextResponse.next();
     res.headers.set("Cache-Control", "private, no-store, max-age=0");
     res.headers.set("Referrer-Policy", "no-referrer");
