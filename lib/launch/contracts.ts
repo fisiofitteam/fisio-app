@@ -240,9 +240,23 @@ const httpsUrl = z
       return false;
     }
   });
+// Only direct group invitations can be used as the post-registration destination.
+export const whatsAppInvite = z
+  .string()
+  .trim()
+  .max(512)
+  .refine(
+    (value) =>
+      !value ||
+      /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,64}\/?(?:\?[A-Za-z0-9_.=&%-]+)?$/.test(
+        value,
+      ),
+    "Pega el enlace de invitación del grupo de WhatsApp del reto.",
+  );
 export const configSchema = z
   .object({
     registrationOpen: z.boolean(),
+    whatsappUrl: whatsAppInvite.default(""),
     welcomeVideo: videoUrl,
     activityVideos: z
       .object({
@@ -257,6 +271,7 @@ export const configSchema = z
 export type LaunchConfig = z.infer<typeof configSchema>;
 export const DEFAULT_CONFIG: LaunchConfig = {
   registrationOpen: false,
+  whatsappUrl: "",
   welcomeVideo: "",
   activityVideos: { "punto-partida": "", "echas-menos": "", "vuelta-box": "" },
   liveUrl: "",
@@ -288,6 +303,7 @@ export type ActivityDTO = Omit<Activity, "questions"> & {
 export type LaunchState = {
   now: string;
   registrationOpen: boolean;
+  whatsappUrl: string;
   identity: { name: string } | null;
   enrolled: boolean;
   welcomeCompleted: boolean;

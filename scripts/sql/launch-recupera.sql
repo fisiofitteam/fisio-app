@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS "LaunchEnrollment" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "LaunchEnrollment_campaignId_accountId_key" ON "LaunchEnrollment"("campaignId", "accountId");
 CREATE INDEX IF NOT EXISTS "LaunchEnrollment_campaignId_createdAt_idx" ON "LaunchEnrollment"("campaignId", "createdAt");
+ALTER TABLE "LaunchEnrollment" ADD COLUMN IF NOT EXISTS "whatsappClicked" BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS "LaunchResponse" (
   "id" TEXT PRIMARY KEY, "enrollmentId" TEXT NOT NULL REFERENCES "LaunchEnrollment"("id") ON DELETE CASCADE,
   "activityId" TEXT NOT NULL, "answersJson" TEXT NOT NULL DEFAULT '{}', "step" INTEGER NOT NULL DEFAULT 0,

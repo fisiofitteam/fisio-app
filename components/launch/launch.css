@@ -405,6 +405,36 @@
 .reto-secondary:hover {
   background: #292b2e;
 }
+.reto-app .reto-whatsapp {
+  background: #42da86;
+  border-color: #42da86;
+  color: #042414;
+  min-height: 54px;
+}
+.reto-whatsapp svg {
+  flex: none;
+}
+.reto-group-reminder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 20px;
+  background: var(--reto-panel);
+  border: 1px solid var(--reto-border);
+  border-radius: 16px;
+  margin-bottom: 22px;
+}
+.reto-group-reminder > div {
+  flex: 1 1 270px;
+}
+.reto-group-reminder p {
+  color: var(--muted);
+  font-size: 14px;
+}
+.reto-group-reminder a {
+  flex: 1 1 260px;
+}
 .reto-welcome-bottom {
   display: flex;
   gap: 24px;

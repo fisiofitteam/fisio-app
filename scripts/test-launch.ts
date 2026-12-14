@@ -105,6 +105,7 @@ for (const model of Object.keys(rows))
         resetHash: null,
         resetExpiresAt: null,
         welcomeCompletedAt: null,
+        whatsappClicked: false,
         completedAt: null,
         ...data,
       };
@@ -256,6 +257,25 @@ async function main() {
     consent: true,
   };
   assert.equal((await postAccess(signup)).status, 403, "Closed registration");
+  const { whatsappUrl: _, ...oldConfig } = config;
+  assert.equal(configSchema.parse(oldConfig).whatsappUrl, "");
+  const invitation =
+    "https://chat.whatsapp.com/ExampleGroupInvite2027?mode=ac_t";
+  assert.equal(
+    configSchema.parse({ ...config, whatsappUrl: invitation }).whatsappUrl,
+    invitation,
+  );
+  for (const bad of [
+    "https://chat.whatsapp.com.example.test/fake",
+    "https://chat.whatsapp.com@other.test/ExampleGroupInvite2027",
+    "https://wa.me/123",
+    "javascript:alert(1)",
+    "https://chat.whatsapp.com/",
+  ]) {
+    assert(!configSchema.safeParse({ ...config, whatsappUrl: bad }).success);
+  }
+  config.whatsappUrl = invitation;
+  assert.equal((await postActivity({ action: "whatsapp" })).status, 401);
   config.registrationOpen = true;
   assert.equal((await postAccess(signup, "https://attacker.test")).status, 403);
   assert.equal((await postAccess({ ...signup, consent: false })).status, 400);
@@ -266,6 +286,7 @@ async function main() {
   assert.equal((await postActivity({ action: "welcome" })).status, 401);
   let anon = await (await session.GET()).json();
   assert(!anon.enrolled);
+  assert(!JSON.stringify(anon).includes(invitation));
   assert(
     anon.activities.every(
       (a: any) => !a.questions.length && !a.video && !a.response,
@@ -278,6 +299,16 @@ async function main() {
   assert.notEqual(accountOne.passwordHash, signup.password);
   let state = await (await session.GET()).json();
   assert(state.enrolled);
+  assert.equal(state.whatsappUrl, invitation);
+  config.whatsappUrl = "";
+  assert.equal((await postActivity({ action: "whatsapp" })).status, 409);
+  config.whatsappUrl = invitation;
+  for (let i = 0; i < 2; i++)
+    assert.equal((await postActivity({ action: "whatsapp" })).status, 200);
+  assert.equal(
+    (await session.GET().then((r) => r.json())).welcomeCompleted,
+    false,
+  );
   assert(state.activities.every((a: any) => a.locked));
   assert(!JSON.stringify(state).includes(accountOne.passwordHash));
   assert(!JSON.stringify(state).includes(keyOne));
@@ -447,6 +478,11 @@ async function main() {
   );
   actor = { role: "head_success", isManager: true };
   assert.equal(
+    (await (await admin.GET(req("/api/launch-admin", undefined, "GET"))).json())
+      .whatsappClicks,
+    1,
+  );
+  assert.equal(
     (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
     200,
   );
@@ -581,6 +617,18 @@ async function main() {
   assert.equal(linked?.account?.patientId, "patient-one");
   assert.equal(linked?.account?.passwordHash, null);
   patientIdentity = null;
+  for (const path of [
+    "/reto-recupera/registro",
+    "/reto-recupera/registro/og",
+  ]) {
+    const response = middleware(req(path, undefined, "GET"));
+    assert.equal(response.headers.get("x-middleware-next"), "1");
+    assert.match(response.headers.get("cache-control") || "", /no-store/);
+  }
+  assert.equal(
+    middleware(req("/reto-recupera/preview/registro", undefined, "GET")).status,
+    307,
+  );
   assert.equal(
     middleware(req("/api/reto-recupera/activity", save)).headers.get(
       "x-middleware-next",

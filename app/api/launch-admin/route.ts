@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       0,
       Math.min(10000, Number(req.nextUrl.searchParams.get("page")) || 0),
     );
-    const [config, rows, total] = await Promise.all([
+    const [config, rows, total, whatsappClicks] = await Promise.all([
       getConfig(),
       prisma.launchEnrollment.findMany({
         where: { campaignId: CAMPAIGN },
@@ -52,10 +52,14 @@ export async function GET(req: NextRequest) {
         },
       }),
       prisma.launchEnrollment.count({ where: { campaignId: CAMPAIGN } }),
+      prisma.launchEnrollment.count({
+        where: { campaignId: CAMPAIGN, whatsappClicked: true },
+      }),
     ]);
     return json({
       config,
       total,
+      whatsappClicks,
       participants: rows.map((r) => ({
         id: r.id,
         name: r.account.name,

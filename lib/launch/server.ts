@@ -182,6 +182,7 @@ export function stateDTO(
   return {
     now: now.toISOString(),
     registrationOpen: config.registrationOpen,
+    whatsappUrl: enrolled ? config.whatsappUrl : "",
     identity,
     enrolled,
     welcomeCompleted,

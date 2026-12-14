@@ -39,36 +39,8 @@ import {
 } from "@/lib/launch/contracts";
 import "./launch.css";
 
-export async function launchRequest(
-  url: string,
-  body?: unknown,
-  method = "POST",
-) {
-  const res = await fetch(url, {
-    method: body === undefined ? "GET" : method,
-    cache: "no-store",
-    ...(body === undefined
-      ? {}
-      : {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-  });
-  let data;
-  try {
-    data = await res.json();
-  } catch {
-    throw new Error(
-      "No hemos podido conectar. Comprueba tu conexión y vuelve a intentarlo.",
-    );
-  }
-  if (!res.ok)
-    throw Object.assign(
-      new Error(data.error || "No hemos podido guardar. Inténtalo otra vez."),
-      { status: res.status },
-    );
-  return data;
-}
+import { launchRequest } from "./request";
+import { RegistrationForm, WhatsAppButton } from "./RegistrationForm";
 function VideoSlot({ url, title }: { url: string; title: string }) {
   const [playing, setPlaying] = useState(false);
   useEffect(() => setPlaying(false), [url]);
@@ -122,56 +94,6 @@ function Access({
   state: LaunchState;
   onEntered: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<
-    "register" | "login" | "request-reset" | "reset"
-  >("register");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const [key, setKey] = useState("");
-  useEffect(() => {
-    const hash = new URLSearchParams(location.hash.slice(1));
-    const value = hash.get("clave");
-    if (value) {
-      setKey(value);
-      setMode("reset");
-      history.replaceState(null, "", location.pathname);
-    }
-  }, []);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      const body =
-        mode === "reset"
-          ? { action: "reset", key, password }
-          : state.identity
-            ? { action: "enroll", consent }
-            : mode === "register"
-              ? { action: mode, name, email, password, consent }
-              : mode === "request-reset"
-                ? { action: mode, email }
-                : { action: mode, email, password };
-      const result = await launchRequest("/api/reto-recupera/access", body);
-      if (result.message) {
-        setMessage(result.message);
-        if (mode === "reset") {
-          setMode("login");
-          setPassword("");
-        }
-      } else await onEntered();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <div className="reto-access">
       <div className="reto-access-intro">
@@ -198,174 +120,7 @@ function Access({
           </span>
         </div>
       </div>
-      <form className="reto-access-form" onSubmit={submit}>
-        <span className="reto-kicker">TU ESPACIO EN EL RETO</span>
-        <h2>
-          {mode === "reset"
-            ? "Elige tu nueva contraseña"
-            : state.identity
-              ? `Hola, ${state.identity.name.split(" ")[0]}`
-              : mode === "request-reset"
-                ? "Recupera tu acceso"
-                : mode === "login"
-                  ? "Qué bien verte de nuevo"
-                  : "Empieza por aquí"}
-        </h2>
-        {!state.registrationOpen && mode === "register" && (
-          <p className="reto-note">
-            Las inscripciones aún no están abiertas. Si ya te registraste,
-            puedes entrar en tu cuenta.
-          </p>
-        )}
-        {state.identity && mode !== "reset" ? (
-          <p>
-            Ya tienes cuenta. Solo falta confirmar tu inscripción en esta
-            edición.
-          </p>
-        ) : (
-          <>
-            {mode === "register" && (
-              <label>
-                Nombre y apellidos
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                  maxLength={100}
-                  required
-                />
-              </label>
-            )}
-            {mode !== "reset" && (
-              <label>
-                Email
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
-                  required
-                />
-              </label>
-            )}
-            {mode !== "request-reset" && (
-              <label>
-                Contraseña
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  minLength={mode === "login" ? 1 : 12}
-                  maxLength={128}
-                  required
-                />
-                <small>
-                  {mode === "login"
-                    ? "También puedes usar tu contraseña de paciente o del adaptador."
-                    : "Al menos 12 caracteres. Puedes usar una frase fácil de recordar."}
-                </small>
-              </label>
-            )}
-          </>
-        )}
-        {(state.identity || mode === "register") && mode !== "reset" && (
-          <label className="reto-consent">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-              required
-            />
-            <span>
-              Acepto el tratamiento de mis respuestas sobre salud para
-              participar en el reto y que las revise el equipo autorizado de
-              FisioFit.{" "}
-              <Link href="/reto-recupera/privacidad" target="_blank">
-                Información de privacidad
-              </Link>
-              .
-            </span>
-          </label>
-        )}
-        {error && (
-          <p className="reto-error" role="alert">
-            {error}
-          </p>
-        )}
-        {message && (
-          <p className="reto-note" role="status">
-            {message}
-          </p>
-        )}
-        <button
-          className="reto-primary"
-          disabled={
-            busy ||
-            (!state.registrationOpen &&
-              (mode === "register" || !!state.identity) &&
-              mode !== "reset")
-          }
-        >
-          {busy
-            ? "Un momento…"
-            : mode === "reset"
-              ? "Guardar contraseña"
-              : state.identity
-                ? "Entrar en mi reto"
-                : mode === "login"
-                  ? "Entrar"
-                  : mode === "request-reset"
-                    ? "Enviar enlace"
-                    : "Crear cuenta y entrar"}
-          <ArrowRight size={18} />
-        </button>
-        {!state.identity && (
-          <div className="reto-access-links">
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === "login" ? "register" : "login");
-                setError("");
-                setMessage("");
-              }}
-            >
-              {mode === "login" ? "Quiero inscribirme" : "Ya tengo cuenta"}
-            </button>
-            {mode === "login" && (
-              <>
-                <button type="button" onClick={() => setMode("request-reset")}>
-                  He olvidado mi contraseña
-                </button>
-                <a href="/paciente/login" target="_blank" rel="noreferrer">
-                  Entro como paciente con un código ↗
-                </a>
-                <small>Entra en la otra pestaña y vuelve aquí.</small>
-              </>
-            )}
-          </div>
-        )}
-        {state.identity && (
-          <button
-            className="reto-text-button"
-            type="button"
-            onClick={async () => {
-              try {
-                await launchRequest("/api/reto-recupera/access", {
-                  action: "logout",
-                });
-                location.href = "/";
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
-          >
-            Volver al inicio
-          </button>
-        )}
-      </form>
+      <RegistrationForm state={state} onEntered={onEntered} />
     </div>
   );
 }
@@ -982,6 +737,18 @@ export function Challenge({
                   WOD. Esta semana vamos a poner orden para que veas cómo
                   orientar tu vuelta.
                 </p>
+                {state.whatsappUrl && !preview && (
+                  <div className="reto-group-reminder">
+                    <div>
+                      <strong>¿Ya estás en el grupo del reto?</strong>
+                      <p>
+                        Te avisaré por WhatsApp de cada actividad y de la clase
+                        del jueves.
+                      </p>
+                    </div>
+                    <WhatsAppButton url={state.whatsappUrl} />
+                  </div>
+                )}
                 <VideoSlot
                   url={state.welcomeVideo}
                   title="Te cuento cómo vamos a trabajar"
