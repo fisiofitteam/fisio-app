@@ -5,6 +5,7 @@ import { requireOrigin, readJson, rateLimit } from "@/lib/public-wod/server";
 import { ACTIVITIES, isOpen, validateAnswers } from "@/lib/launch/contracts";
 import {
   requireEnrollment,
+  getConfig,
   json,
   failure,
   LaunchError,
@@ -13,6 +14,7 @@ import {
 export const dynamic = "force-dynamic";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("welcome") }).strict(),
+  z.object({ action: z.literal("whatsapp") }).strict(),
   z
     .object({
       action: z.literal("save"),
@@ -30,6 +32,15 @@ export async function POST(req: NextRequest) {
     const enrollment = await requireEnrollment();
     await rateLimit(req, "launch-save", 120, 60, enrollment.id);
     const input = schema.parse(await readJson(req, 24000));
+    if (input.action === "whatsapp") {
+      if (!(await getConfig()).whatsappUrl)
+        throw new LaunchError(409, "El grupo aún no está disponible.");
+      await prisma.launchEnrollment.updateMany({
+        where: { id: enrollment.id, whatsappClicked: false },
+        data: { whatsappClicked: true },
+      });
+      return json({ ok: true });
+    }
     if (input.action === "welcome") {
       await prisma.launchEnrollment.updateMany({
         where: { id: enrollment.id, welcomeCompletedAt: null },

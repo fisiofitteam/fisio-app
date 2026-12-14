@@ -35,6 +35,14 @@ export default function Page() {
           participación a través del contacto indicado en la política de
           privacidad.
         </p>
+        <h2>Grupo de WhatsApp</h2>
+        <p>
+          Tú decides si te unes. Al pulsar la invitación se abre WhatsApp y
+          marcamos en tu inscripción que has pulsado el enlace para contar
+          cuántas personas llegan a ese paso. No verificamos tu pertenencia al
+          grupo ni enviamos tus respuestas a WhatsApp. Si te unes, los demás
+          miembros pueden ver tu número. Puedes seguir el reto desde la app.
+        </p>
         <h2>Vídeos y acceso</h2>
         <p>
           Al reproducir un vídeo incrustado, tu navegador conecta con el

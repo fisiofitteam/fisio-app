@@ -3,11 +3,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   ACTIVITIES,
+  whatsAppInvite,
   answerText,
   type LaunchConfig,
   type SavedResponse,
 } from "@/lib/launch/contracts";
-import { launchRequest } from "./Challenge";
+import { launchRequest } from "./request";
+import "./launch.css";
 type Participant = {
   id: string;
   name: string;
@@ -26,6 +28,7 @@ type Detail = {
 export function LaunchAdmin() {
   const [config, setConfig] = useState<LaunchConfig | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [whatsappClicks, setWhatsappClicks] = useState(0);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -38,6 +41,7 @@ export function LaunchAdmin() {
       setConfig((c) => c || data.config);
       setParticipants(data.participants);
       setTotal(data.total);
+      setWhatsappClicks(data.whatsappClicks);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -71,10 +75,24 @@ export function LaunchAdmin() {
       <div className="reto-button-row">
         <Link
           className="reto-primary"
+          href="/reto-recupera/preview/registro"
+          target="_blank"
+        >
+          Probar registro y WhatsApp ↗
+        </Link>
+        <Link
+          className="reto-secondary"
+          href="/reto-recupera/registro"
+          target="_blank"
+        >
+          Abrir landing pública ↗
+        </Link>
+        <Link
+          className="reto-primary"
           href="/reto-recupera/preview"
           target="_blank"
         >
-          Recorrer vista previa ↗
+          Recorrer el reto ↗
         </Link>
         <Link className="reto-secondary" href="/reto-recupera" target="_blank">
           Abrir acceso del participante ↗
@@ -92,7 +110,7 @@ export function LaunchAdmin() {
       )}
       <div className="reto-admin-grid">
         <form className="reto-admin-card" onSubmit={save}>
-          <h2>Vídeos y acceso</h2>
+          <h2>Registro, WhatsApp y vídeos</h2>
           <p className="reto-muted">
             Pega enlaces de YouTube, Vimeo, Loom, Google Drive o archivos
             MP4/WebM. No se mostrarán vídeos de ejemplo a los participantes.
@@ -109,6 +127,34 @@ export function LaunchAdmin() {
                 />{" "}
                 Inscripciones abiertas
               </label>
+              <label>
+                Invitación al grupo de WhatsApp del reto
+                <input
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://chat.whatsapp.com/…"
+                  value={config.whatsappUrl}
+                  onChange={(e) =>
+                    setConfig({ ...config, whatsappUrl: e.target.value })
+                  }
+                />
+              </label>
+              {!whatsAppInvite.safeParse(config.whatsappUrl).success ? (
+                <p className="reto-error" role="alert">
+                  Usa el enlace de invitación del grupo que empieza por
+                  https://chat.whatsapp.com/
+                </p>
+              ) : !config.whatsappUrl.trim() ? (
+                <p className="reto-note">
+                  Falta el enlace del grupo. Hasta que lo guardes, los inscritos
+                  podrán abrir la bienvenida sin pasar por WhatsApp.
+                </p>
+              ) : (
+                <small>
+                  Los inscritos verán el botón al terminar el registro y en la
+                  bienvenida.
+                </small>
+              )}
               <label>
                 Vídeo de bienvenida
                 <input
@@ -158,7 +204,13 @@ export function LaunchAdmin() {
                 El enlace de la clase solo aparece para inscritos cuando llega
                 su hora.
               </small>
-              <button className="reto-primary" disabled={saving}>
+              <button
+                className="reto-primary"
+                disabled={
+                  saving ||
+                  !whatsAppInvite.safeParse(config.whatsappUrl).success
+                }
+              >
                 {saving ? "Guardando…" : "Guardar configuración"}
               </button>
             </>
@@ -200,6 +252,15 @@ export function LaunchAdmin() {
       </div>
       <section className="reto-admin-card" style={{ marginTop: 20 }}>
         <h2>Participantes · {total}</h2>
+        <p className="reto-muted">
+          Han pulsado el enlace de WhatsApp {whatsappClicks} de {total}{" "}
+          inscritos
+          {total > 0
+            ? " (" + Math.round((100 * whatsappClicks) / total) + " %)"
+            : ""}
+          . Cada persona cuenta una sola vez. WhatsApp no confirma aquí si llegó
+          a unirse.
+        </p>
         <div className="reto-admin-table">
           <table>
             <thead>

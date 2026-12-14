@@ -4762,6 +4762,7 @@ model LaunchEnrollment {
   consentVersion     String
   consentAt          DateTime @default(now())
   welcomeCompletedAt DateTime?
+  whatsappClicked    Boolean @default(false)
   createdAt          DateTime @default(now())
   responses          LaunchResponse[]
   @@unique([campaignId, accountId])

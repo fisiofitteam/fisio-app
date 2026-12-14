@@ -4,7 +4,9 @@ El participante se registra una sola vez y llega a su bienvenida. Ve las tres ac
 
 ## Accesos
 
-- Participantes: `/reto-recupera`.
+- Enlace para compartir desde Instagram o WhatsApp: `/reto-recupera/registro`. La landing muestra el formulario cuando se abren las inscripciones. Al entrar con una inscripción activa muestra la confirmación y el acceso al grupo.
+- Acceso de participantes: `/reto-recupera`. La bienvenida permite volver a abrir la invitación.
+- Prueba del registro: `/reto-recupera/preview/registro` para dirección y Head Success. Usa una identidad de ejemplo y simula la confirmación sin guardar datos, enviar mensajes, abrir el grupo ni sumar clics.
 - Dirección / Head Success: `/fisio/contenido/lanzamiento`, también en Contenido → Reto · Enero.
 - Vista previa: `/reto-recupera/preview`. Requiere el mismo permiso del equipo; las respuestas de prueba solo viven en la pestaña. Los controles de fecha no se aceptan en las API del participante.
 
@@ -25,8 +27,10 @@ Las fechas incluyen el desplazamiento UTC explícito del invierno peninsular. El
 1. Revisar la vista previa en Registro, Lunes, Martes, Miércoles y Clase.
 2. Añadir los cuatro vídeos desde el panel: bienvenida y una introducción por actividad. Se admiten YouTube, Vimeo, Loom, Google Drive y MP4/WebM HTTPS. Los vídeos externos se cargan al pulsar reproducir.
 3. Añadir el enlace de la clase.
-4. Activar «Inscripciones abiertas». Por defecto están cerradas; la vista previa funciona igual.
-5. La landing comercial y las automatizaciones RECUPERA de Instagram/anuncios se conectarán después a este acceso. No se ha configurado publicidad ni enviado mensajes.
+4. Pegar el enlace de invitación del grupo de WhatsApp de esta edición y guardar la configuración. Solo se muestra a inscritos. Sin enlace la confirmación dirige a la bienvenida.
+5. Activar «Inscripciones abiertas» cuando empiece la captación. El formulario público permanece cerrado hasta entonces. Las automatizaciones de Instagram y los envíos por WhatsApp se configuran aparte.
+
+El panel cuenta los inscritos que han pulsado la invitación al menos una vez, incluso si lo han hecho en varias pantallas. El clic se registra en segundo plano y puede perderse si falla la red. No mide altas en WhatsApp.
 
 ## Cuentas, datos y permisos
 
@@ -40,7 +44,7 @@ Las fechas incluyen el desplazamiento UTC explícito del invierno peninsular. El
 
 ## Despliegue
 
-`npm run build:prod` incluye `test:launch` y la migración aditiva `scripts/sql/launch-recupera.sql`. La migración solo se ejecuta en Vercel production. Crea cuatro tablas con índices y borrado en cascada para la relación de sus propios datos; no cambia registros clínicos ni del adaptador.
+`npm run build:prod` incluye `test:launch` y la migración aditiva `scripts/sql/launch-recupera.sql`. La migración solo se ejecuta en Vercel production. Crea cuatro tablas y añade la marca de clic en WhatsApp a LaunchEnrollment.
 
 La configuración se guarda en `LandingConfig`, clave `launch-recupera-2027`. El identificador de campaña es `recupera-enero-2027`. No se reutiliza el identificador de una edición que ya tenga participantes para otra campaña.
 
