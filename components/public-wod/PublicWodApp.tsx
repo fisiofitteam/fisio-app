@@ -69,7 +69,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     const key = fragment.get("acceso"), community = fragment.get("comunidad"), recovery = fragment.get("recuperar");
     const search = new URLSearchParams(window.location.search), payment = search.get("pago");
-    if (community) setCommunityKey(community);
+    if (community) setCommunityKey(community.trim());
     const passwordReset = fragment.get("clave");
     if (passwordReset) { setResetKey(passwordReset); setLoginOpen(true); setScreen("welcome"); window.history.replaceState(null,"",window.location.pathname); return; }
     if (search.get("compra") === "cancelada") setNotice("La compra no se ha completado. Puedes volver a intentarlo o utilizar tu código de la comunidad.");
@@ -97,7 +97,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
       else {
         const params = new URLSearchParams(window.location.search);
         const created = await api("profile", "POST", { ...data, source: { source: (params.get("utm_source") || "directo").slice(0, 100), medium: (params.get("utm_medium") || "").slice(0, 100), campaign: (params.get("utm_campaign") || "").slice(0, 100) } });
-        setProfile(created.profile);  setScreen("app"); setTab("home"); setNotice("Tu cuenta está creada. Activa tu acceso para empezar con el primer WOD.");
+        setProfile(created.profile);  setScreen("app"); setTab("home"); setNotice(created.profile.access.allowed ? "Tu cuenta está lista." : communityKey ? "" : "Tu cuenta está creada. Activa tu acceso para empezar con el primer WOD.");
       }
     });
   }
@@ -157,7 +157,38 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
       if (data.url && new URL(data.url).hostname === "checkout.stripe.com") window.location.assign(data.url);
     });
   }
-  async function claimCommunity(email: string, key: string) { await work(async () => { setProfile(await api("community", "POST", { key, email })); setCommunityKey(""); setTab("home"); invalidateResult(); setNotice("Tu acceso gratuito de por vida ya está activo. Entra cuando quieras con tu cuenta."); }); }
+  const attemptedLink = useRef("");
+  const [claiming, setClaiming] = useState(false);
+  async function claimCommunity(email: string, key: string) {
+    await work(async () => {
+      setClaiming(true);
+      try {
+        const updated: ProfileDTO = await api("community", "POST", { key: key.trim(), email });
+        if (!updated.access.permanent || !updated.access.allowed) throw new Error("No hemos podido confirmar el acceso. Vuelve a intentarlo.");
+        setProfile(updated);
+        setCommunityKey("");
+        invalidateResult();
+        setNotice("Tu acceso gratuito de por vida ya está activo.");
+      } catch (e: any) {
+        // An invalid link must not hide the manual code field.
+        if (e.status === 400) setCommunityKey("");
+        throw e;
+      } finally {
+        setClaiming(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  }
+  useEffect(() => {
+    if (!communityKey || screen !== "app" || !profile || busy || busyRef.current) return;
+    if (profile.access.permanent || !accessConfig.enabled) { setCommunityKey(""); return; }
+    const email = profile.loginEmail;
+    if (!email || attemptedLink.current === profile.id) return;
+    // Redeem once per profile, only after the authenticated session is ready.
+    attemptedLink.current = profile.id;
+    void claimCommunity(email, communityKey);
+  }, [communityKey, screen, profile, busy, accessConfig.enabled]);
+
   const gate = profile ? clinicalGate(profile.profile, "none") : null;
   const pendingFeedback = profile?.entries.find(e => e.result.gate === "none" && (!e.feedback || e.feedback.nextDay === "pending"));
   function openFeedback() {
@@ -179,7 +210,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
       {feedbackId === entry.id && <div ref={feedbackRef} className="pw-feedback-target"><FeedbackForm key={entry.id} entry={entry} onSave={saveFeedback} busy={busy} /></div>}
     </article>;
   }
-  return <div className={`pw-shell${screen === "welcome" || screen === "loading" ? " pw-landing-shell" : ""}`}><header className="pw-header"><a href="/adaptador-wod" className="pw-brand"><Image src={teamLogo} alt="FisioFit Team" width={500} height={500} sizes="(max-width: 650px) 104px, 120px" priority /></a><span className="pw-free">{profile?.access?.permanent ? "Acceso de por vida" : accessConfig.enabled ? accessConfig.trialDays === 7 ? "Pruébalo 7 días gratis" : "Acceso de por vida" : "Herramienta gratuita"}</span></header>
+  return <div className={`pw-shell${screen === "welcome" || screen === "loading" ? " pw-landing-shell" : ""}`}><header className="pw-header"><a href="/adaptador-wod" className="pw-brand"><Image src={teamLogo} alt="FisioFit Team" width={500} height={500} sizes="(max-width: 650px) 104px, 120px" priority /></a><span className="pw-free">{claiming ? "Activando…" : profile?.access?.permanent ? "Acceso de por vida activo" : profile && !profile.access.allowed ? "Acceso pendiente" : accessConfig.enabled ? accessConfig.trialDays === 7 ? "Pruébalo 7 días gratis" : "Acceso de por vida" : "Herramienta gratuita"}</span></header>
     <main className="pw-main">
       {(screen === "welcome" || (screen === "app" && tab === "home")) && <AppGuide />}
       {error && <div className="pw-notice pw-danger" role="alert">{error}<button className="pw-link" onClick={() => setError("")}>Cerrar aviso</button></div>}
@@ -194,14 +225,14 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
         {tab === "home" && <>
           <HomeActions hasPendingFeedback={!!pendingFeedback} onAdapt={() => goToTab("adapt")} onFeedback={openFeedback} onHistory={() => goToTab("history")} onProfile={() => goToTab("profile")} />
           {!profile.profile.calibration && <div className="pw-test-banner"><div><strong>Ahora adaptamos por tipo de ejercicio</strong><p>Actualiza qué variantes toleras para usar las pautas de nuestra biblioteca.</p></div><button onClick={() => goToTab("edit")}>Afinar mis movimientos</button></div>}
-          {!profile.access.allowed && <AccessPanel profile={profile} config={accessConfig} communityKey={communityKey} requested={purchaseRequested} busy={busy} onPurchase={purchase} onClaim={claimCommunity} />}
+          {!profile.access.allowed && (claiming ? <p role="status">Activando tu acceso gratuito…</p> : <AccessPanel profile={profile} config={accessConfig} communityKey={communityKey} requested={purchaseRequested} busy={busy} onPurchase={purchase} onClaim={claimCommunity} />)}
           <ol className="pw-howto"><li><span>1</span><div><strong>Antes: tu WOD y tu hombro</strong><p>Indica cómo estás y sube una foto o pega el texto.</p></div></li><li><span>2</span><div><strong>Entrena con tu adaptación</strong><p>Consulta la variante, las repeticiones y la carga de cada ejercicio.</p></div></li><li><span>3</span><div><strong>Después: guarda tus sensaciones</strong><p>Registra el dolor y qué ejercicios molestaron. Vuelve al día siguiente para completar la respuesta.</p></div></li></ol>
 
         </>}
         {tab === "edit" && <Onboarding initialStep={profile.profile.calibration ? 0 : 2} initial={profile.profile} onSave={saveProfile} onCancel={() => goToTab("profile")} busy={busy} />}
         {tab === "test" && <SelfTestForm initial={profile.selfTest} videos={videos} busy={busy} onCancel={() => goToTab("profile")} onSave={test => { work(async () => { setProfile(await api("profile", "PATCH", { selfTest: test })); invalidateResult(); setHistoryOffset(0); setTab("adapt"); setNotice("Respuestas guardadas para las próximas propuestas."); }); }} />}
         {tab === "adapt" && <>
-          {!profile.access.allowed && <AccessPanel profile={profile} config={accessConfig} communityKey={communityKey} requested={purchaseRequested} busy={busy} onPurchase={purchase} onClaim={claimCommunity} />}
+          {!profile.access.allowed && (claiming ? <p role="status">Activando tu acceso gratuito…</p> : <AccessPanel profile={profile} config={accessConfig} communityKey={communityKey} requested={purchaseRequested} busy={busy} onPurchase={purchase} onClaim={claimCommunity} />)}
           {gate?.gate !== "none" ? <section className="pw-card"><h2>Antes de adaptar</h2><p className="pw-notice">{gate?.message}</p><button onClick={() => goToTab("edit")}>Revisar mis respuestas</button></section> : profile.access.allowed ? <section className="pw-card"><div className="pw-eyebrow">Paso 1 · Antes de entrenar</div><h2>¿Cómo está tu hombro hoy?</h2>
             <div className="pw-readiness">{readyOptions.map(option => <label key={option.value} className={`pw-readiness-option ${option.value.toLowerCase()} ${readiness === option.value ? "selected" : ""}`}><input type="radio" name="readiness" value={option.value} checked={readiness === option.value} disabled={busy} onChange={() => { setReadiness(option.value); invalidateResult(); }} /><strong>{option.title}</strong><span>{option.detail}</span></label>)}</div>
             <div className="pw-grid"><label>Dolor antes de entrenar (0–10)<select disabled={busy} value={painBefore} onChange={e => { setPainBefore(e.target.value); invalidateResult(); }}><option value="">Selecciona</option>{Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n === 0 ? "0 · Sin dolor" : n === 10 ? "10 · Máximo dolor imaginable" : n}</option>)}</select></label><label>¿Hay alguna señal nueva de alarma?<select disabled={busy} value={safety} onChange={e => { setSafety(e.target.value as typeof safety); invalidateResult(); }}><option value="">Selecciona</option><option value="none">No</option><option value="new">Sí / tengo dudas</option></select></label></div>
@@ -217,7 +248,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
         {tab === "history" && <section><div className="pw-row"><h2>Entrenamientos guardados</h2><span className="pw-muted">Guardado solo para ti</span></div>{!profile.entries.length && <div className="pw-card"><p>Aquí aparecerán tus WODs y sensaciones. Empieza con tu primer entrenamiento.</p><button onClick={() => goToTab("adapt")}>Adaptar un WOD</button></div>}{profile.entries.map(entry => renderEntry(entry, false))}{profile.hasMore && <button disabled={busy} className="pw-secondary" onClick={() => work(async () => { const next = historyOffset + 20; const page = await api(`profile?offset=${next}`); setProfile({ ...profile, entries: [...profile.entries, ...page.entries.filter((e: EntryDTO) => !profile.entries.some(p => p.id === e.id))], hasMore: page.hasMore }); setHistoryOffset(next); })}>Cargar más registros</button>}</section>}
         {tab === "profile" && <section className="pw-card"><h2>Tus datos</h2><p><strong>{profile.name}</strong> · {profile.phone}</p><p>Tu objetivo: {profile.profile.goal}</p><div className="pw-actions"><button onClick={() => goToTab("edit")}>Actualizar mis respuestas</button>{gate?.gate === "none" && <button className="pw-secondary" onClick={() => goToTab("test")}>{profile.selfTest ? "Revisar autotest" : "Autotest opcional"}</button>}</div><div className="pw-divider" /><h3>Acceso y privacidad</h3>{!profile.hasPassword && profile.accessEmail && <p>Email de recuperación: {profile.accessEmail}</p>}{accessConfig.enabled && !profile.access.permanent && <button className="pw-secondary" disabled={busy} onClick={() => work(async () => { const data = await api("confirm-payment", "POST", {}); setProfile(data.profile); setNotice(data.paid ? "Compra confirmada. Acceso permanente activo." : "El pago no está confirmado todavía."); })}>Comprobar una compra pendiente</button>}{profile.hasPassword ? <><p>Tu usuario: <strong>{profile.loginEmail}</strong></p><p>Entra con este email y tu contraseña en la web o en FisioFit App.</p><button className="pw-secondary" disabled={busy} onClick={()=>requestPasswordReset(profile.loginEmail!)}>Cambiar mi contraseña por email</button></> : <p>Crea tu contraseña arriba para volver a entrar fácilmente.</p>}
           <label className="pw-check"><input type="checkbox" disabled={busy} checked={profile.marketingConsent} onChange={e => { const consent = e.target.checked; work(async () => { setProfile(await api("profile", "PATCH", { marketingConsent: consent })); setNotice(consent ? "Preferencia guardada." : "Has retirado el permiso de seguimiento comercial."); }); }} />Quiero recibir seguimiento y comunicaciones comerciales por WhatsApp.</label><p className="pw-muted">Retirar este permiso no afecta a tu acceso ni a las respuestas a las consultas que solicites.</p>
-          <div className="pw-actions"><button className="pw-secondary" disabled={busy} onClick={() => work(async () => { await api("session", "POST", { action: "logout" }); setProfile(null); setResult(null); setScreen("welcome"); setLoginOpen(true); setHistoryOffset(0); })}>Cerrar sesión</button><button className="pw-link" onClick={() => setDeleteConfirm(true)}>Borrar mi perfil y registros</button></div>
+          <div className="pw-actions"><button className="pw-secondary" disabled={busy} onClick={() => work(async () => { await api("session", "POST", { action: "logout" }); setCommunityKey(""); setProfile(null); setResult(null); setScreen("welcome"); setLoginOpen(true); setHistoryOffset(0); })}>Cerrar sesión</button><button className="pw-link" onClick={() => setDeleteConfirm(true)}>Borrar mi perfil y registros</button></div>
           {deleteConfirm && <div className="pw-notice pw-danger"><p>Se eliminarán tu perfil, respuestas, historial y el acceso asociado. Si compraste el adaptador, conserva tu recibo y contacta con nosotros antes de borrar si necesitas recuperar tu compra posteriormente. Esta acción no se puede deshacer.</p><div className="pw-actions"><button disabled={busy} onClick={() => work(async () => { await api("profile", "DELETE"); setProfile(null); setResult(null); setScreen("welcome"); setDeleteConfirm(false); setNotice("Tu perfil y sus registros se han eliminado."); })}>Confirmar borrado</button><button className="pw-secondary" onClick={() => setDeleteConfirm(false)}>Cancelar</button></div></div>}
         </section>}
       </>}
