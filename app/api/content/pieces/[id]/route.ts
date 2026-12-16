@@ -27,3 +27,16 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
 
   return NextResponse.json({ ok: true, deleted: piece });
 }
+
+export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const user = await getActiveProfessional();
+  if (!user || (user.role !== "ceo" && user.role !== "setter")) {
+    return NextResponse.json({ error: "Acceso restringido" }, { status: 403 });
+  }
+  const piece = await prisma.contentPiece.findUnique({
+    where: { id: params.id },
+    select: { blocks: true, recordingLocation: true, recordingOutfit: true, recordingMaterial: true, editorNotes: true },
+  });
+  if (!piece) return NextResponse.json({ error: "Pieza no encontrada" }, { status: 404 });
+  return NextResponse.json(piece, { headers: { "Cache-Control": "private, no-store" } });
+}
