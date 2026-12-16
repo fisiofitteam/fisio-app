@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useCalendarPreview } from "./CalendarPiecePreview";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -278,6 +279,8 @@ function MonthGrid({
     setMonth(m); setYear(y);
   }
 
+  const preview = useCalendarPreview(month, year);
+
   // Track si hay un drag de pieza en curso (para enseñar las flechas como
   // drop zones).
   const [dragging, setDragging] = useState(false);
@@ -381,6 +384,7 @@ function MonthGrid({
 
   return (
     <>
+      {preview.panel}
       <div className="flex items-center justify-between mb-3">
         <button
           onClick={() => { shiftMonthLocal(-1); router.push(`?month=${month === 1 ? 12 : month - 1}&year=${month === 1 ? year - 1 : year}`); }}
@@ -547,19 +551,30 @@ function MonthGrid({
                         // en qué fase está cada pieza sin abrirla.
                         const statusMeta = PIECE_STATUS_BADGE[dp.piece.status] ?? { icon: "•", label: dp.piece.status, color: "#737373" };
                         const goals = parseGoals(dp.piece.goals);
-                        // Todas las piezas abren su ficha, incluidas las historias,
-                        // para acceder al guion y al enlace del archivo final.
+                        const item = { piece: dp.piece, date: dateKey, status: statusMeta.label };
                         return (
                           <Link
                             key={dp.piece.id}
                             href={`/fisio/contenido/pieza/${dp.piece.id}`}
-                            onClick={(e: any) => e.stopPropagation()}
+                            prefetch={false}
+                            aria-haspopup="dialog"
+                            onPointerEnter={e => {
+                              if (!dragging && e.pointerType === "mouse" && !e.buttons) preview.hover(e.currentTarget, item);
+                            }}
+                            onPointerLeave={preview.leave}
+                            onClick={e => {
+                              e.stopPropagation();
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              preview.pin(item);
+                            }}
                             draggable
                             onDragStart={(e: any) => {
                               e.dataTransfer.setData("text/piece-id", dp.piece.id);
                               e.dataTransfer.setData("text/source-week-id", dp.weekId);
                               e.dataTransfer.setData("text/source-dayofweek", String(dp.piece.dayOfWeek));
                               e.dataTransfer.effectAllowed = "move";
+                              preview.close();
                               setDragging(true);
                             }}
                             onDragEnd={() => {
@@ -572,12 +587,11 @@ function MonthGrid({
                             }}
                             className="relative flex flex-col gap-0.5 text-[10px] px-1.5 py-1 pr-5 rounded leading-tight cursor-move overflow-hidden hover:brightness-95 transition"
                             style={pieceTileStyle(dp.piece.format, goals)}
-                            title={`${fmtLabel}${dp.piece.hook ? " · " + dp.piece.hook : ""}${dp.weekTheme ? " · " + dp.weekTheme : ""}`}
                           >
                             <span
                               className="absolute top-0.5 right-0.5 text-[10px] leading-none font-bold"
                               style={{ color: statusMeta.color }}
-                              title={`Estado: ${statusMeta.label}`}
+                              aria-label={`Estado: ${statusMeta.label}`}
                             >
                               {statusMeta.icon}
                             </span>
@@ -586,6 +600,7 @@ function MonthGrid({
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
+                                preview.close();
                                 setMovePieceModal({
                                   pieceId: dp.piece.id,
                                   pieceTitle: label,
@@ -603,6 +618,7 @@ function MonthGrid({
                               onClick={async (e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
+                                preview.close();
                                 if (!confirm(`¿Borrar la pieza "${label}"?\n\nNo se puede deshacer.`)) return;
                                 const res = await fetch(`/api/content/pieces/${dp.piece.id}`, {
                                   method: "DELETE",
@@ -648,7 +664,7 @@ function MonthGrid({
       </section>
 
       <p className="text-[11px] text-neutral-500 italic mt-2">
-        💡 Click en cualquier día para añadir un evento · Arrastra piezas entre días para mover · Mantén el arrastre sobre ← o → para cambiar de mes · Usa ↗ en cada pieza para saltar a cualquier fecha.
+        💡 Pasa el ratón sobre una pieza para leer el guion o pulsa para fijarlo · Pulsa en un día para añadir un evento · Arrastra piezas entre días para mover · Mantén el arrastre sobre ← o → para cambiar de mes · Usa ↗ en cada pieza para saltar a cualquier fecha.
       </p>
 
       {eventModal && (
