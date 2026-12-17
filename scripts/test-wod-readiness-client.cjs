@@ -100,14 +100,14 @@ function text(tree) {
   if (typeof tree === "object") return text(tree.props?.children);
   return String(tree);
 }
-function mount(programType) {
+function mount(programType, initialDeloadWeek = null) {
   const h = { slots: [], effects: [], index: 0, dirty: true, tree: null };
   h.render = () => {
     let attempts = 0;
     do {
       assert(++attempts < 20, "render settles");
       current = h; h.index = 0; h.effects = []; h.dirty = false;
-      h.tree = WodAdapter({ patientId: "synthetic-athlete", programType, preamble: React.createElement("p", null, "BETA PREAMBLE") });
+      h.tree = WodAdapter({ patientId: "synthetic-athlete", programType, initialDeloadWeek, preamble: React.createElement("p", null, "BETA PREAMBLE") });
       h.effects.forEach((effect) => effect());
     } while (h.dirty);
     return h.tree;
@@ -206,6 +206,27 @@ async function main() {
   assert(!reopened.button("Registrar al terminar"));
   assert(nodes(reopened.tree, (node) => node.type === "textarea")[0].props.value.includes("10 squats"));
   global.fetch = normalFetch;
+
+  // A deload uses the server-selected target, preserving the actual answer.
+  const fourth = mount("CONSOLIDA", 4);
+  assert(text(fourth.tree).includes("Semana de descarga · Semana 4"));
+  fourth.select("GREEN"); fourth.write("10 press");
+  global.fetch = async (url, options) => {
+    const response = await normalFetch(url, options);
+    const data = await response.json();
+    return { ok: true, json: async () => ({ ...data, deload: { week: 4, target: "AMBER" } }) };
+  };
+  await fourth.adapt();
+  assert(text(fourth.tree).includes("pauta ámbar"));
+  fourth.button("Registrar al terminar").props.onClick(); fourth.render();
+  await fourth.button("Enviar a mi fisio").props.onClick(); fourth.render();
+  const saved = requests.findLast(request => request.url === "/api/wod/log").body;
+  assert.equal(saved.readiness, "GREEN");
+  assert(saved.adaptedText.startsWith("Semana de descarga · Semana 4 · Pauta ámbar"));
+  global.fetch = normalFetch;
+  fourth.select("AMBER"); fourth.write("10 press"); await fourth.adapt();
+  assert(!text(fourth.tree).includes("Semana de descarga"), "server clears stale deload after a pause or week change");
+  console.log("PASS deload UI: banner, actual colour, applied target, log and reset.");
 
   for (const program of ["ADVANCE", "PREVENTION", null]) {
     const other = mount(program);

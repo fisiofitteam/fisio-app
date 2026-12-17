@@ -25,4 +25,14 @@ for (const reported of ["GREEN","AMBER","RED"] as const) {
 }
 assert.equal(JSON.stringify([adaptations,selections]),before);
 assert.equal(resolveDeloadAdaptations(adaptations,[],"GREEN","AMBER").get("press")?.loadConstraint,"45%");
+const inverted = [{ ...selections[0], redCategoryLevelId: "harder", greenCategoryLevelId: "easy" }];
+assert.equal(resolveDeloadAdaptations(adaptations,inverted,"GREEN","AMBER").get("press")?.loadConstraint, "30%");
+assert.equal(resolveDeloadAdaptations(adaptations,inverted,"AMBER","RED").get("press")?.loadConstraint, "45%");
+const prior = level("standard", 1, [rule("press","7,5 kg"),rule("row","30 kg"),rule("squat","solo con barra")]);
+const lower = level("lower", 0, [rule("press","8 kg"),rule("row","25%"),rule("squat","30 kg")]);
+const mixed = [{...selections[0],categoryLevelId:"standard",categoryLevel:prior,category:{levels:[prior,lower]}}];
+const result = resolveDeloadAdaptations([],mixed,"AMBER","RED");
+assert.equal(result.get("press")?.loadConstraint,"7,5 kg");
+assert.equal(result.get("row")?.loadConstraint,"30 kg");
+assert.equal(result.get("squat")?.loadConstraint,"solo con barra");
 console.log("PASS deload: levels, caps, omitted rules, manual exceptions, unchanged patient settings");

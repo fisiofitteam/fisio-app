@@ -62,6 +62,11 @@ export function PatientDeloadPanel({ patientId, state }: Props) {
         Cada cuatro semanas activas del programa (4, 8, 12…), la app ajusta las cargas de los WODs y explica el cambio al paciente.
         Las pausas detienen el contador. Se conserva la respuesta diaria del semáforo.
       </p>
+      <p className="text-xs leading-relaxed text-neutral-600">
+        Si marca verde, se usa la pauta ámbar. Si marca ámbar o rojo, se usa la roja.
+        Se respetan los bloqueos y las excepciones manuales. Si no hay niveles distintos, las cargas pueden quedar igual.
+        Los entrenamientos de rehabilitación se mantienen.
+      </p>
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
     </section>
   );

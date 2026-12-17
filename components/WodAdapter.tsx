@@ -130,6 +130,7 @@ export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek
     setAdapted(restoredAdapted);
     setAdaptedRawText(restoredAdapted ? restoredText : null);
     setAdaptedReadiness(null);
+    setAppliedTarget(null);
     setAdaptedDay(null);
     setReadiness(null);
     setSelectedDay(null);
@@ -157,6 +158,7 @@ export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek
     setAdapted(null);
     setAdaptedRawText(null);
     setAdaptedReadiness(null);
+    setAppliedTarget(null);
     setAdaptedDay(null);
     setShowLog(false);
     setLoading(false);
@@ -170,6 +172,8 @@ export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek
     setSelectedDay(null);
     setReadinessConfirmed(false);
     invalidateAdaptation();
+    setDeloadWeek(null);
+    router.refresh();
     setAdaptError("Confirma cómo estás hoy y vuelve a adaptar el WOD.");
     return true;
   }
@@ -475,7 +479,7 @@ export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek
               {adaptedReadiness && <div className="mb-3"><WodReadinessBadge readiness={adaptedReadiness} /></div>}
 
               {appliedTarget && deloadWeek && <p className="text-sm mb-3">
-                Descarga aplicada con la pauta {appliedTarget === "AMBER" ? "ámbar" : "roja"}. Tu respuesta del semáforo se conserva.
+                Esta semana usamos la pauta {appliedTarget === "AMBER" ? "ámbar" : "roja"} de tu fisio. Guardamos el color que has marcado.
               </p>}
               {hasUnmatched && (
                 <div className="bg-neutral-100 border border-neutral-200 rounded p-2 mb-3 text-xs text-neutral-600">

@@ -31,4 +31,4 @@ export function resolveReadinessLevel<T extends {id:string;order:number}>(
 export function deloadTarget(reported: WodReadiness): WodReadiness {
   return reported === "GREEN" ? "AMBER" : "RED";
 }
-export const deloadCopy = "Llevas varias semanas de trabajo y esta toca bajar un poco el pistón. Marca cómo te encuentras de verdad. Al adaptar el WOD, la app usará la pauta de descarga de tu fisio. Algunos movimientos pueden quedarse igual.";
+export const deloadCopy = "Tras tres semanas de trabajo, toca bajar un poco el ritmo. Marca cómo te encuentras, como siempre. Al adaptar tu WOD verás las cargas de esta semana según las pautas de tu fisio. Algunos movimientos pueden quedarse igual.";

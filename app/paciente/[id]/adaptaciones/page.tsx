@@ -43,7 +43,8 @@ export default async function PatientAdaptations({ params, searchParams }: { par
   }
   const byState = {
     BLOCKED: rules.filter((a) => a.state === "BLOCKED"),
-    CONDITIONAL: rules.filter((a) => a.state === "CONDITIONAL"),
+    CONDITIONAL: rules.filter((a) => a.state === "CONDITIONAL" ||
+      (cycle?.active && a.state === "OK" && (a.loadConstraint || a.physioWarning || a.substitutionText))),
     OK: rules.filter((a) => a.state === "OK"),
   };
 
@@ -100,6 +101,7 @@ export default async function PatientAdaptations({ params, searchParams }: { par
                   {a.loadConstraint && <span className="text-neutral-500"> · {a.loadConstraint}</span>}
                 </div>
               )}
+              {cycle?.active && !a.substitutionText && a.loadConstraint && <p className="text-xs mt-1">{a.loadConstraint}</p>}
               {a.physioWarning && <p className="text-xs italic text-amber-800 mt-1">⚠ {a.physioWarning}</p>}
             </div>
           ))}
