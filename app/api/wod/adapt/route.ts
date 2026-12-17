@@ -1,3 +1,5 @@
+import { getDeloadState } from "@/lib/deload-server";
+import { deloadTarget } from "@/lib/wod-readiness";
 import { NextRequest, NextResponse } from "next/server";
 import { parseWod, adaptWod } from "@/lib/wodParser";
 import { aiWodConfigured, parseWodWithAI } from "@/lib/ai-wod";
@@ -42,11 +44,13 @@ export async function POST(req: NextRequest) {
       ? [...aiLines, ...extraFromHeuristic]
       : heurLines;
 
-    const adapted = await adaptWod(parsed, patient.id, readiness);
+    const cycle = readiness ? await getDeloadState(patient.id) : null;
+    const deload = cycle?.active && readiness ? { week: cycle.week, target: deloadTarget(readiness) } : null;
+    const adapted = await adaptWod(parsed, patient.id, readiness, deload?.target);
     const source = aiLines.length > 0
       ? (extraFromHeuristic.length > 0 ? "ai+heuristic" : "ai")
       : "heuristic";
-    return NextResponse.json({ lines: adapted, source, readiness }, { headers });
+    return NextResponse.json({ lines: adapted, source, readiness, deload }, { headers });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof WodRequestError ? error.message : "No se ha podido adaptar el WOD. Inténtalo de nuevo." },

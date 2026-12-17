@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Frown, Meh, Smile } from "lucide-react";
-import { isWodReadiness, usesWodReadiness, WOD_READINESS_OPTIONS, type WodReadiness } from "@/lib/wod-readiness";
+import { deloadCopy, isWodReadiness, usesWodReadiness, WOD_READINESS_OPTIONS, type WodReadiness } from "@/lib/wod-readiness";
 import { WodReadinessBadge } from "@/components/WodReadinessBadge";
 
 type AdaptedLine = {
@@ -89,9 +89,11 @@ const readinessVisuals = {
   },
 } as const;
 
-export function WodAdapter({ patientId, programType, preamble }: { patientId: string; programType?: string | null; preamble?: ReactNode }) {
+export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek = null }: { initialDeloadWeek?: number | null; patientId: string; programType?: string | null; preamble?: ReactNode }) {
   const router = useRouter();
   const requiresReadiness = usesWodReadiness(programType);
+  const [deloadWeek, setDeloadWeek] = useState(initialDeloadWeek);
+  const [appliedTarget, setAppliedTarget] = useState<WodReadiness | null>(null);
   const [readiness, setReadiness] = useState<WodReadiness | null>(null);
   const [readinessConfirmed, setReadinessConfirmed] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -123,6 +125,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
     const s = loadFromStorage(patientId);
     const restoredText = typeof s?.rawText === "string" ? s.rawText : "";
     const restoredAdapted = !requiresReadiness && Array.isArray(s?.adapted) ? s.adapted : null;
+    setDeloadWeek(initialDeloadWeek);
     setRawText(restoredText);
     setAdapted(restoredAdapted);
     setAdaptedRawText(restoredAdapted ? restoredText : null);
@@ -141,7 +144,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
     setRestoredAt(typeof s?.savedAt === "string" ? s.savedAt : null);
     setHydratedFor(patientId);
     return () => { adaptationRequest.current++; };
-  }, [patientId, requiresReadiness]);
+  }, [patientId, requiresReadiness, initialDeloadWeek]);
 
   useEffect(() => {
     if (hydratedFor !== patientId) return;
@@ -258,6 +261,8 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
       if (!Array.isArray(data.lines) || (requiresReadiness && data.readiness !== requestedReadiness)) {
         throw new Error("La adaptación no coincide con tu selección. Vuelve a adaptar el WOD.");
       }
+      setDeloadWeek(data.deload?.week ?? null);
+      setAppliedTarget(isWodReadiness(data.deload?.target) ? data.deload.target : null);
       setAdapted(data.lines);
       setAdaptedRawText(rawText);
       setAdaptedReadiness(requestedReadiness);
@@ -284,7 +289,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
       return;
     }
     setSaving(true);
-    const adaptedText = adapted
+    const adaptedText = (appliedTarget && deloadWeek ? `Semana de descarga · Semana ${deloadWeek} · Pauta ${appliedTarget === "AMBER" ? "ámbar" : "roja"}\n` : "") + adapted
       .map((line) => {
         const substitution = line.substitutionText || (line.state === "BLOCKED" || line.state === "CONDITIONAL" ? "(adapta)" : null);
         return `${line.raw}${substitution ? "  →  " + substitution : ""}${line.adaptedLoad ? " · Carga máx: " + line.adaptedLoad : ""}`;
@@ -315,6 +320,12 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
 
   return (
     <>
+      {requiresReadiness && deloadWeek && (
+        <aside className="mb-4 rounded-2xl border px-4 py-3" style={{ background: "#EFF6FF", color: "#1E3A8A", borderColor: "#BFDBFE" }}>
+          <h2 className="font-semibold text-sm">Semana de descarga · Semana {deloadWeek}</h2>
+          <p className="text-sm leading-relaxed mt-1">{deloadCopy}</p>
+        </aside>
+      )}
       {requiresReadiness && !readinessConfirmed && (
         <fieldset className="card mb-3" disabled={saving}>
           <legend className="sr-only">¿Cómo estás hoy?</legend>
@@ -463,6 +474,9 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
               <h2 className="font-medium mb-3">Tu versión adaptada</h2>
               {adaptedReadiness && <div className="mb-3"><WodReadinessBadge readiness={adaptedReadiness} /></div>}
 
+              {appliedTarget && deloadWeek && <p className="text-sm mb-3">
+                Descarga aplicada con la pauta {appliedTarget === "AMBER" ? "ámbar" : "roja"}. Tu respuesta del semáforo se conserva.
+              </p>}
               {hasUnmatched && (
                 <div className="bg-neutral-100 border border-neutral-200 rounded p-2 mb-3 text-xs text-neutral-600">
                   Algunas líneas no las pude identificar. Revísalas con tu fisio si dudas.

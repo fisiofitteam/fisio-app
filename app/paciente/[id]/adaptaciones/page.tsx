@@ -1,9 +1,17 @@
+import { getDeloadState } from "@/lib/deload-server";
+import { getSessionUser } from "@/lib/session";
+import { canAccessEvidencePatient } from "@/lib/patient-evidence";
+import { deloadTarget, isWodReadiness, usesWodReadiness, WOD_READINESS_OPTIONS } from "@/lib/wod-readiness";
+import { resolveDeloadAdaptations } from "@/lib/wod-readiness-rules";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PatientNav } from "@/components/PatientNav";
 
-export default async function PatientAdaptations({ params }: { params: { id: string } }) {
+export const dynamic = "force-dynamic";
+export default async function PatientAdaptations({ params, searchParams }: { params: { id: string }; searchParams: { color?: string } }) {
+  const user = await getSessionUser();
+  if (!user || (user.kind === "patient" ? user.patient.id !== params.id : !await canAccessEvidencePatient(params.id, user.pro))) notFound();
   const patient = await prisma.patient.findUnique({
     where: { id: params.id },
     include: {
@@ -15,10 +23,28 @@ export default async function PatientAdaptations({ params }: { params: { id: str
   });
   if (!patient) notFound();
 
+  const cycle = usesWodReadiness(patient.programType) ? await getDeloadState(patient.id) : null;
+  const reported = isWodReadiness(searchParams.color) ? searchParams.color : "AMBER";
+  let rules = patient.adaptations.map(({movementId, movement, state, substitutionText, loadConstraint, physioWarning}) =>
+    ({id: movementId, movement: {displayName: movement.displayName}, state, substitutionText, loadConstraint, physioWarning}));
+  if (cycle?.active) {
+    const selections = await prisma.patientCategoryLevel.findMany({
+      where: { patientId: patient.id },
+      include: {
+        categoryLevel: { include: { rules: true } },
+        category: { include: { levels: { include: { rules: true } } } },
+      },
+    });
+    const map = resolveDeloadAdaptations(patient.adaptations, selections, reported, deloadTarget(reported));
+    const moves = await prisma.movement.findMany({
+      where: { id: { in: Array.from(map.keys()) } }, select: { id: true, displayName: true }, orderBy: { displayName: "asc" },
+    });
+    rules = moves.map(movement => ({ ...map.get(movement.id)!, id: movement.id, movement }));
+  }
   const byState = {
-    BLOCKED: patient.adaptations.filter((a) => a.state === "BLOCKED"),
-    CONDITIONAL: patient.adaptations.filter((a) => a.state === "CONDITIONAL"),
-    OK: patient.adaptations.filter((a) => a.state === "OK"),
+    BLOCKED: rules.filter((a) => a.state === "BLOCKED"),
+    CONDITIONAL: rules.filter((a) => a.state === "CONDITIONAL"),
+    OK: rules.filter((a) => a.state === "OK"),
   };
 
   return (
@@ -28,6 +54,23 @@ export default async function PatientAdaptations({ params }: { params: { id: str
         <h1 className="text-xl font-semibold mt-1">Mis adaptaciones</h1>
         <p className="text-sm text-neutral-500">Definidas por tu fisio</p>
       </header>
+
+      {cycle?.active && (
+        <section className="card mb-5 space-y-3">
+          <h2 className="text-sm font-bold">Semana de descarga · Semana {cycle.week}</h2>
+          <p className="text-sm">Consulta los ajustes según cómo te encuentres. Aquí puedes comparar los tres colores sin registrar una respuesta.</p>
+          <nav aria-label="Sensaciones para consultar las cargas" className="flex gap-2">
+            {WOD_READINESS_OPTIONS.map(o => (
+              <Link key={o.value} href={`/paciente/${patient.id}/adaptaciones?color=${o.value}`} prefetch={false}
+                aria-current={reported === o.value ? "page" : undefined} scroll={false}
+                className={`text-center text-sm font-medium rounded-lg py-2 flex-1 border ${reported === o.value ? "bg-amber-300 text-black border-amber-300" : "border-neutral-400"}`}>
+                {o.label}
+              </Link>
+            ))}
+          </nav>
+          <p className="text-xs">Pauta de descarga {deloadTarget(reported) === "AMBER" ? "ámbar" : "roja"}. Las indicaciones individuales de tu fisio se mantienen.</p>
+        </section>
+      )}
 
       {byState.BLOCKED.length > 0 && (
         <section className="mb-5">

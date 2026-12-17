@@ -4,15 +4,17 @@ import Module from "node:module";
 import { NextRequest } from "next/server";
 let actor:any={kind:"patient",patient:{id:"patient"}};
 let programType="RECUPERA",parses=0,adapts=0,aiCalls=0,patientReads=0,writes:any[]=[];
-let lastReadiness:unknown;
+let lastReadiness:unknown, lastTarget:unknown;
+let active = false;
 const db={patient:{findUnique:async({where}:any)=>{patientReads++;return where.id==="patient"?{id:"patient",programType}:null;}},
   wodLog:{create:async({data}:any)=>{writes.push(data);return {id:"log",...data};}}};
 const original=(Module as any)._load;
 (Module as any)._load=function(id:string,...args:any[]){
   const stubs:Record<string,unknown>={
+    "deload-server":{getDeloadState: async()=>({active,week:4})},
     prisma:{prisma:db},session:{getSessionUser:async()=>actor},
     "patient-evidence":{canAccessEvidencePatient:async(id:string,pro:any)=>id==="patient"&&["manager","assigned","derived"].includes(pro.id)},
-    wodParser:{parseWod:async()=>{parses++;return [{raw:"10 squats",matchedMovementId:"squat"}];},adaptWod:async(lines:any[],id:string,readiness:unknown)=>{adapts++;assert.equal(id,"patient");lastReadiness=readiness;return lines.map(l=>({...l,state:"OK",adaptedLoad:"50%"}));}},
+    wodParser:{parseWod:async()=>{parses++;return [{raw:"10 squats",matchedMovementId:"squat"}];},adaptWod:async(lines:any[],id:string,readiness:unknown,target?:unknown)=>{lastTarget=target;adapts++;assert.equal(id,"patient");lastReadiness=readiness;return lines.map(l=>({...l,state:"OK",adaptedLoad:"50%"}));}},
     "ai-wod":{aiWodConfigured:()=>true,parseWodWithAI:async()=>{aiCalls++;return [];}},
   };
   for(const [name,stub]of Object.entries(stubs))if(id.endsWith("/lib/"+name)||id.endsWith("/lib/"+name+".ts"))return stub;
@@ -51,6 +53,16 @@ async function main(){
       assert.equal(writes.at(-1).rawText,"10 squats");assert.equal(writes.at(-1).notes,"Bien");
     }
   }
+  assert.equal(lastTarget,undefined);
+  active=true;
+  for(const [reported,target] of [["GREEN","AMBER"],["AMBER","RED"],["RED","RED"]]){
+    const response=await adapt.POST(req("adapt",{...body,readiness:reported,deload:false,target:"GREEN"}));
+    assert.equal(response.status,200);
+    const data=await response.json();
+    assert.equal(data.readiness,reported);assert.equal(lastReadiness,reported);
+    assert.equal(data.deload.week,4);assert.equal(data.deload.target,target);assert.equal(lastTarget,target);
+  }
+  active=false;
   for(const pro of ["manager","assigned","derived"]){
     actor={kind:"professional",pro:{id:pro}};
     assert.equal((await adapt.POST(req("adapt",body))).status,200);

@@ -102,3 +102,40 @@ export function resolveReadinessAdaptations(
   }
   return result;
 }
+
+/** This is a temporary view. Never rewrite the patient's chosen colour,
+ * the therapist's base profile or the category catalogue. */
+export function resolveDeloadAdaptations(
+  adaptations: Parameters<typeof resolveReadinessAdaptations>[0],
+  selections: Parameters<typeof resolveReadinessAdaptations>[1],
+  reported: WodReadiness,
+  target: WodReadiness,
+) {
+  const normal = resolveReadinessAdaptations(adaptations, selections, reported);
+  if (reported === target) return normal;
+  const reduced = resolveReadinessAdaptations(adaptations, selections, target);
+  // A missing rule means unrestricted in the catalogue. During a deload
+  // it must not clear an existing restriction or relax a block.
+  for (const [id, prior] of normal) {
+    const next = reduced.get(id);
+    if (!next || stateWeight(prior.state) > stateWeight(next.state)) {
+      reduced.set(id, prior);
+      continue;
+    }
+    if (prior.state !== next.state) continue;
+    // Keep an explicit lower cap when both limits can be compared directly.
+    // Free text and substitutions remain the clinician's own wording.
+    const cap = (text: string | null) => text?.trim().toLowerCase()
+      .match(/^(?:m[aá]x\.?\s*)?(\d+(?:[.,]\d+)?)\s*(%|kg|lb)$/);
+    const a = cap(prior.loadConstraint), b = cap(next.loadConstraint);
+    const lower = a && b && a[2] === b[2] && Number(a[1].replace(",", ".")) < Number(b[1].replace(",", "."));
+    const sameMove = (prior.substitutionText || "") === (next.substitutionText || "");
+    reduced.set(id, {
+      ...next,
+      loadConstraint: sameMove && (lower || !next.loadConstraint) ? prior.loadConstraint : next.loadConstraint,
+      substitutionText: next.substitutionText || prior.substitutionText,
+      physioWarning: next.physioWarning || prior.physioWarning,
+    });
+  }
+  return reduced;
+}
