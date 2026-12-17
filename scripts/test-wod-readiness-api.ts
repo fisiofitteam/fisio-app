@@ -60,7 +60,7 @@ async function main(){
     assert.equal(response.status,200);
     const data=await response.json();
     assert.equal(data.readiness,reported);assert.equal(lastReadiness,reported);
-    assert.equal(data.deload.week,4);assert.equal(data.deload.target,target);assert.equal(lastTarget,target);
+    assert.deepEqual(data.deload,{week:4});assert.equal(lastTarget,target);assert(!("target" in data));
   }
   active=false;
   for(const pro of ["manager","assigned","derived"]){

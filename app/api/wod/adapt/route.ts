@@ -45,8 +45,9 @@ export async function POST(req: NextRequest) {
       : heurLines;
 
     const cycle = readiness ? await getDeloadState(patient.id) : null;
-    const deload = cycle?.active && readiness ? { week: cycle.week, target: deloadTarget(readiness) } : null;
-    const adapted = await adaptWod(parsed, patient.id, readiness, deload?.target);
+    // The alternative level stays on the server. Only return the original answer and week.
+    const deload = cycle?.active && readiness ? { week: cycle.week } : null;
+    const adapted = await adaptWod(parsed, patient.id, readiness, deload && readiness ? deloadTarget(readiness) : undefined);
     const source = aiLines.length > 0
       ? (extraFromHeuristic.length > 0 ? "ai+heuristic" : "ai")
       : "heuristic";

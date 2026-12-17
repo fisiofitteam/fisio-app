@@ -31,4 +31,13 @@ export function resolveReadinessLevel<T extends {id:string;order:number}>(
 export function deloadTarget(reported: WodReadiness): WodReadiness {
   return reported === "GREEN" ? "AMBER" : "RED";
 }
-export const deloadCopy = "Tras tres semanas de trabajo, toca bajar un poco el ritmo. Marca cómo te encuentras, como siempre. Al adaptar tu WOD verás las cargas de esta semana según las pautas de tu fisio. Algunos movimientos pueden quedarse igual.";
+export const deloadCopy = "Tras tres semanas de trabajo, toca bajar un poco el ritmo. Cuéntanos cómo te encuentras y verás las cargas ajustadas para esta semana. Algunos movimientos pueden quedarse igual.";
+export const deloadFeelings = {
+  RED: { title: "Hoy estoy peor", short: "Peor", key: "1" },
+  AMBER: { title: "Estoy como siempre", short: "Igual", key: "2" },
+  GREEN: { title: "Hoy me siento bien", short: "Mejor", key: "3" },
+} as const;
+
+// Only the week and actual loads are included in the athlete's saved text.
+export const deloadLogHeader = (week: number) => `Semana de descarga · Semana ${week}\n`;
+export const isDeloadLog = (text?: string | null) => /^Semana de descarga · Semana \d+\r?\n/.test(text ?? "");
