@@ -1,3 +1,5 @@
+import { getDeloadState } from "@/lib/deload-server";
+import { deloadCopy } from "@/lib/wod-readiness";
 import { notFound } from "next/navigation";
 import { patientCommunityPostWhere } from "@/lib/community-access";
 import { patientDisplayedTasks, patientShoulderTitle, patientShoulderWeek } from "@/lib/patient-shoulder-session";
@@ -546,6 +548,14 @@ export default async function PatientHome({ params }: { params: { id: string } }
       variant: b.variant,
       dismissible: !!b.dismissible,
     }));
+
+  if (patient.programType === "CONSOLIDA" || (patient.programType === "RECUPERA" && patient.deloadRecupera)) {
+    const cycle = await getDeloadState(patient.id, today);
+    if (cycle.active) activeBanners.unshift({
+      id: "wod-deload-" + cycle.week, title: "Semana de descarga · Semana " + cycle.week,
+      body: deloadCopy, variant: "info", dismissible: false,
+    });
+  }
 
   // Mensaje de bienvenida (editable por CEO, varía por programa y semanas en programa)
   const welcomeStart = patient.subscriptionStartDate ?? patient.programStartDate ?? patient.startedAt;

@@ -32,6 +32,7 @@ const hookReact = {
   },
 };
 const modules = new Map();
+const viewMocks = new Map();
 function load(file) {
   file = path.resolve(__dirname, "..", file);
   if (modules.has(file)) return modules.get(file);
@@ -44,6 +45,8 @@ function load(file) {
   assert.equal(compiled.diagnostics?.length ?? 0, 0, `valid TSX syntax: ${file}`);
   const js = compiled.outputText;
   function localRequire(name) {
+    if (viewMocks.has(name)) return viewMocks.get(name);
+    if (name === "./wod-readiness") return load("lib/wod-readiness.ts");
     if (name === "react") return hookReact;
     if (name === "next/navigation") return { useRouter: () => ({ refresh() {} }) };
     if (name.startsWith("@/")) {
@@ -100,14 +103,14 @@ function text(tree) {
   if (typeof tree === "object") return text(tree.props?.children);
   return String(tree);
 }
-function mount(programType) {
+function mount(programType, initialDeloadWeek = null) {
   const h = { slots: [], effects: [], index: 0, dirty: true, tree: null };
   h.render = () => {
     let attempts = 0;
     do {
       assert(++attempts < 20, "render settles");
       current = h; h.index = 0; h.effects = []; h.dirty = false;
-      h.tree = WodAdapter({ patientId: "synthetic-athlete", programType, preamble: React.createElement("p", null, "BETA PREAMBLE") });
+      h.tree = WodAdapter({ patientId: "synthetic-athlete", programType, initialDeloadWeek, preamble: React.createElement("p", null, "BETA PREAMBLE") });
       h.effects.forEach((effect) => effect());
     } while (h.dirty);
     return h.tree;
@@ -122,6 +125,44 @@ function mount(programType) {
   h.write = (value) => { nodes(h.tree, (node) => node.type === "textarea" && node.props.placeholder?.startsWith("Pega"))[0].props.onChange({ target: { value } }); h.render(); };
   h.adapt = async () => { await h.button("Adaptar a mi caso").props.onClick(); h.render(); };
   h.render(); return h;
+}
+function assertNeutral(tree) {
+  const markup = renderToStaticMarkup(tree);
+  assert.doesNotMatch(markup.replace(/<[^>]+>/g, " "), /rojo|roja|verde|ámbar|semáforo|color|pauta/i);
+  assert.doesNotMatch(markup, /aria-label="[^"]*(?:rojo|roja|verde|ámbar|color)|pill-(?:ok|warn|block)|bg-(?:red|amber|emerald)-|[?]color=/i);
+  assert.equal(nodes(tree, n => n.type === WodReadinessBadge).length, 0);
+}
+async function checkDeloadViews(saved) {
+  const id = "synthetic-athlete";
+  const logs = [{...saved, id:"example", submittedAt:new Date(), completedAt:null}];
+  const rule = { movementId:"press", state:"CONDITIONAL", loadConstraint:"20 kg", substitutionText:null, physioWarning:null };
+  const level = { id:"base", order:1, categoryId:"upper", rules:[rule] };
+  const lower = { ...level, id:"lower", order:0, rules:[{...rule,loadConstraint:"15 kg"}] };
+  viewMocks.set("next/link",{default:({children,href}) => React.createElement("a",{href},children)});
+  viewMocks.set("@/components/PatientNav",{PatientNav:()=>null});
+  viewMocks.set("@/lib/session",{getSessionUser: async()=>({kind:"patient", patient:{id}})});
+  viewMocks.set("@/lib/patient-evidence",{});
+  viewMocks.set("@/lib/deload-server",{getDeloadState: async()=>({active:true,week:4})});
+  viewMocks.set("@/lib/prisma",{prisma:{
+    wodLog:{count:async()=>logs.length,findMany:async()=>logs},
+    patient:{findUnique:async()=>({id,programType:"CONSOLIDA",adaptations:[]})},
+    patientCategoryLevel:{findMany:async()=>[{categoryId:"upper",categoryLevelId:"base",categoryLevel:level,category:{levels:[lower,level]}}]},
+    movement:{findMany:async()=>[{id:"press",displayName:"Press"}]},
+  }});
+  const {PatientWodHistory} = load("components/PatientWodHistory.tsx");
+  const history = await PatientWodHistory({patientId:id});
+  assertNeutral(history);
+  assert.match(text(history),/Hoy me siento bien/);
+  assert.match(text(history),/20 kg/);
+  logs[0].adaptedText = "10 press";
+  assert.match(renderToStaticMarkup(await PatientWodHistory({patientId:id})),/Verde/);
+  const page = load("app/paciente/[id]/adaptaciones/page.tsx").default;
+  for (const [opcion, cap] of [["1","15 kg"],["2","15 kg"],["3","20 kg"]]) {
+    const view = await page({params:{id}, searchParams:{opcion}});
+    assertNeutral(view);
+    assert(text(view).includes(cap));
+  }
+  viewMocks.clear();
 }
 async function main() {
   const key = "fisio-wod-adapter-v1:synthetic-athlete";
@@ -206,6 +247,39 @@ async function main() {
   assert(!reopened.button("Registrar al terminar"));
   assert(nodes(reopened.tree, (node) => node.type === "textarea")[0].props.value.includes("10 squats"));
   global.fetch = normalFetch;
+
+  // A deload uses the server-selected target, preserving the actual answer.
+  const fourth = mount("CONSOLIDA", 4);
+  assert(text(fourth.tree).includes("Semana de descarga · Semana 4"));
+  assertNeutral(fourth.tree);
+  for (const title of ["Hoy estoy peor","Estoy como siempre","Hoy me siento bien"]) assert(text(fourth.tree).includes(title));
+  fourth.select("GREEN"); fourth.write("10 press");
+  assertNeutral(fourth.tree);
+  global.fetch = async (url, options) => {
+    const response = await normalFetch(url, options);
+    const data = await response.json();
+    return { ok: true, json: async () => ({ ...data, deload: { week: 4 } }) };
+  };
+  await fourth.adapt();
+  assertNeutral(fourth.tree);
+  assert.match(text(fourth.tree),/20 kg/);
+  fourth.button("Registrar al terminar").props.onClick(); fourth.render();
+  await fourth.button("Enviar a mi fisio").props.onClick(); fourth.render();
+  const saved = requests.findLast(request => request.url === "/api/wod/log").body;
+  assert.equal(saved.readiness, "GREEN");
+  assert(saved.adaptedText.startsWith("Semana de descarga · Semana 4\n"));
+  assert.doesNotMatch(saved.adaptedText,/rojo|roja|verde|ámbar|color|pauta/i);
+  await checkDeloadViews(saved);
+  for (const answer of ["RED","AMBER"]) {
+    fourth.select(answer); fourth.write("10 press"); await fourth.adapt();
+    assertNeutral(fourth.tree);
+    assert.equal(requests.at(-1).body.readiness,answer);
+  }
+  global.fetch = normalFetch;
+  fourth.select("AMBER"); fourth.write("10 press"); await fourth.adapt();
+  assert(!text(fourth.tree).includes("Semana de descarga"), "server clears stale deload after a pause or week change");
+  assert.match(renderToStaticMarkup(fourth.tree),/Ámbar/);
+  console.log("PASS deload UI: neutral question, results, loads and history, actual answer and ordinary weeks.");
 
   for (const program of ["ADVANCE", "PREVENTION", null]) {
     const other = mount(program);

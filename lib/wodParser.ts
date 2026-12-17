@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import type { WodReadiness } from "./wod-readiness";
-import { resolveReadinessAdaptations, type WodAdaptationRule } from "./wod-readiness-rules";
+import { resolveDeloadAdaptations, resolveReadinessAdaptations, type WodAdaptationRule } from "./wod-readiness-rules";
 
 export type ParsedLine = {
   raw: string;
@@ -164,7 +164,8 @@ function strictest(a: AdaptedLine, b: AdaptedLine): AdaptedLine {
 export async function adaptWod(
   parsed: ParsedLine[],
   patientId: string,
-  readiness?: WodReadiness | null
+  readiness?: WodReadiness | null,
+  deloadTarget?: WodReadiness | null,
 ): Promise<AdaptedLine[]> {
   const adaptations = await prisma.patientAdaptation.findMany({
     where: { patientId },
@@ -180,7 +181,9 @@ export async function adaptWod(
         category: { include: { levels: { include: { rules: true } } } },
       },
     });
-    adaptationMap = resolveReadinessAdaptations(adaptations, selections, readiness);
+    adaptationMap = deloadTarget
+      ? resolveDeloadAdaptations(adaptations, selections, readiness, deloadTarget)
+      : resolveReadinessAdaptations(adaptations, selections, readiness);
   }
 
   return parsed.map((line) => {

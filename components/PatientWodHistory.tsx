@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { deloadFeelings, isDeloadLog, isWodReadiness } from "@/lib/wod-readiness";
 import { WodReadinessBadge } from "@/components/WodReadinessBadge";
 
 const PAGE_SIZE = 10;
@@ -35,7 +36,11 @@ export async function PatientWodHistory({ patientId, pageParam }: { patientId: s
                     <div className="font-semibold text-sm">{(log.completedAt ?? log.submittedAt).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Madrid" })}</div>
                     <p className="text-sm text-neutral-500 truncate mt-1">{log.rawText.split("\n").find((line) => line.trim()) || "WOD registrado"}</p>
                     <div className="flex flex-wrap gap-2 mt-2 text-xs">
-                      <WodReadinessBadge readiness={log.readiness} />
+                      {isDeloadLog(log.adaptedText) ? (
+                        <span className="rounded bg-neutral-100 px-2 py-1">
+                          Semana de descarga{isWodReadiness(log.readiness) && ` · ${deloadFeelings[log.readiness].title}`}
+                        </span>
+                      ) : <WodReadinessBadge readiness={log.readiness} />}
                       {log.rpe !== null && <span className="rounded bg-neutral-100 px-2 py-1">Esfuerzo: {log.rpe}/10</span>}
                       {log.painScore !== null && <span className="rounded bg-neutral-100 px-2 py-1">Dolor: {log.painScore}/10</span>}
                     </div>
@@ -44,7 +49,7 @@ export async function PatientWodHistory({ patientId, pageParam }: { patientId: s
                 </summary>
                 <div className="border-t mt-3 pt-3 space-y-4 text-sm">
                   <div><h3 className="font-medium mb-1">WOD original</h3><p className="whitespace-pre-wrap break-words rounded-lg bg-neutral-50 p-3">{log.rawText}</p></div>
-                  {log.adaptedText && <div><h3 className="font-medium mb-1">Mi versión adaptada</h3><p className="whitespace-pre-wrap break-words rounded-lg bg-emerald-50 p-3">{log.adaptedText}</p></div>}
+                  {log.adaptedText && <div><h3 className="font-medium mb-1">Mi versión adaptada</h3><p className={`whitespace-pre-wrap break-words rounded-lg p-3 ${isDeloadLog(log.adaptedText) ? "bg-neutral-50" : "bg-emerald-50"}`}>{log.adaptedText}</p></div>}
                   <div><h3 className="font-medium mb-1">Mis sensaciones y marcas</h3><p className="whitespace-pre-wrap break-words">{log.notes || "No añadiste comentarios en este WOD."}</p></div>
                 </div>
               </details>

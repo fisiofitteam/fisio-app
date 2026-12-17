@@ -62,6 +62,7 @@ export function resolveReadinessAdaptations(
   adaptations: readonly (WodAdaptationRule & { isCustomized?: boolean })[],
   selections: readonly ReadinessCategorySelection[],
   readiness: WodReadiness,
+  ceiling?: WodReadiness,
 ): Map<string, WodAdaptationRule> {
   const result = new Map<string, WodAdaptationRule>(adaptations.map(rule => [rule.movementId, rule]));
   if (selections.length === 0) return result;
@@ -77,7 +78,11 @@ export function resolveReadinessAdaptations(
   for (const selection of selections) {
     const base = selection.categoryLevel!;
     const levels = selection.category.levels.filter(level => level.categoryId === selection.categoryId);
-    const target = resolveReadinessLevel(selection.categoryLevelId, levels, readiness, selection) ?? base;
+    const candidateLevel = resolveReadinessLevel(selection.categoryLevelId, levels, readiness, selection) ?? base;
+    // A custom red/green level may be above its neighbour. A deload
+    // must not move any category up in the therapist's progression.
+    const usual = ceiling && (resolveReadinessLevel(selection.categoryLevelId, levels, ceiling, selection) ?? base);
+    const target = usual && candidateLevel.order > usual.order ? usual : candidateLevel;
 
     // Catalogues store unrestricted movements as an absent rule. Clear the
     // materialized amber rule for movements managed by these categories even
@@ -101,4 +106,51 @@ export function resolveReadinessAdaptations(
     if (!customized.has(movementId)) result.set(movementId, rule);
   }
   return result;
+}
+
+/** This is a temporary view. Never rewrite the patient's chosen colour,
+ * the therapist's base profile or the category catalogue. */
+export function resolveDeloadAdaptations(
+  adaptations: Parameters<typeof resolveReadinessAdaptations>[0],
+  selections: Parameters<typeof resolveReadinessAdaptations>[1],
+  reported: WodReadiness,
+  target: WodReadiness,
+) {
+  const normal = resolveReadinessAdaptations(adaptations, selections, reported);
+  if (reported === target) return normal;
+  const reduced = resolveReadinessAdaptations(adaptations, selections, target, reported);
+  // A missing rule means unrestricted in the catalogue. During a deload
+  // it must not clear an existing restriction or relax a block.
+  for (const [id, prior] of normal) {
+    const next = reduced.get(id);
+    if (!next || stateWeight(prior.state) > stateWeight(next.state)) {
+      reduced.set(id, prior);
+      continue;
+    }
+    if (next === prior || (next.state === "BLOCKED" && prior.state !== "BLOCKED")) continue;
+    // Keep an explicit lower cap when both limits can be compared directly.
+    // Free text and substitutions remain the clinician's own wording.
+    const cap = (text: string | null) => text?.trim().toLowerCase()
+      .match(/^(?:m[aá]x\.?\s*)?(\d+(?:[.,]\d+)?)\s*(%|kg|lb)$/);
+    const a = cap(prior.loadConstraint), b = cap(next.loadConstraint);
+    const comparable = a && b && a[2] === b[2];
+    const sameMove = (prior.substitutionText || "") === (next.substitutionText || "");
+    // Never detach a limit from its substitution. Don't compare units,
+    // convert prose or infer a new limit from a free-form instruction.
+    if (!sameMove) {
+      if (prior.substitutionText && !next.substitutionText && next.state === prior.state) reduced.set(id, prior);
+      continue;
+    }
+    const retain = prior.loadConstraint?.trim() && (
+      !comparable || Number(a![1].replace(",", ".")) < Number(b![1].replace(",", "."))
+    );
+    reduced.set(id, {
+      ...next,
+      loadConstraint: retain ? prior.loadConstraint : next.loadConstraint,
+      physioWarning: next.physioWarning && prior.physioWarning && next.physioWarning !== prior.physioWarning
+        ? prior.physioWarning + " · " + next.physioWarning
+        : next.physioWarning || prior.physioWarning,
+    });
+  }
+  return reduced;
 }

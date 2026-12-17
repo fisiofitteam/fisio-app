@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { AdaptationEditor } from "@/components/AdaptationEditor";
+import { getDeloadState } from "@/lib/deload-server";
+import { PatientDeloadPanel } from "@/components/PatientDeloadPanel";
 import { PatientCategoryLevelsPanel } from "@/components/PatientCategoryLevelsPanel";
 import { getActiveProfessional } from "@/lib/session";
 import { canAccessEvidencePatient } from "@/lib/patient-evidence";
@@ -18,14 +20,17 @@ export default async function PatientCargasTab({ params }: { params: { id: strin
   });
   if (!patient) notFound();
 
-  const movements = await prisma.movement.findMany({
-    include: { category: true },
-    orderBy: [{ category: { name: "asc" } }, { displayName: "asc" }],
-  });
-  const categories = await prisma.movementCategory.findMany({
-    include: { levels: { orderBy: { order: "asc" } } },
-    orderBy: { name: "asc" },
-  });
+  const [deload, movements, categories] = await Promise.all([
+    usesWodReadiness(patient.programType) ? getDeloadState(patient.id) : null,
+    prisma.movement.findMany({
+      include: { category: true },
+      orderBy: [{ category: { name: "asc" } }, { displayName: "asc" }],
+    }),
+    prisma.movementCategory.findMany({
+      include: { levels: { orderBy: { order: "asc" } } },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   // Catálogo solo de categorías que tienen niveles definidos.
   const catalog = categories
@@ -49,6 +54,7 @@ export default async function PatientCargasTab({ params }: { params: { id: strin
 
   return (
     <div className="space-y-4">
+      {deload && <PatientDeloadPanel key={patient.id} patientId={patient.id} state={deload} />}
       <PatientCategoryLevelsPanel
         patientId={patient.id}
         programType={patient.programType}

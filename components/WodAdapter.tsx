@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Frown, Meh, Smile } from "lucide-react";
-import { isWodReadiness, usesWodReadiness, WOD_READINESS_OPTIONS, type WodReadiness } from "@/lib/wod-readiness";
+import { deloadCopy, deloadFeelings, deloadLogHeader, isWodReadiness, usesWodReadiness, WOD_READINESS_OPTIONS, type WodReadiness } from "@/lib/wod-readiness";
 import { WodReadinessBadge } from "@/components/WodReadinessBadge";
 
 type AdaptedLine = {
@@ -59,9 +59,15 @@ function clearStorage(patientId: string) {
   try { localStorage.removeItem(storageKey(patientId)); } catch { /* noop */ }
 }
 
+const neutralReadinessStyle = {
+  card: "border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50",
+  selected: "border-neutral-900 bg-neutral-50 text-neutral-900 ring-1 ring-neutral-900",
+  face: "bg-neutral-100 text-neutral-800",
+  check: "bg-neutral-900 text-white",
+};
 const readinessVisuals = {
   RED: {
-    title: "Hoy estoy peor",
+    title: deloadFeelings.RED.title,
     summary: "Más dolor, rigidez o cansancio. Peor descanso o más estrés.",
     icon: Frown,
     card: "border-red-100 bg-red-50 text-red-950 hover:border-red-300",
@@ -70,7 +76,7 @@ const readinessVisuals = {
     check: "bg-red-600 text-white",
   },
   AMBER: {
-    title: "Estoy como siempre",
+    title: deloadFeelings.AMBER.title,
     summary: "Dolor habitual y sensaciones estables.",
     icon: Meh,
     card: "border-amber-100 bg-amber-50 text-amber-950 hover:border-amber-300",
@@ -79,7 +85,7 @@ const readinessVisuals = {
     check: "bg-amber-600 text-white",
   },
   GREEN: {
-    title: "Hoy me siento bien",
+    title: deloadFeelings.GREEN.title,
     summary: "Menos dolor y rigidez. Más descansado.",
     icon: Smile,
     card: "border-emerald-100 bg-emerald-50 text-emerald-950 hover:border-emerald-300",
@@ -89,9 +95,10 @@ const readinessVisuals = {
   },
 } as const;
 
-export function WodAdapter({ patientId, programType, preamble }: { patientId: string; programType?: string | null; preamble?: ReactNode }) {
+export function WodAdapter({ patientId, programType, preamble, initialDeloadWeek = null }: { initialDeloadWeek?: number | null; patientId: string; programType?: string | null; preamble?: ReactNode }) {
   const router = useRouter();
   const requiresReadiness = usesWodReadiness(programType);
+  const [deloadWeek, setDeloadWeek] = useState(initialDeloadWeek);
   const [readiness, setReadiness] = useState<WodReadiness | null>(null);
   const [readinessConfirmed, setReadinessConfirmed] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -123,6 +130,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
     const s = loadFromStorage(patientId);
     const restoredText = typeof s?.rawText === "string" ? s.rawText : "";
     const restoredAdapted = !requiresReadiness && Array.isArray(s?.adapted) ? s.adapted : null;
+    setDeloadWeek(initialDeloadWeek);
     setRawText(restoredText);
     setAdapted(restoredAdapted);
     setAdaptedRawText(restoredAdapted ? restoredText : null);
@@ -141,7 +149,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
     setRestoredAt(typeof s?.savedAt === "string" ? s.savedAt : null);
     setHydratedFor(patientId);
     return () => { adaptationRequest.current++; };
-  }, [patientId, requiresReadiness]);
+  }, [patientId, requiresReadiness, initialDeloadWeek]);
 
   useEffect(() => {
     if (hydratedFor !== patientId) return;
@@ -167,6 +175,8 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
     setSelectedDay(null);
     setReadinessConfirmed(false);
     invalidateAdaptation();
+    setDeloadWeek(null);
+    router.refresh();
     setAdaptError("Confirma cómo estás hoy y vuelve a adaptar el WOD.");
     return true;
   }
@@ -258,6 +268,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
       if (!Array.isArray(data.lines) || (requiresReadiness && data.readiness !== requestedReadiness)) {
         throw new Error("La adaptación no coincide con tu selección. Vuelve a adaptar el WOD.");
       }
+      setDeloadWeek(data.deload?.week ?? null);
       setAdapted(data.lines);
       setAdaptedRawText(rawText);
       setAdaptedReadiness(requestedReadiness);
@@ -284,7 +295,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
       return;
     }
     setSaving(true);
-    const adaptedText = adapted
+    const adaptedText = (deloadWeek ? deloadLogHeader(deloadWeek) : "") + adapted
       .map((line) => {
         const substitution = line.substitutionText || (line.state === "BLOCKED" || line.state === "CONDITIONAL" ? "(adapta)" : null);
         return `${line.raw}${substitution ? "  →  " + substitution : ""}${line.adaptedLoad ? " · Carga máx: " + line.adaptedLoad : ""}`;
@@ -315,20 +326,27 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
 
   return (
     <>
+      {requiresReadiness && deloadWeek && (
+        <aside className="mb-4 rounded-2xl border px-4 py-3" style={{ background: "#EFF6FF", color: "#1E3A8A", borderColor: "#BFDBFE" }}>
+          <h2 className="font-semibold text-sm">Semana de descarga · Semana {deloadWeek}</h2>
+          <p className="text-sm leading-relaxed mt-1">{deloadCopy}</p>
+        </aside>
+      )}
       {requiresReadiness && !readinessConfirmed && (
         <fieldset className="card mb-3" disabled={saving}>
           <legend className="sr-only">¿Cómo estás hoy?</legend>
           <h2 className="text-xl font-bold text-neutral-900">¿Cómo estás hoy?</h2>
-          <p className="mt-1 text-sm text-neutral-600">Elige el color que mejor te representa.</p>
+          <p className="mt-1 text-sm text-neutral-600">{deloadWeek ? "Elige la opción que mejor describe cómo te encuentras." : "Elige el color que mejor te representa."}</p>
           <div className="mt-4 space-y-2.5">
             {WOD_READINESS_OPTIONS.map((option) => {
               const visual = readinessVisuals[option.value];
+              const style = deloadWeek ? neutralReadinessStyle : visual;
               const Face = visual.icon;
               const selected = readiness === option.value;
               return (
                 <label
                   key={option.value}
-                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-neutral-900 focus-within:ring-offset-2 ${selected ? visual.selected : visual.card}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-neutral-900 focus-within:ring-offset-2 ${selected ? style.selected : style.card}`}
                 >
                   <input
                     type="radio"
@@ -336,26 +354,26 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
                     value={option.value}
                     checked={selected}
                     onChange={() => changeReadiness(option.value)}
-                    aria-label={`${option.label}: ${visual.title}`}
+                    aria-label={deloadWeek ? visual.title : `${option.label}: ${visual.title}`}
                     aria-describedby={`wod-readiness-summary-${patientId}-${option.value}`}
                     className="sr-only"
                   />
-                  <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${visual.face}`} aria-hidden="true">
+                  <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${style.face}`} aria-hidden="true">
                     <Face className="h-8 w-8" strokeWidth={1.75} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider opacity-70">{option.label}</span>
+                    {!deloadWeek && <span className="block text-[10px] font-bold uppercase tracking-wider opacity-70">{option.label}</span>}
                     <span className="block text-sm font-bold leading-5">{visual.title}</span>
                     <span id={`wod-readiness-summary-${patientId}-${option.value}`} className="mt-0.5 block text-xs leading-relaxed">{visual.summary}</span>
                   </span>
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${selected ? visual.check : "border border-current opacity-25"}`} aria-hidden="true">
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${selected ? style.check : "border border-current opacity-25"}`} aria-hidden="true">
                     {selected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
                   </span>
                 </label>
               );
             })}
           </div>
-          <details className="group mt-4 text-neutral-600">
+          {!deloadWeek && <details className="group mt-4 text-neutral-600">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded py-1 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 [&::-webkit-details-marker]:hidden">
               ¿Qué significa cada color?
               <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -365,7 +383,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
                 <p key={option.value}><strong className="text-neutral-800">{option.label}: </strong>{option.description}</p>
               ))}
             </div>
-          </details>
+          </details>}
           {adaptError && <p role="alert" className="mt-3 text-sm text-red-700">{adaptError}</p>}
           <button
             type="button"
@@ -381,7 +399,9 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
         <>
           {requiresReadiness && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-3 text-neutral-900">
-              <WodReadinessBadge readiness={readiness} />
+              {deloadWeek && readiness
+                ? <span className="text-sm font-medium">{deloadFeelings[readiness].title}</span>
+                : <WodReadinessBadge readiness={readiness} />}
               <button
                 type="button"
                 disabled={saving || reading}
@@ -461,7 +481,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
           {adapted && (
             <section className="card mb-3">
               <h2 className="font-medium mb-3">Tu versión adaptada</h2>
-              {adaptedReadiness && <div className="mb-3"><WodReadinessBadge readiness={adaptedReadiness} /></div>}
+              {!deloadWeek && adaptedReadiness && <div className="mb-3"><WodReadinessBadge readiness={adaptedReadiness} /></div>}
 
               {hasUnmatched && (
                 <div className="bg-neutral-100 border border-neutral-200 rounded p-2 mb-3 text-xs text-neutral-600">
@@ -470,7 +490,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
               )}
 
               {hasBlocked && (
-                <div className="bg-red-50 border border-red-200 rounded p-2 mb-3 text-xs text-red-800">
+                <div className={deloadWeek ? "rounded border-2 border-neutral-700 p-2 mb-3 text-sm font-semibold text-neutral-900" : "bg-red-50 border border-red-200 rounded p-2 mb-3 text-xs text-red-800"}>
                   ⚠ Hay movimientos bloqueados — sigue las sustituciones.
                 </div>
               )}
@@ -480,7 +500,9 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
                   <div
                     key={i}
                     className={`p-3 rounded-lg text-sm border ${
-                      line.state === "BLOCKED"
+                      deloadWeek
+                        ? "border-neutral-200 bg-neutral-50"
+                        : line.state === "BLOCKED"
                         ? "border-red-200 bg-red-50"
                         : line.state === "CONDITIONAL"
                         ? "border-amber-200 bg-amber-50"
@@ -504,14 +526,17 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
                       {line.state && (
                         <span
                           className={
-                            line.state === "OK"
+                            deloadWeek
+                              ? "rounded border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-900"
+                              : line.state === "OK"
                               ? "pill-ok"
                               : line.state === "CONDITIONAL"
                               ? "pill-warn"
                               : "pill-block"
                           }
                         >
-                          {line.state === "OK" ? "OK" : line.state === "CONDITIONAL" ? "Cond." : "Bloq."}
+                          {line.state === "OK" ? "OK" : line.state === "CONDITIONAL"
+                            ? (deloadWeek ? "Con condiciones" : "Cond.") : (deloadWeek ? "No hacer" : "Bloq.")}
                         </span>
                       )}
                       {line.unmatched && <span className="text-xs text-neutral-400">?</span>}
@@ -531,7 +556,7 @@ export function WodAdapter({ patientId, programType, preamble }: { patientId: st
                       </div>
                     )}
                     {line.physioWarning && (
-                      <div className="mt-1 text-xs text-amber-900 italic">⚠ {line.physioWarning}</div>
+                      <div className={deloadWeek ? "mt-1 text-sm font-semibold text-neutral-900" : "mt-1 text-xs text-amber-900 italic"}>⚠ {line.physioWarning}</div>
                     )}
                   </div>
                 ))}

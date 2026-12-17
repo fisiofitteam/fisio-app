@@ -104,6 +104,7 @@ model Patient {
   // Revisión de cargas (cada X semanas).
   loadReviewIntervalWeeks Int      @default(4)
   loadReviewLastAt        DateTime?
+  deloadRecupera          Boolean @default(false)
 
   // Notas internas del fisio sobre el paciente.
   fisioNotes              String?

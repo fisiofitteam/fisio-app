@@ -1,3 +1,4 @@
+import { getDeloadState } from "@/lib/deload-server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,7 @@ export default async function WodPage({ params }: { params: { id: string } }) {
   if (!patient) notFound();
   if (user.kind === "professional" && !await canAccessEvidencePatient(patient.id, user.pro)) notFound();
 
+  const cycle = usesWodReadiness(patient.programType) ? await getDeloadState(patient.id) : null;
   return (
     <main className="max-w-md mx-auto px-4 py-6 pb-24">
       <header className="mb-4">
@@ -28,6 +30,7 @@ export default async function WodPage({ params }: { params: { id: string } }) {
       <WodAdapter
         patientId={patient.id}
         programType={patient.programType}
+        initialDeloadWeek={cycle?.active ? cycle.week : null}
         preamble={
           <>
             <div
