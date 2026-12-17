@@ -6,7 +6,7 @@ import { ClinicalSessionsView } from "@/components/ClinicalSessionsView";
 import { ReunionesTabs } from "@/components/ReunionesTabs";
 import { TeamMeetingsList } from "@/components/TeamMeetingsList";
 import {
-  visibleCategoriesFor,
+  meetingTabsFor,
   isManagerForCategory,
   canSeeOtherMeeting,
   parseAttendeeIds,
@@ -16,11 +16,11 @@ import { getSubscriptionProgressBatch } from "@/lib/subscription-progress";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReunionesPage() {
+export default async function ReunionesPage({ searchParams }: { searchParams: { category?: string } }) {
   const user = await getActiveProfessional();
   if (!user) redirect("/login");
 
-  const visibleCats = visibleCategoriesFor(user.role);
+  const visibleCats = meetingTabsFor(user);
   if (visibleCats.length === 0) {
     return (
       <div>
@@ -56,7 +56,7 @@ export default async function ReunionesPage() {
           category: m.category,
           title: m.title,
           scheduledAt: m.scheduledAt?.toISOString() ?? null,
-          preparation: m.preparation,
+          preparation: isManagerForCategory(user.role, cat) ? m.preparation : null,
           summary: m.summary,
           status: m.status,
           attendeeIds: parseAttendeeIds(m.attendeeIds),
@@ -153,7 +153,7 @@ export default async function ReunionesPage() {
         </p>
       </header>
 
-      <ReunionesTabs visibleCategories={visibleCats} contents={contents} />
+      <ReunionesTabs key={searchParams.category || "default"} visibleCategories={visibleCats} initialCategory={visibleCats.find(c => c === searchParams.category)} contents={contents} />
     </main>
   );
 }

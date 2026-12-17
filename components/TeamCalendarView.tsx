@@ -19,6 +19,7 @@ export type CalendarEventItem = {
   endISO: string;
   ownerId: string | null;       // profesional al que "pertenece" (closer en calls, fisio en patient_call, pro en leaves)
   href?: string;
+  meetUrl?: string;
   allDay?: boolean;
 };
 
@@ -196,6 +197,11 @@ export function TeamCalendarView({
     return map;
   }, [filteredEvents, days]);
 
+  // Incluye también fines de semana y citas fuera de la franja de la cuadrícula.
+  const appointments = filteredEvents
+    .filter(ev => ev.kind === "meeting" || ev.kind === "call" || ev.kind === "patient_call")
+    .sort((a, b) => a.startISO.localeCompare(b.startISO));
+
   // ── Navegación entre semanas ────────────────────────────────────────────
   function navigate(deltaDays: number) {
     const d = new Date(weekStartISO);
@@ -204,10 +210,7 @@ export function TeamCalendarView({
     router.push(`/fisio/calendario?w=${ymd}`);
   }
   function goToday() {
-    const today = new Date();
-    const dow = today.getDay() === 0 ? 7 : today.getDay();
-    today.setDate(today.getDate() - (dow - 1));
-    router.push(`/fisio/calendario?w=${today.toISOString().slice(0, 10)}`);
+    router.push("/fisio/calendario?w=" + madridYMD(new Date().toISOString()));
   }
 
   // Etiqueta del rango
@@ -236,6 +239,28 @@ export function TeamCalendarView({
           </button>
         </div>
       </header>
+
+      {appointments.length > 0 && (
+        <details className="mb-3 rounded-xl border border-neutral-200 bg-white">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+            Llamadas y reuniones <span className="font-normal text-neutral-500">· {appointments.length} esta semana, de lunes a domingo</span>
+          </summary>
+          <ul className="divide-y divide-neutral-100 max-h-80 overflow-y-auto">
+            {appointments.map(ev => (
+              <li key={ev.id} className="flex items-center gap-2 px-4 py-2 text-sm">
+                <Link prefetch={false} href={ev.href!} className="flex flex-1 min-w-0 flex-wrap gap-x-4 gap-y-1 items-baseline hover:underline">
+                  <time className="capitalize font-medium tabular-nums w-32" dateTime={ev.startISO}>
+                    {new Date(ev.startISO).toLocaleDateString("es-ES", { timeZone: TZ, weekday: "short", day: "numeric", month: "short" })} · {madridHHMM(ev.startISO)}
+                  </time>
+                  <span className="font-semibold break-words">{ev.title}</span>
+                  <span className="text-xs text-neutral-500">{ev.kind === "call" ? "Venta · " : ""}{ev.subtitle}</span>
+                </Link>
+                {ev.meetUrl && <a href={ev.meetUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-neutral-900 text-white px-3 py-2 text-xs font-medium shrink-0">Entrar en Meet</a>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="flex gap-3 items-start">
         {/* Sidebar de filtros (solo managers/setter) */}
@@ -352,6 +377,7 @@ export function TeamCalendarView({
                       const c = ev.ownerId ? colorForOwner(ev.ownerId) : colorForKind(ev.kind);
                       const inner = (
                         <div
+                          title={[ev.title, ev.subtitle, madridHHMM(ev.startISO)].filter(Boolean).join(" · ")}
                           className="absolute rounded-md px-1.5 py-1 text-[10px] leading-tight overflow-hidden shadow-sm"
                           style={{
                             top, height: height - 2, left: `calc(${leftPct}% + 2px)`, width: `calc(${widthPct}% - 4px)`,
@@ -359,7 +385,7 @@ export function TeamCalendarView({
                           }}
                         >
                           <div className="font-semibold truncate">{ev.title}</div>
-                          <div className="opacity-80 tabular-nums">{madridHHMM(ev.startISO)} – {madridHHMM(ev.endISO)}</div>
+                          <div className="opacity-80 tabular-nums">{madridHHMM(ev.startISO)}{ev.kind !== "meeting" && " – " + madridHHMM(ev.endISO)}</div>
                           {ev.subtitle && height > 50 && <div className="opacity-70 truncate">{ev.subtitle}</div>}
                         </div>
                       );
