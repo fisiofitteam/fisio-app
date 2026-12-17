@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
+import { hasRole } from "@/lib/auth";
+import { meetingTabsFor, canSeeOtherMeeting, parseAttendeeIds } from "@/lib/team-meetings";
 import { getAvailableSlots } from "@/lib/agendaSlots";
 import { TeamCalendarView, type CalendarEventItem, type ProUI } from "@/components/TeamCalendarView";
 
@@ -21,14 +23,22 @@ function mondayMadrid(date: Date): Date {
   // Construimos lunes 00:00 Madrid restando días en UTC y luego ajustando a 00:00 local
   const ymd = madridYMD(date);
   const [y, m, d] = ymd.split("-").map(Number);
-  // Día actual en Madrid (00:00 Madrid) en UTC: lo aproximamos creando un Date con la hora UTC del offset
-  const mondayUtc = new Date(Date.UTC(y, m - 1, d - (dow - 1), 0, 0, 0));
-  // Ajustar al offset de Madrid de ese día (CET/CEST). Para que el "00:00 Madrid" coincida con UTC.
-  // En lugar de complicarnos, usamos: tomar el día Madrid (string) y construir un Date a las 22:00 UTC
-  // del día anterior es frágil. Más simple: devolver mondayUtc (00:00 UTC). Las queries de Prisma usan
-  // este Date como umbral. Como las fechas en BD también están en UTC, comparamos en UTC consistentemente.
-  // El render del cliente convierte cada evento a Madrid para posicionarlo.
-  return mondayUtc;
+  return new Date(Date.UTC(y, m - 1, d - (dow - 1)));
+}
+
+// El lunes civil sirve como clave de la cuadrícula. Para las citas se calcula
+// cada límite por separado, también en semanas con cambio de hora.
+function madridMidnight(monday: Date) {
+  const hour = Number(monday.toLocaleString("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }));
+  return new Date(monday.getTime() - hour * 3600000);
+}
+
+function meetLink(value: string | null) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.origin === "https://meet.google.com" && !url.username && !url.password ? url.href : undefined;
+  } catch { return undefined; }
 }
 
 export default async function CalendarioPage({
@@ -50,15 +60,17 @@ export default async function CalendarioPage({
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
+  const dates = { gte: madridMidnight(weekStart), lt: madridMidnight(weekEnd) };
+
   // ── Permisos por rol ────────────────────────────────────────────────────
   const isManager = user.role === "ceo" || user.role === "head_success";
   const seesAllCalls = isManager || user.role === "setter";
-  const seesOwnCalls = user.role === "closer";
+  const seesOwnCalls = !seesAllCalls && hasRole(user, "closer");
   const seesSlots = isManager || user.role === "setter";
   // Llamadas fisio↔paciente: managers ven todas, fisios solo las suyas,
   // setter/closer no ven ninguna (son eventos clínicos, no comerciales).
   const seesAllPatientCalls = isManager;
-  const seesOwnPatientCalls = user.role === "fisio";
+  const seesOwnPatientCalls = !isManager && hasRole(user, "fisio");
   // Sidebar 'Mis calendarios': solo CEO y head-success. La setter ve directamente
   // todos los eventos relevantes sin selector (cierra el ruido de pestaña vacía).
   const showFilterSidebar = isManager;
@@ -83,15 +95,16 @@ export default async function CalendarioPage({
   if (seesAllCalls || seesOwnCalls) {
     calls = await prisma.lead.findMany({
       where: {
-        callScheduledAt: { gte: weekStart, lt: weekEnd },
+        callScheduledAt: dates,
+        status: { notIn: ["cancelled", "no_show"] },
         OR: [
-          { status: { in: ["scheduled", "won", "lost"] } },
+          { status: { in: ["scheduled", "reserved", "won", "lost"] } },
           { inFollowUp: true },
         ],
         ...(seesOwnCalls ? { closerId: user.id } : {}),
       },
       select: {
-        id: true, fullName: true, callScheduledAt: true, status: true, inFollowUp: true,
+        id: true, fullName: true, callScheduledAt: true, meetingUrl: true, status: true, inFollowUp: true,
         closer: { select: { id: true, fullName: true } },
       },
       orderBy: { callScheduledAt: "asc" },
@@ -106,7 +119,7 @@ export default async function CalendarioPage({
   if (seesAllPatientCalls || seesOwnPatientCalls) {
     patientCalls = await prisma.patientCall.findMany({
       where: {
-        scheduledAt: { gte: weekStart, lt: weekEnd },
+        scheduledAt: dates,
         status: { in: ["scheduled", "completed"] },
         ...(seesOwnPatientCalls ? { professionalId: user.id } : {}),
       },
@@ -123,11 +136,23 @@ export default async function CalendarioPage({
     });
   }
 
-  // ── Reuniones internas (CalendarEvent) ──────────────────────────────────
-  const meetings = await prisma.calendarEvent.findMany({
-    where: { date: { gte: weekStart, lt: weekEnd } },
-    orderBy: { date: "asc" },
-  });
+  // Solo citas manuales sin reserva vinculada. La reserva tiene prioridad
+  // incluso si se canceló o se movió de semana.
+  const categories = meetingTabsFor(user).filter(c => c !== "clinical");
+  const [manualCalls, meetings] = await Promise.all([
+    seesAllPatientCalls || seesOwnPatientCalls ? prisma.scheduledCall.findMany({
+      where: {
+        scheduledAt: dates, patientCalls: { none: {} },
+        ...(seesOwnPatientCalls ? { patient: { assignedProfessionalId: user.id } } : {}),
+      },
+      select: { id: true, type: true, scheduledAt: true,
+        patient: { select: { id: true, fullName: true, assignedProfessionalId: true } } },
+    }) : [],
+    prisma.teamMeeting.findMany({
+      where: { scheduledAt: dates, category: { in: categories }, status: { in: ["upcoming", "done"] } },
+      select: { id: true, title: true, category: true, scheduledAt: true, attendeeIds: true },
+    }),
+  ]);
 
   // ── Tareas puntuales del equipo (FisioTask) ─────────────────────────────
   // Solo las NO recurrentes (recurrenceType="none") — el usuario no quiere
@@ -204,7 +229,8 @@ export default async function CalendarioPage({
       startISO: start.toISOString(),
       endISO: end.toISOString(),
       ownerId: c.closer?.id ?? null,
-      href: "/fisio/llamadas-venta",
+      meetUrl: c.closer?.id === user.id ? meetLink(c.meetingUrl) : undefined,
+      href: `/fisio/llamadas-venta?closer=${encodeURIComponent(c.closer?.id || "")}&status=${encodeURIComponent(c.status)}${c.inFollowUp ? "&view=followup" : ""}`,
     });
   }
 
@@ -216,7 +242,8 @@ export default async function CalendarioPage({
       id: `pcall-${pc.id}`,
       kind: "patient_call",
       title: `${icon} ${pc.patient.fullName}`,
-      subtitle: pc.professional.fullName.split(" ")[0],
+      subtitle: (pc.type === "optimization" ? "Optimización" : "Renovación") + " · " + pc.professional.fullName.split(" ")[0],
+      meetUrl: pc.professional.id === user.id ? meetLink(pc.meetingUrl) : undefined,
       startISO: start.toISOString(),
       endISO: end.toISOString(),
       ownerId: pc.professional.id,
@@ -224,18 +251,28 @@ export default async function CalendarioPage({
     });
   }
 
-  for (const m of meetings) {
-    const start = m.date as Date;
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
+  for (const c of manualCalls) {
+    if (!c.scheduledAt) continue;
+    const renewal = c.type === "renovacion" || c.type === "renewal";
     events.push({
-      id: `meeting-${m.id}`,
-      kind: "meeting",
-      title: m.title,
-      subtitle: m.notes ?? "",
-      startISO: start.toISOString(),
-      endISO: end.toISOString(),
-      ownerId: null,
-      href: "/fisio/reuniones",
+      id: "manual-" + c.id, kind: "patient_call",
+      title: (renewal ? "🔁 " : "🔧 ") + c.patient.fullName,
+      subtitle: renewal ? "Renovación" : "Optimización",
+      startISO: c.scheduledAt.toISOString(),
+      endISO: new Date(c.scheduledAt.getTime() + 45 * 60000).toISOString(),
+      ownerId: c.patient.assignedProfessionalId, href: "/fisio/llamadas",
+    });
+  }
+
+  for (const m of meetings) {
+    if (!m.scheduledAt) continue;
+    if (m.category === "other" && !canSeeOtherMeeting(user.role, user.id, parseAttendeeIds(m.attendeeIds))) continue;
+    events.push({
+      id: "meeting-" + m.id, kind: "meeting", title: "👥 " + m.title,
+      subtitle: m.category === "comercial" ? "Equipo comercial" : m.category === "head_success" ? "Head Success" : "Reunión",
+      startISO: m.scheduledAt.toISOString(),
+      endISO: new Date(m.scheduledAt.getTime() + 3600000).toISOString(),
+      ownerId: null, href: `/fisio/reuniones?category=${m.category}#meeting-${m.id}`,
     });
   }
 

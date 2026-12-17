@@ -60,3 +60,12 @@ export function parseAttendeeIds(json: string | null | undefined): string[] {
     return [];
   }
 }
+
+/** Las reuniones comerciales también corresponden a quien cierra como segunda función. */
+export function meetingTabsFor(user: { role: string; extraRoles: string[] }): MeetingCategory[] {
+  const tabs = visibleCategoriesFor(user.role);
+  if (!tabs.includes("comercial") && user.extraRoles.some(r => r === "closer" || r === "setter")) {
+    tabs.push("comercial");
+  }
+  return tabs;
+}

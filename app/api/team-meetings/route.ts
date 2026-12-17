@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
-import { isManagerForCategory, type MeetingCategory } from "@/lib/team-meetings";
+import { meetingTabsFor, canSeeOtherMeeting, parseAttendeeIds, isManagerForCategory, type MeetingCategory } from "@/lib/team-meetings";
 
 const VALID = ["head_success", "comercial", "other"];
 
@@ -14,11 +14,14 @@ export async function GET(req: NextRequest) {
   const category = (req.nextUrl.searchParams.get("category") || "") as MeetingCategory;
   if (!VALID.includes(category)) return NextResponse.json({ error: "category inválida" }, { status: 400 });
 
+  if (!meetingTabsFor(user).includes(category)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const meetings = await prisma.teamMeeting.findMany({
     where: { category },
     orderBy: [{ scheduledAt: "desc" }, { createdAt: "desc" }],
   });
-  return NextResponse.json(meetings);
+  return NextResponse.json(meetings
+    .filter(m => category !== "other" || canSeeOtherMeeting(user.role, user.id, parseAttendeeIds(m.attendeeIds)))
+    .map(m => isManagerForCategory(user.role, category) ? m : { ...m, preparation: null }));
 }
 
 // POST /api/team-meetings → crea reunión. Solo managers de esa categoría.
