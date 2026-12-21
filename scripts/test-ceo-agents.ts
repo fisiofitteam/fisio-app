@@ -7,7 +7,8 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { budgetAllows, businessCopy, generatedReportSchema, verifiedReviewExcerpt, canTransition, commandSchema, reportSchema, reportEvidenceViolations, registry, scopeEvidence, type Evidence, type AgentReport } from "../lib/ceo-agents/contract";
-import { callGrok, MODEL, providerBody, ProviderError } from "../lib/ceo-agents/provider";
+import { aggregateCommercial } from "../lib/ceo-agents/commercial-insights";
+import { callGrok, MAX_INPUT_BYTES, MODEL, providerBody, ProviderError } from "../lib/ceo-agents/provider";
 import { createAgentEngine } from "../lib/ceo-agents/engine";
 const evidence: Evidence = { version: 1, tools: {
   finance: { facts: [{ key: "income30", label: "Cobrado", value: 100000, unit: "EUR_cents", quality: "confirmed", period: "2026-10-28 / 2026-11-26", asOf: "2026-11-27T10:00:00Z", definition: "No duplicar abonos Stripe" }], limitations: ["Margen no disponible"] },
@@ -237,6 +238,54 @@ async function main() {
     await assert.rejects(reviewEngine.command(pausedOwner, { action: "review_commercial", kind: "monthly", startDay: "2026-11-01" }));
     await assert.rejects(reviewEngine.command(commercialOwner, { action: "review_commercial", kind: "monthly", startDay: "2099-01-01" }));
     console.log("Commercial council: three tasks, persistent period, idempotency, paused agents, original preservation and delivery to CEO passed.");
+    // A large CEO synthesis must reuse all six finished reports. No inference while fitting the input.
+    const largeOwner = "large-weekly-review";
+    let impossible = true;
+    const sent: ReturnType<typeof providerBody>[] = [];
+    const examples = Array.from({ length: 10 }, (_, i) => ({
+      ref: "V-" + String(i).padStart(10, "0"), kind: "sale" as const, outcome: "won" as const, when: monday.toISOString(),
+      basis: "crm_decision" as const, reason: null, association: "direct" as const, callAt: monday.toISOString(),
+      analysis: "available" as const, analyzedAt: monday.toISOString(), outcomeMismatch: false, unclassified: 0,
+      topics: { strengths: ["listening" as const], motivations: ["support" as const] },
+    }));
+    const insights = aggregateCommercial(examples, "salesCalls");
+    const largeEngine = createAgentEngine(db, async (_owner, agent, _now, period) => {
+      const current = structuredClone(evidence);
+      if (agent === "ceo") {
+        current.tools.commercial!.qualitative = structuredClone(insights);
+        current.tools.commercial!.limitations = ["á".repeat(impossible ? MAX_INPUT_BYTES : 17100)];
+      }
+      return { ...current, review: period };
+    }, async input => {
+      sent.push(input);
+      const result = await infer(input, "synthetic");
+      if (input.input[0].content.includes("Eres CFO")) result.report.summary = "Capacidad estable en 140 plazas.";
+      return result;
+    });
+    await largeEngine.schedule(largeOwner, monday);
+    for (let i = 0; i < 6; i++) assert.equal((await largeEngine.processOne(largeOwner)).status, "completed");
+    const oversized = await largeEngine.processOne(largeOwner);
+    assert.equal(oversized.code, "context_too_large");
+    assert.equal(sent.length, 6);
+    const originalDepartments = (await largeEngine.reviews(largeOwner)).reviews[0].departments;
+    impossible = false;
+    await largeEngine.command(largeOwner, { action: "retry", id: oversized.taskId! });
+    const retry = await largeEngine.processOne(largeOwner);
+    assert.equal(retry.status, "completed");
+    assert.equal(retry.taskId, oversized.taskId);
+    assert.equal((await largeEngine.processOne(largeOwner)).status, "idle");
+    assert.equal(sent.length, 7);
+    assert(Buffer.byteLength(JSON.stringify(sent[6])) <= MAX_INPUT_BYTES);
+    const packed = JSON.parse(sent[6].input[1].content);
+    assert.equal(packed.review.startDay, "2026-11-23");
+    assert.equal(packed.departments.length, 6);
+    assert(packed.departments.some((d: any) => d.agentId === "cfo" && d.model === "verified_excerpt" && d.report.limitations.length));
+    assert.deepEqual(packed.evidence.tools.commercial.qualitative, { ...insights, cases: [], omittedCases: insights.total });
+    assert.equal(packed.evidence.tools.finance.facts[0].value, 1000);
+    const completedReview = (await largeEngine.reviews(largeOwner)).reviews[0];
+    assert.deepEqual(completedReview.departments, originalDepartments);
+    assert.deepEqual(completedReview.evidence?.tools.commercial?.qualitative, insights);
+    console.log("Oversized weekly review: one CEO retry, six unchanged reports, partial flags, commercial patterns and audit preserved.");
     // A bad CEO claim must not trigger more paid calls or erase valid conclusions.
     const partialOwner = "partial-owner";
     const partialEngine = createAgentEngine(db, async (_f, _a, _n, period) => ({ ...structuredClone(evidence), review: period }), async body => {

@@ -32,6 +32,75 @@ Solo el CEO puede emitir assignments; son encargos internos de ANÁLISIS a los s
   if (Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_INPUT_BYTES) throw new AgentError("Contexto demasiado extenso. Reduce las instrucciones o el encargo.", 413);
   return body;
 }
+type TaskContext = {
+  assignment: string;
+  review: Evidence["review"] | null;
+  evidence: Evidence;
+  preferences: string;
+  memory: { author: string; status: string; detail: string; outcomeNote?: string }[];
+  previousReviews: unknown[];
+  conversation: unknown[];
+  departments: {
+    agentId: string;
+    model: string | null;
+    report: { summary: string; limitations: string[]; recommendations: unknown[] } | null;
+  }[];
+};
+
+// Only size the serialized inputs here. The engine reserves and calls Grok once, after selection.
+export function prepareProviderBody(agent: AgentId, context: TaskContext) {
+  function tryBody(candidate: unknown) {
+    try { return providerBody(agent, candidate); }
+    catch (error) {
+      if (error instanceof AgentError && error.status === 413) return null;
+      throw error;
+    }
+  }
+  const full = tryBody(context);
+  if (full) return full;
+
+  const compact = {
+    ...context, previousReviews: [], conversation: context.conversation.slice(-2),
+    memory: context.memory.map(m => ({ ...m, detail: m.detail.slice(0, 160), outcomeNote: m.outcomeNote?.slice(0, 160) })),
+    departments: context.departments.map(d => ({ ...d, report: d.report && {
+      summary: d.report.summary.slice(0, 500), limitations: d.report.limitations, recommendations: d.report.recommendations,
+    } })),
+  };
+  if (agent !== "ceo" || !context.review) return providerBody(agent, compact);
+  const reduced = tryBody(compact);
+  if (reduced) return reduced;
+
+  // A calendar synthesis needs the current evidence and all department caveats before history.
+  const synthesis = {
+    ...compact, conversation: [],
+    memory: compact.memory.filter(m => m.author === "founder" && m.status === "approved"),
+    departments: compact.departments.map(({ agentId, model, report }) => ({
+      agentId, model, report: report && { summary: report.summary, limitations: report.limitations },
+    })),
+  };
+  const focused = tryBody(synthesis);
+  if (focused) return focused;
+  const brief = {
+    ...synthesis, memory: [],
+    departments: synthesis.departments.map(d => ({ ...d, report: d.report && {
+      ...d.report, summary: d.report.summary.length > 320 ? d.report.summary.slice(0, 319) + "…" : d.report.summary,
+    } })),
+  };
+  const withExamples = tryBody(brief);
+  if (withExamples) return withExamples;
+
+  // Last resort: omit example rows only in the outgoing copy. Preserve coverage, patterns,
+  // reference keys and limitations. The original evidence is still used for validation and audit.
+  const evidence = structuredClone(context.evidence);
+  for (const id of ["commercial", "retention"] as const) {
+    const insights = evidence.tools[id]?.qualitative;
+    if (!insights) continue;
+    insights.omittedCases += insights.cases.length;
+    insights.cases = [];
+  }
+  return providerBody(agent, { ...brief, evidence });
+}
+
 export type ProviderResult = { report: AgentReport; inputTokens: number; outputTokens: number; costMicros: number | null; model: string };
 export class ProviderError extends Error {
   constructor(public code: string, public usage?: Omit<ProviderResult, "report">, public rejectedReport?: AgentReport, public violations: string[] = []) { super(code); }

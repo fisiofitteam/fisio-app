@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { madridDay } from "@/lib/grok-ceo-contract";
 import { collectEvidence } from "./evidence";
-import { callGrok, MODEL, providerBody, ProviderError } from "./provider";
+import { callGrok, MODEL, prepareProviderBody, ProviderError } from "./provider";
 import { AGENT_IDS, AgentError, allFacts, allEvidenceKeys, commercialReviewEvidence, budgetAllows, canTransition, deterministicReport, MONTHLY_BUDGET_MICROS, registry, REQUEST_RESERVE_MICROS, safeBusinessText, scopeEvidence, reportEvidenceViolations, reportSchema, verifiedReviewExcerpt, type AgentId, type AgentReport, type Command, type Evidence } from "./contract";
 const hash = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 const parse = <T,>(v: string | null, fallback: T): T => { try { return JSON.parse(v || "null") ?? fallback; } catch { return fallback; } };
@@ -144,12 +144,7 @@ export function createAgentEngine(db = prisma, evidenceSource = collectEvidence,
       else if (!process.env.XAI_API_KEY) report = deterministicReport(evidence, agentId);
       else {
         // Validate input size before reserving money or making a paid call.
-        let body;
-        try { body = providerBody(agentId, context); }
-        catch (error) {
-          if (!(error instanceof AgentError) || error.status !== 413) throw error;
-          body = providerBody(agentId, { ...context, previousReviews: [], conversation: context.conversation.slice(-2), memory: context.memory.map(m => ({ ...m, detail: m.detail.slice(0, 160), outcomeNote: m.outcomeNote?.slice(0, 160) })), departments: context.departments.map(d => ({ ...d, report: d.report ? { summary: d.report.summary.slice(0, 500), limitations: d.report.limitations, recommendations: d.report.recommendations } : null })) });
-        }
+        const body = prepareProviderBody(agentId, context);
         if (await reserve(founderId, runId)) {
           const result = await infer(body, process.env.XAI_API_KEY); report = result.report; usage = result; mode = "grok";
           const violations = reportEvidenceViolations(report, evidence);
