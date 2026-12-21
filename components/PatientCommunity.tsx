@@ -8,6 +8,7 @@ import { sanitizeRichText, isRichTextEmpty } from "@/lib/rich-text";
 import { Heart, MessageCircle, Send, BadgeCheck, ImagePlus, X } from "lucide-react";
 import { upload } from "@vercel/blob/client";
 import { parseVideo } from "@/lib/video";
+import { PatientYouTube } from "@/components/PatientYouTube";
 
 type Post = {
   id: string; title: string | null; body: string; imageUrl: string | null; videoUrl: string | null;
@@ -352,6 +353,9 @@ function PostItem({ post, onChange, lastSeenMs }: { post: Post; onChange: (p: Po
 
       {post.videoUrl && (() => {
         const v = parseVideo(post.videoUrl);
+        if (v.provider === "youtube" && v.id) {
+          return <PatientYouTube videoId={v.id} title={post.title || "Vídeo de la comunidad"} className="mt-3" />;
+        }
         if (v.embedUrl) {
           return (
             <div className="rounded-xl mt-3 overflow-hidden" style={{ aspectRatio: "16/9", border: "1px solid var(--p-border)" }}>

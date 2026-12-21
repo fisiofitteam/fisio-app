@@ -23,7 +23,8 @@ import {
   EvolutionResponder,
 } from "@/components/SessionRunner";
 import { TaskTimerButton } from "@/components/TaskTimerButton";
-import { youtubeEmbedUrl } from "@/lib/youtube";
+import { extractYouTubeId } from "@/lib/youtube";
+import { PatientYouTube } from "@/components/PatientYouTube";
 
 export type CombinedGroup = {
   sessionId: string;
@@ -199,7 +200,7 @@ function TaskBlock({
                 <div className="text-xs text-neutral-500 mb-2">Vídeos de referencia</div>
                 <div className="space-y-2">
                   {ex.map((e: Exercise) => {
-                    const embed = e.youtubeUrl ? youtubeEmbedUrl(e.youtubeUrl) : null;
+                    const videoId = e.youtubeUrl ? extractYouTubeId(e.youtubeUrl) : null;
                     const isOpen = expandedExercise === e.id;
                     return (
                       <div key={e.id} className="border border-neutral-200 rounded-lg overflow-hidden">
@@ -213,18 +214,8 @@ function TaskBlock({
                         {isOpen && (
                           <div className="p-3 border-t border-neutral-200 bg-neutral-50 space-y-2">
                             {e.description && <p className="text-xs text-neutral-700">{e.description}</p>}
-                            {embed && (
-                              <div className="aspect-video bg-black rounded overflow-hidden">
-                                <iframe
-                                  src={embed}
-                                  className="w-full h-full"
-                                  frameBorder="0"
-                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                  allowFullScreen
-                                />
-                              </div>
-                            )}
-                            {e.youtubeUrl && !embed && (
+                            {videoId && <PatientYouTube videoId={videoId} title={e.name} />}
+                            {e.youtubeUrl && !videoId && (
                               <a href={e.youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-700 hover:underline">
                                 Abrir vídeo →
                               </a>
@@ -245,11 +236,9 @@ function TaskBlock({
         <div>
           {task.bodyText && <p className="text-sm whitespace-pre-wrap">{task.bodyText}</p>}
           {task.youtubeUrl && (() => {
-            const embed = youtubeEmbedUrl(task.youtubeUrl);
-            return embed ? (
-              <div className="aspect-video bg-black rounded overflow-hidden mt-2">
-                <iframe src={embed} className="w-full h-full" frameBorder="0" allowFullScreen />
-              </div>
+            const videoId = extractYouTubeId(task.youtubeUrl);
+            return videoId ? (
+              <PatientYouTube videoId={videoId} title={task.title} className="mt-2" />
             ) : (
               <a href={task.youtubeUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:underline">
                 Abrir vídeo →

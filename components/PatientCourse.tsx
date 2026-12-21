@@ -3,14 +3,18 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { parseVideo } from "@/lib/video";
+import { PatientYouTube } from "@/components/PatientYouTube";
 import { Check, ChevronDown, ChevronRight, Film, CheckCircle2, Circle } from "lucide-react";
 
 type Lesson = { id: string; title: string; description: string | null; videoUrl: string; done: boolean };
 type Section = { id: string; title: string; lessons: Lesson[] };
 type Course = { id: string; title: string; description: string | null; sections: Section[] };
 
-function VideoEmbed({ url }: { url: string }) {
+function VideoEmbed({ url, title }: { url: string; title: string }) {
   const info = parseVideo(url);
+  if (info.provider === "youtube" && info.id) {
+    return <PatientYouTube videoId={info.id} title={title} />;
+  }
   if (!info.embedUrl) {
     return (
       <div className="aspect-video w-full rounded-xl flex items-center justify-center gap-2 text-sm" style={{ background: "var(--p-surface-2)", color: "var(--p-text-faint)" }}>
@@ -66,7 +70,7 @@ export function PatientCourse({ patientId, course }: { patientId: string; course
         {/* Reproductor de la lección seleccionada */}
         {selected && (
           <div className="mb-5">
-            <VideoEmbed url={selected.videoUrl} />
+            <VideoEmbed url={selected.videoUrl} title={selected.title} />
             <div className="flex items-start gap-2 mt-3">
               <h2 className="text-base font-semibold flex-1" style={{ letterSpacing: "-0.015em" }}>{selected.title}</h2>
               <button

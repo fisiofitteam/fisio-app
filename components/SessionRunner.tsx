@@ -6,7 +6,8 @@ import { AssessmentUploader } from "@/components/AssessmentUploader";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { youtubeEmbedUrl } from "@/lib/youtube";
+import { extractYouTubeId } from "@/lib/youtube";
+import { PatientYouTube } from "@/components/PatientYouTube";
 import { TaskTimerButton } from "@/components/TaskTimerButton";
 import { DragSlider } from "@/components/DragSlider";
 
@@ -205,7 +206,7 @@ export function SessionRunner({
                   <div className="text-xs mb-2" style={{ color: "var(--p-text-faint)" }}>Vídeos de referencia</div>
                   <div className="space-y-2">
                     {ex.map((ex) => {
-                      const embed = ex.youtubeUrl ? youtubeEmbedUrl(ex.youtubeUrl) : null;
+                      const videoId = ex.youtubeUrl ? extractYouTubeId(ex.youtubeUrl) : null;
                       const isOpen = expandedExercise === ex.id;
                       return (
                         <div key={ex.id} className="rounded-lg overflow-hidden" style={{ border: "1px solid var(--p-border)" }}>
@@ -222,10 +223,8 @@ export function SessionRunner({
                           </button>
                           {isOpen && (
                             <div className="p-3" style={{ borderTop: "1px solid var(--p-border)", background: "var(--p-surface-2)" }}>
-                              {embed ? (
-                                <div className="aspect-video rounded-lg overflow-hidden bg-black mb-2">
-                                  <iframe src={embed} className="w-full h-full" allowFullScreen />
-                                </div>
+                              {videoId ? (
+                                <PatientYouTube videoId={videoId} title={ex.name} />
                               ) : (
                                 <p className="text-xs" style={{ color: "var(--p-text-faint)" }}>Sin vídeo asociado.</p>
                               )}
@@ -246,11 +245,10 @@ export function SessionRunner({
 
           {task.type === "VIDEO" && (
             <div>
-              {task.youtubeUrl && youtubeEmbedUrl(task.youtubeUrl) && (
-                <div className="aspect-video rounded-lg overflow-hidden bg-black">
-                  <iframe src={youtubeEmbedUrl(task.youtubeUrl)!} className="w-full h-full" allowFullScreen />
-                </div>
-              )}
+              {task.youtubeUrl && (() => {
+                const videoId = extractYouTubeId(task.youtubeUrl);
+                return videoId ? <PatientYouTube videoId={videoId} title={task.title} /> : null;
+              })()}
               {task.description && (
                 <p className="text-sm whitespace-pre-wrap mt-2" style={{ color: "var(--p-text-dim)" }}>{task.description}</p>
               )}
