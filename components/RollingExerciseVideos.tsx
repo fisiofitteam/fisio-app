@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { youtubeEmbedUrl } from "@/lib/youtube";
+import { extractYouTubeId } from "@/lib/youtube";
+import { PatientYouTube } from "@/components/PatientYouTube";
 
 export type RollingExercise = {
   id: string;
@@ -27,7 +28,7 @@ export function RollingExerciseVideos({ exercises }: { exercises: RollingExercis
       </div>
       <div className="space-y-2">
         {exercises.map((ex) => {
-          const embed = ex.youtubeUrl ? youtubeEmbedUrl(ex.youtubeUrl) : null;
+          const videoId = ex.youtubeUrl ? extractYouTubeId(ex.youtubeUrl) : null;
           const isOpen = openId === ex.id;
           return (
             <div
@@ -52,10 +53,8 @@ export function RollingExerciseVideos({ exercises }: { exercises: RollingExercis
               </button>
               {isOpen && (
                 <div className="border-t p-3" style={{ borderColor: "var(--p-border)", background: "var(--p-surface)" }}>
-                  {embed ? (
-                    <div className="aspect-video rounded-lg overflow-hidden bg-black mb-2">
-                      <iframe src={embed} className="w-full h-full" allowFullScreen />
-                    </div>
+                  {videoId ? (
+                    <PatientYouTube videoId={videoId} title={ex.name} />
                   ) : (
                     <p className="text-xs italic" style={{ color: "var(--p-text-faint)" }}>Sin vídeo asociado.</p>
                   )}

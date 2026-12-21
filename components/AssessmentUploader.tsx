@@ -3,7 +3,8 @@ import { AssessmentVideoPlayer } from "@/components/AssessmentVideoPlayer";
 import { useEffect, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { parseAssessment, MAX_ASSESSMENT_BYTES, ASSESSMENT_MIMES } from "@/lib/assessments";
-import { youtubeEmbedUrl } from "@/lib/youtube";
+import { extractYouTubeId } from "@/lib/youtube";
+import { PatientYouTube } from "@/components/PatientYouTube";
 type UploadGroup = { rows: any[]; loading: boolean; reload: () => Promise<void> };
 export function AssessmentUploader({ sessionId, task, onBusyChange, group, readOnly = false, uploadFlow, renderExtra }: {
   sessionId: string; task: any; onBusyChange?: (busy: boolean) => void;
@@ -62,13 +63,13 @@ export function AssessmentUploader({ sessionId, task, onBusyChange, group, readO
     {!assessment.tests.length && <p className="text-sm">Tu fisio está preparando los test de esta valoración.</p>}
     {assessment.tests.map((t, i) => {
       const row = rows.find(r => r.taskId === task.id && r.testId === t.id);
-      const embed = t.videoUrl && youtubeEmbedUrl(t.videoUrl);
+      const videoId = t.videoUrl && extractYouTubeId(t.videoUrl);
       return <section key={t.id} className="rounded-xl border border-neutral-200 p-3 space-y-3">
         <div className="flex justify-between gap-2"><h3 className="font-semibold text-sm">{i + 1}. {t.name}</h3><span className="text-xs">{row?.reviewedAt ? "✓ Revisado" : row?.url ? "✓ Recibido" : "Pendiente de subir"}</span></div>
         {t.instructions && <p className="text-sm whitespace-pre-wrap">{t.instructions}</p>}
         {t.videoUrl && <details onToggle={e => { const open = e.currentTarget.open; setOpenExamples(prev => prev[t.id] === open ? prev : { ...prev, [t.id]: open }); }}>
           <summary className="cursor-pointer text-sm">Ver vídeo de ejemplo</summary>
-          {openExamples[t.id] && (embed ? <iframe src={embed} title={"Ejemplo: " + t.name} className="w-full aspect-video rounded-lg mt-2" allowFullScreen /> : <a href={t.videoUrl} target="_blank" rel="noreferrer" className="text-sm underline">Abrir ejemplo</a>)}
+          {openExamples[t.id] && (videoId ? <PatientYouTube videoId={videoId} title={"Ejemplo de " + t.name} className="mt-2" /> : <a href={t.videoUrl} target="_blank" rel="noreferrer" className="text-sm underline">Abrir ejemplo</a>)}
         </details>}
         {row?.url && <AssessmentVideoPlayer src={row.url} label={t.name} className="w-full max-h-72 rounded-lg bg-black" />}
         {row?.coachNotes && <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900 whitespace-pre-wrap"><strong>Comentario de tu fisio: </strong>{row.coachNotes}</p>}
