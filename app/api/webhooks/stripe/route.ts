@@ -18,6 +18,7 @@
  * IMPORTANTE: este endpoint recibe el body como raw text. Stripe firma el body
  * original, si Next.js lo parsea como JSON la firma no coincide.
  */
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { stripeFirstPaymentMatches } from "@/lib/first-sale-terms";
@@ -245,7 +246,8 @@ async function handlePreventionCheckoutCompleted(session: Stripe.Checkout.Sessio
   const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
   const closerIdFromMeta = typeof session.metadata?.closerId === "string" ? session.metadata.closerId : null;
   if (leadIdFromMeta) {
-    await prisma.lead.update({
+    const won = await prisma.lead.update({
+      select: { closerId: true },
       where: { id: leadIdFromMeta },
       data: {
         status: "won",
@@ -258,6 +260,7 @@ async function handlePreventionCheckoutCompleted(session: Stripe.Checkout.Sessio
     }).catch((err) => {
       console.error("[stripe-webhook] Error marcando lead como won:", err);
     });
+    if (isNewPatient && won) await notifyFounderOfSale(patient, won.closerId);
   }
 
   // Email de bienvenida con magic link 1-clic (más fiable que depender del

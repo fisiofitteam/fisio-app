@@ -13,6 +13,7 @@
  * Tras crear la cuenta, deja sesión activa usando el sistema oficial (cookie
  * "fisio_session" + tabla Session). Duración 90 días, refresh automático.
  */
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
         where: { id: sale.leadId },
         data: { convertedPatientId: patient.id, status: "won", decidedAt: now },
       });
+      await notifyFounderOfSale(patient, sale.lead.closerId ?? sale.closerId);
     }
   } else if (passwordHash) {
     // Patient ya existe (creado por webhook) → solo actualizar contraseña

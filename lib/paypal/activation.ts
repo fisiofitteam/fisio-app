@@ -23,6 +23,7 @@
  *
  * Cualquier caller puede invocarlas dos veces sin daño.
  */
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { activateReservedFirstSale } from "@/lib/reserved-first-sale";
 import { prisma } from "@/lib/prisma";
 import { activateInitialReservation } from "@/lib/initial-reservation";
@@ -177,6 +178,7 @@ export async function activateSaleAsPatient(input: {
 
   console.log("[paypal-activation] Patient creado", { patientId: patient.id, saleId: sale.id });
 
+  await notifyFounderOfSale(patient, sale.lead.closerId ?? sale.closerId);
   const notifyTitle = input.notifyTitle ?? "Nuevo paciente sin asignar";
   const notifyBody = input.notifyBody ?? `{{fullName}} ha pagado el programa ${sale.programType} de ${sale.durationMonths} meses. Asígnale fisio.`;
   try {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { SendMagicLinkButton } from "@/components/SendMagicLinkButton";
+import { FounderIntroButton } from "@/components/FounderIntroButton";
 import { OnboardingMessagesButton } from "@/components/OnboardingMessagesButton";
 import { ProgressRing } from "@/components/ProgressRing";
 import { PatientPill, PROGRAM_TYPES, DIFFICULTIES, PROGRAM_LABELS, DIFFICULTY_LABELS } from "@/components/PatientPills";
@@ -45,6 +46,7 @@ type Patient = {
 };
 
 type CurrentUser = {
+  isFounder: boolean;
   id: string;
   fullName: string;
   isManager: boolean;
@@ -237,6 +239,7 @@ export function PatientsList({
         <StagedPatientList
           patients={visiblePatients}
           isManager={currentUser.isManager}
+          canIntroduce={currentUser.isFounder}
           isCeo={currentUser.role === "ceo"}
           onReassign={setReassigning}
         />
@@ -1207,11 +1210,13 @@ function CreatePatientModal({
  * vacío no se dibuja.
  */
 function StagedPatientList({
+  canIntroduce,
   patients,
   isManager,
   isCeo,
   onReassign,
 }: {
+  canIntroduce: boolean;
   patients: Patient[];
   isManager: boolean;
   isCeo: boolean;
@@ -1263,6 +1268,9 @@ function StagedPatientList({
                 />
                 <div className="flex items-center justify-between pl-3 pr-1 mt-2 flex-wrap gap-2">
                   <Week0Toggle patientId={p.id} />
+                  {canIntroduce && !p.isTest && (
+                    <FounderIntroButton patientId={p.id} patientName={p.fullName} whatsappGroupUrl={p.whatsappGroupUrl} />
+                  )}
                   <OnboardingMessagesButton
                     patientId={p.id}
                     patientName={p.fullName}

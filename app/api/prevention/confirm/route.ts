@@ -15,6 +15,7 @@
  * red de seguridad para no depender del webhook en el momento del
  * customer return.
  */
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stripe, isPreventionPlan } from "@/lib/stripe";
@@ -135,7 +136,8 @@ export async function POST(req: Request) {
   const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
   const closerIdFromMeta = typeof session.metadata?.closerId === "string" ? session.metadata.closerId : null;
   if (leadIdFromMeta) {
-    await prisma.lead.update({
+    const won = await prisma.lead.update({
+      select: { closerId: true },
       where: { id: leadIdFromMeta },
       data: {
         status: "won",
@@ -149,6 +151,7 @@ export async function POST(req: Request) {
     }).catch((err) => {
       console.error("[prevention/confirm] Error marcando lead como won:", err);
     });
+    if (createdNew && won) await notifyFounderOfSale(patient, won.closerId);
   }
 
   // ─── 4. Crear sesión web para que el paciente entre directo ───────────

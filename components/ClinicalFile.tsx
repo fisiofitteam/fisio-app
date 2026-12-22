@@ -282,6 +282,7 @@ export function ClinicalFile({
           </label>
           <input
             className="input"
+            id="whatsapp-group"
             value={whatsappGroupUrl}
             onChange={(e) => setWhatsappGroupUrl(e.target.value)}
             placeholder="https://chat.whatsapp.com/..."
