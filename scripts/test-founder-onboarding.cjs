@@ -106,9 +106,26 @@ async function run() {
   env.SOFIA_CLOSER_ID = sofia.id;
   await api.notifyFounderOfSale({...client,id:"configured"}, sofia.id);
   assert.equal(notices.size, 4);
+  // En Prevention el autor del enlace queda en los metadatos de Stripe.
+  // El aviso usa el responsable original del lead sin cambiar esos metadatos.
+  const session = { mode:"subscription", status:"complete", subscription:{id:"sub"},
+    customer_email:lead.email, metadata:{ plan:"test", leadId:lead.id, closerId:other.id, fullName:lead.fullName } };
+  imports["@/lib/stripe"] = { stripe:{checkout:{sessions:{retrieve:async()=>session}}}, isPreventionPlan:()=>true };
+  imports["@/lib/prevention"] = { createPreventionSubscription:async()=>({id:"sub"}), ensurePreventionRollingProgram:async()=>{} };
+  imports["@/lib/auth"] = { createSessionForPatient:async()=>"synthetic" };
+  prisma.patient.findFirst = async () => null;
+  prisma.lead.update = async ({data}) => ({closerId:data.closerId});
+  const confirm = isolated("app/api/prevention/confirm/route.ts");
+  const checkout = () => confirm.POST({json:async()=>({sessionId:"cs_test"}), headers:{get:()=>null}});
+  const signedUp = await checkout();
+  assert.ok(signedUp.isNewPatient);
+  assert.equal(notices.size, 5);
+  prisma.patient.findFirst = async () => ({id:signedUp.patientId});
+  assert.equal((await checkout()).isNewPatient, false);
+  assert.equal(notices.size, 5);
   delete env.GROK_CEO_FOUNDER_ID;
   await api.notifyFounderOfSale({...client,id:"unrouted"}, sofia.id);
-  assert.equal(notices.size, 4);
+  assert.equal(notices.size, 5);
   console.log("Founder onboarding tests passed");
 }
 run().catch(e => { console.error(e); process.exitCode = 1; });

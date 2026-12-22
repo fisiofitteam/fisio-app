@@ -30,6 +30,18 @@ function sofiaId(team: Seller[]) {
   return closers.length === 1 ? closers[0].id : null;
 }
 
+// Prevention guarda como closer al autor del enlace al confirmar el pago.
+// Consultamos al responsable antes de ese cambio sin alterar la contabilidad.
+export async function preventionSaleOwner(leadId: string | null) {
+  if (!leadId) return null;
+  try {
+    const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { closerId: true } });
+    return lead?.closerId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Llamar tras confirmar el alta, nunca al generar un enlace o recibir una señal.
 // No se usa assignedProfessionalId, que identifica al fisio asistencial.
 export async function notifyFounderOfSale(

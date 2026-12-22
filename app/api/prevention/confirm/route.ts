@@ -15,7 +15,7 @@
  * red de seguridad para no depender del webhook en el momento del
  * customer return.
  */
-import { notifyFounderOfSale } from "@/lib/founder-onboarding";
+import { notifyFounderOfSale, preventionSaleOwner } from "@/lib/founder-onboarding";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stripe, isPreventionPlan } from "@/lib/stripe";
@@ -87,6 +87,8 @@ export async function POST(req: Request) {
     where: { email: { equals: email, mode: "insensitive" } },
   });
   let createdNew = false;
+  const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
+  const ownerId = !patient ? await preventionSaleOwner(leadIdFromMeta) : null;
   if (!patient) {
     patient = await prisma.patient.create({
       data: {
@@ -133,7 +135,6 @@ export async function POST(req: Request) {
   // El endpoint /api/leads/[id]/generate-prevention-link mete leadId +
   // closerId en la metadata. Si están, marcamos el Lead como won y le
   // asignamos el closer que cerró la venta.
-  const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
   const closerIdFromMeta = typeof session.metadata?.closerId === "string" ? session.metadata.closerId : null;
   if (leadIdFromMeta) {
     const won = await prisma.lead.update({
@@ -151,7 +152,7 @@ export async function POST(req: Request) {
     }).catch((err) => {
       console.error("[prevention/confirm] Error marcando lead como won:", err);
     });
-    if (createdNew && won) await notifyFounderOfSale(patient, won.closerId);
+    if (createdNew && won) await notifyFounderOfSale(patient, ownerId ?? won.closerId);
   }
 
   // ─── 4. Crear sesión web para que el paciente entre directo ───────────
