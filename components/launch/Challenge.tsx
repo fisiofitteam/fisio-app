@@ -282,9 +282,7 @@ const ActivityEditor = forwardRef<
   const atLimit = q.max !== undefined && selected.length >= q.max;
   function toggle(value: string) {
     if (q.type === "single") return change(q.id, value);
-    const current = Array.isArray(answers[q.id])
-      ? (answers[q.id] as string[])
-      : [];
+    const current = selected;
     const next = current.includes(value)
       ? current.filter((v) => v !== value)
       : value === q.exclusive
@@ -310,16 +308,16 @@ const ActivityEditor = forwardRef<
         />
       </div>
       <h2 tabIndex={-1}>{q.title}</h2>
-      <p className="reto-muted">
-        {q.hint ||
-          (q.type === "text"
-            ? "Una o dos frases son suficientes. Cuéntalo con tus palabras."
-            : q.type === "multi"
+      {(q.hint || q.type !== "text") && (
+        <p className="reto-muted">
+          {q.hint ||
+            (q.type === "multi"
               ? q.max
                 ? `Puedes elegir hasta ${q.max} opciones.`
                 : "Puedes elegir varias opciones."
               : "Elige la opción que mejor encaje contigo.")}
-      </p>
+        </p>
+      )}
       {q.type === "text" ? (
         <textarea
           aria-label={q.title}
@@ -454,7 +452,7 @@ function Summary({ state }: { state: LaunchState }) {
     ["EL MOVIMIENTO QUE QUIERO RECUPERAR", answerText(first, "movement")],
     ["QUÉ HAGO CUANDO TOCA ESE MOVIMIENTO", answerText(first, "training")],
     ["LO QUE ME ESTÁ COSTANDO", answerText(first, "obstacles")],
-    ["LO QUE ECHO DE MENOS", answerText(second, "situation")],
+    ["CÓMO ME SIENTO CON MI SITUACIÓN ACTUAL", answerText(second, "situation")],
     ["MI OBJETIVO", answerText(third, "future")],
     ["DÓNDE QUIERO VOLVER A HACERLO", answerText(third, "setting")],
     ["POR QUÉ ME IMPORTA", answerText(third, "meaning")],

@@ -878,7 +878,7 @@ async function main() {
         completedAt: i < 51 ? new Date() : null,
         answersJson: JSON.stringify({
           situation: "Situación " + i,
-          miss: "Otra cosa",
+          miss: i % 2 ? ["Otra cosa", "Sentir que no avanzo"] : "Otra cosa",
           missOther: "Otro texto",
         }),
       },
@@ -980,6 +980,83 @@ async function main() {
     validateAnswers(ACTIVITIES[0], { ...full, movement: "Otro" }, true),
   );
   const goals = ACTIVITIES[2];
+  const tuesday = ACTIVITIES[1];
+  const [moments, miss, feeling, outside, situation] = tuesday.questions;
+  assert.equal(situation.type, "text");
+  assert.equal(
+    situation.title,
+    "¿Cómo dirías que te sientes respecto a tu dolor, lesión o situación actual?",
+  );
+  assert.equal(situation.hint, undefined);
+  const written =
+    "Me cuesta disfrutar del entreno porque estoy pendiente del hombro.";
+  const everything = validateAnswers(
+    tuesday,
+    {
+      moments: [moments.options![0]],
+      miss: miss.options,
+      missOther: "No poder entrenar con mi grupo",
+      feeling: feeling.options,
+      feelingOther: "Nostalgia",
+      outside: [outside.exclusive],
+      situation: written,
+    },
+    true,
+  );
+  const block = buildMetrics(
+    [
+      {
+        fromLanding: false,
+        whatsappClicked: false,
+        welcomeCompletedAt: new Date(),
+        responses: [
+          {
+            activityId: tuesday.id,
+            answersJson: JSON.stringify(everything),
+            completedAt: new Date(),
+          },
+        ],
+      },
+    ],
+    1,
+    1,
+    new Date(),
+    { ...defaultReading, field: "situation" },
+  );
+  assert.deepEqual(block.reading?.items, [written]);
+  const previous = validateAnswers(
+    tuesday,
+    { miss: "Sentir que no avanzo", feeling: "Frustración" },
+    false,
+  );
+  assert.deepEqual(previous, {
+    miss: ["Sentir que no avanzo"],
+    feeling: ["Frustración"],
+  });
+  assert.throws(() =>
+    validateAnswers(tuesday, { miss: "Respuesta desconocida" }, false),
+  );
+  for (const q of [miss, feeling]) {
+    assert.equal(q.type, "multi");
+    assert.equal(q.max, undefined);
+    assert.equal(q.exclusive, undefined);
+    assert.equal(
+      answerText(everything, q.id),
+      q
+        .options!.map((option) =>
+          option === q.other ? everything[q.id + "Other"] : option,
+        )
+        .join(", "),
+    );
+    const stats = block.activities[1].questions.find(
+      (item) => item.id === q.id,
+    )!;
+    assert(
+      stats.multi &&
+        stats.answered === 1 &&
+        stats.options.every((item) => item.count === 1),
+    );
+  }
   assert.deepEqual(
     ACTIVITIES.map((a) => a.questions.length),
     [6, 5, 5],

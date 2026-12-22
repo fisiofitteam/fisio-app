@@ -177,7 +177,8 @@ export const ACTIVITIES: Activity[] = [
       {
         id: "miss",
         title: "¿Qué es lo que más te fastidia de esta situación?",
-        type: "single",
+        type: "multi",
+        hint: "Marca todas las opciones que encajen contigo.",
         options: [
           "Perderme movimientos que me gustan",
           "Tener que mirar qué toca antes de apuntarme",
@@ -195,7 +196,8 @@ export const ACTIVITIES: Activity[] = [
       {
         id: "feeling",
         title: "¿Cómo te sientes en esos momentos?",
-        type: "single",
+        type: "multi",
+        hint: "Marca todas las opciones que encajen contigo.",
         options: [
           "Frustración",
           "Inseguridad",
@@ -230,8 +232,8 @@ export const ACTIVITIES: Activity[] = [
       },
       {
         id: "situation",
-        title: "Piensa en un día concreto. ¿Qué te habría gustado poder hacer?",
-        hint: "Con una frase basta. Por ejemplo, apuntarme al WOD del sábado sin mirar antes qué tocaba.",
+        title:
+          "¿Cómo dirías que te sientes respecto a tu dolor, lesión o situación actual?",
         type: "text",
       },
     ],
@@ -427,7 +429,17 @@ export function validateAnswers(
   if (Object.keys(answers).some((k) => !keys.has(k)))
     throw new Error("Hay una respuesta no válida.");
   for (const q of activity.questions) {
-    const value = answers[q.id];
+    let value = answers[q.id];
+    // Keep an earlier single choice when a saved Tuesday activity is reopened.
+    if (
+      q.type === "multi" &&
+      (q.id === "miss" || q.id === "feeling") &&
+      typeof value === "string" &&
+      value
+    ) {
+      value = [value];
+      answers[q.id] = value;
+    }
     if (
       value === undefined ||
       value === "" ||
