@@ -1,3 +1,4 @@
+import { isFounder, isWeekZero } from "@/lib/founder-onboarding";
 import { prisma } from "@/lib/prisma";
 import { getReservedPatientIds } from "@/lib/reserved-patients";
 import { calculateAdherence } from "@/lib/adherence";
@@ -308,22 +309,12 @@ export default async function PatientsListPage({
   //   - "first_weeks": no onboarding, subscriptionStartDate dentro de las
   //     últimas 4 semanas. Recuadro gris claro.
   //   - "steady": el resto. Vista habitual.
-  const DAYS_14_MS = 14 * 86400000;
   const WEEKS_4_MS = 28 * 86400000;
   function groupFor(p: (typeof patients)[number]): "onboarding" | "first_weeks" | "steady" {
     const start = p.subscriptionStartDate?.getTime() ?? null;
     if (start === null) return "steady";
     const elapsed = now - start;
-    // Legacies (migrados) nunca entran en onboarding. Doble criterio:
-    //   - giftsAlreadySent = true: lo marcan las altas legacy modernas.
-    //   - onboardingTasks == null: los legacies NO rellenan el JSON de
-    //     tareas de onboarding (ventas + alta manual sí lo hacen para
-    //     pasar por el gate de anamnesis + contrato). Cubre los legacies
-    //     antiguos que no marcaban giftsAlreadySent.
-    const isLegacy = p.giftsAlreadySent === true || p.onboardingTasks == null;
-    if (!isLegacy && !p.week0CompletedAt && elapsed <= DAYS_14_MS) {
-      return "onboarding";
-    }
+    if (isWeekZero(p, now)) return "onboarding";
     if (elapsed <= WEEKS_4_MS) return "first_weeks";
     return "steady";
   }
@@ -403,7 +394,7 @@ export default async function PatientsListPage({
   return (
     <PatientsList
       patients={filtered}
-      currentUser={{ id: user.id, fullName: user.fullName, isManager: user.isManager, role: user.role }}
+      currentUser={{ isFounder: isFounder(user), id: user.id, fullName: user.fullName, isManager: user.isManager, role: user.role }}
       tab={tab}
       counts={counts}
       professionals={professionals.map((p) => ({ id: p.id, fullName: p.fullName, role: p.role }))}

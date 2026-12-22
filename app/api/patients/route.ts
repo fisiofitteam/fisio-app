@@ -1,3 +1,4 @@
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { withClinicalAssignee, assigneeConflict } from "@/lib/clinical-assignment";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -178,6 +179,7 @@ export async function POST(req: NextRequest) {
   // Los pacientes legacy (migración) no notifican: se está vaciando el
   // histórico, no son altas reales.
   if (!isLegacy) {
+    await notifyFounderOfSale(patient, user.id);
     try {
       let fisioLabel = "Sin fisio asignado · falta asignarle uno";
       if (finalAssigneeId) {

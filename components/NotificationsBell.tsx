@@ -30,6 +30,7 @@ function timeAgo(iso: string): string {
 }
 
 const TYPE_BADGE: Record<string, { label: string; bg: string; color: string }> = {
+  ceo_sofia_onboarding: { label: "NUEVA ALTA", bg: "#DCFCE7", color: "#166534" },
   ceo_period_review: { label: "Revisión CEO", bg: "#FEF3C7", color: "#92400E" },
   grok_ceo_daily: { label: "CEO IA", bg: "#FEF3C7", color: "#92400E" },
   lead_new: { label: "NUEVO", bg: "#FEE2E2", color: "#991B1B" },
@@ -155,7 +156,7 @@ export function NotificationsBell() {
                           className="text-xs font-medium px-2.5 py-1.5 rounded-md"
                           style={{ background: "#0A0A0A", color: "#FAFAFA" }}
                         >
-                          Ver →
+                          {n.type === "ceo_sofia_onboarding" ? "Ver ficha →" : "Ver →"}
                         </Link>
                       )}
                       <button

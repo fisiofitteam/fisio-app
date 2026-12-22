@@ -11,6 +11,7 @@ export type NotificationTypeDef = {
 export const NOTIFICATION_TYPES: NotificationTypeDef[] = [
   { value: "support_new", label: "Problemas y mejoras del equipo", description: "Nuevos avisos enviados al CEO desde el asistente.", roles: ["ceo"] },
   { value: "support_update", label: "Respuestas de soporte", description: "Respuestas y cambios de estado de tus avisos.", roles: ["ceo", "head_success", "fisio", "setter", "closer"] },
+  { value: "ceo_sofia_onboarding", label: "Altas de Sofía", description: "Aviso personal cuando Sofía da de alta a un nuevo cliente.", roles: ["ceo"] },
   { value: "ceo_period_review", label: "Revisiones CEO IA", description: "Revisión semanal, cierre mensual y cierre trimestral disponibles.", roles: ["ceo"] },
   { value: "grok_ceo_daily", label: "CEO IA · histórico diario", description: "Avisos antiguos; ya no se publican nuevos informes diarios.", roles: ["ceo"] },
   { value: "lead_new", label: "Lead nuevo sin contactar", description: "Cuando entra un lead por la agenda o la landing.", roles: ["setter"] },

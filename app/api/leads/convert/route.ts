@@ -1,3 +1,4 @@
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import { withClinicalAssignee, assigneeConflict } from "@/lib/clinical-assignment";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -126,6 +127,8 @@ export async function POST(req: NextRequest) {
       },
     });
   }
+
+  await notifyFounderOfSale(patient, lead.closerId ?? user.id);
 
   // 4) Notificar al head_success de que entra paciente nuevo. Mismo tipo
   // (`patient_new_unassigned`) que las altas manuales desde el modal

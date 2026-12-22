@@ -1,3 +1,4 @@
+import { notifyFounderOfSale } from "@/lib/founder-onboarding";
 import type { Prisma, Sale } from "@prisma/client";
 import { prisma } from "./prisma";
 import type { ActiveProfessional } from "./auth";
@@ -297,7 +298,7 @@ export async function activateReservedFirstSale(input: {
 }) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await prisma.$transaction(
+      const result = await prisma.$transaction(
         async (tx) => {
           const sale = await tx.sale.findUniqueOrThrow({
             where: { id: input.saleId },
@@ -306,7 +307,7 @@ export async function activateReservedFirstSale(input: {
           if (!patientId || sale.grossAmountCents == null || sale.isReservation)
             throw Error("Primera venta no vinculada.");
           if (sale.status === "paid" && sale.initialPeriodId)
-            return { patientId };
+            return { patientId, activated: null };
           if (sale.status !== "pending")
             throw Error(
               "El estado de esta primera venta requiere conciliación.",
@@ -403,8 +404,9 @@ export async function activateReservedFirstSale(input: {
                 : "Alta inicial desde reserva",
             },
           });
-          await tx.patient.update({
+          const activated = await tx.patient.update({
             where: { id: patientId },
+            select: { id: true, isTest: true, fullName: true, programType: true },
             data: {
               programType: sale.programType,
               programStartDate: now,
@@ -467,10 +469,12 @@ export async function activateReservedFirstSale(input: {
               inFollowUp: false,
             },
           });
-          return { patientId };
+          return { patientId, activated, sellerId: sale.closerId };
         },
         { isolationLevel: "Serializable" },
       );
+      if (result.activated) await notifyFounderOfSale(result.activated, result.sellerId);
+      return { patientId: result.patientId };
     } catch (e) {
       if ((e as { code?: string })?.code === "P2034" && attempt < 2) continue;
       throw e;

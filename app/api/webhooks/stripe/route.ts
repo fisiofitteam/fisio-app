@@ -18,6 +18,7 @@
  * IMPORTANTE: este endpoint recibe el body como raw text. Stripe firma el body
  * original, si Next.js lo parsea como JSON la firma no coincide.
  */
+import { notifyFounderOfSale, preventionSaleOwner } from "@/lib/founder-onboarding";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { stripeFirstPaymentMatches } from "@/lib/first-sale-terms";
@@ -198,6 +199,8 @@ async function handlePreventionCheckoutCompleted(session: Stripe.Checkout.Sessio
     where: { email: { equals: email, mode: "insensitive" } },
   });
   const isNewPatient = !patient;
+  const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
+  const ownerId = !patient ? await preventionSaleOwner(leadIdFromMeta) : null;
   if (!patient) {
     patient = await prisma.patient.create({
       data: {
@@ -242,10 +245,10 @@ async function handlePreventionCheckoutCompleted(session: Stripe.Checkout.Sessio
   // Cerrar el ciclo comercial si el link vino de un closer (metadata.leadId).
   // Idempotente con /api/prevention/confirm — si ese endpoint ya marcó el
   // lead como won, este update es un no-op práctico (mismos campos).
-  const leadIdFromMeta = typeof session.metadata?.leadId === "string" ? session.metadata.leadId : null;
   const closerIdFromMeta = typeof session.metadata?.closerId === "string" ? session.metadata.closerId : null;
   if (leadIdFromMeta) {
-    await prisma.lead.update({
+    const won = await prisma.lead.update({
+      select: { closerId: true },
       where: { id: leadIdFromMeta },
       data: {
         status: "won",
@@ -258,6 +261,7 @@ async function handlePreventionCheckoutCompleted(session: Stripe.Checkout.Sessio
     }).catch((err) => {
       console.error("[stripe-webhook] Error marcando lead como won:", err);
     });
+    if (isNewPatient && won) await notifyFounderOfSale(patient, ownerId ?? won.closerId);
   }
 
   // Email de bienvenida con magic link 1-clic (más fiable que depender del
