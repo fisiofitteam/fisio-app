@@ -79,7 +79,7 @@ export default async function PatientFichaTab({ params }: { params: { id: string
     {isFounder(user) && !patient.isTest && patient.programType !== "PREVENTION" &&
       patient.onboardingStatus !== "reserved" && isWeekZero(patient) && (
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
-        <span className="text-sm font-semibold text-amber-950">Onboarding · Semana 0</span>
+        <span className="text-sm font-semibold text-amber-800">Onboarding · Semana 0</span>
         <FounderIntroButton key={patient.id} patientId={patient.id} patientName={patient.fullName}
           whatsappGroupUrl={patient.whatsappGroupUrl} />
       </div>

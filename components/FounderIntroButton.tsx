@@ -58,7 +58,7 @@ export function FounderIntroButton({ patientId, patientName, whatsappGroupUrl }:
         <span aria-hidden="true">👋</span> Presentarme en el grupo
       </button>
       <dialog ref={dialog} aria-labelledby={titleId}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-5 text-neutral-950 shadow-xl backdrop:bg-black/40">
+        className="m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/40">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base font-semibold break-words" id={titleId}>Grupo de {patientName}</h2>
           <button type="button" onClick={() => dialog.current?.close()} aria-label="Cerrar"
@@ -68,11 +68,11 @@ export function FounderIntroButton({ patientId, patientName, whatsappGroupUrl }:
           Revisa tu presentación. Tendrás que pegarla y enviarla tú en WhatsApp.
         </p>
         <textarea ref={input} rows={9} aria-label="Tu presentación" value={message}
-          className="my-3 block w-full resize-y rounded-xl border border-neutral-300 bg-white p-3 text-base leading-snug text-neutral-950"
+          className="my-3 block w-full resize-y rounded-xl border border-neutral-300 bg-white p-3 text-base leading-snug text-neutral-900"
           readOnly={status === "copying"}
           onChange={e => { setMessage(e.target.value); setStatus("idle"); }} />
         {!group && (
-          <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
             Falta un enlace de grupo válido. Puedes copiar el mensaje o{" "}
             <a className="font-semibold underline" href={`/fisio/paciente/${patientId}/info#whatsapp-group`}
               onClick={() => dialog.current?.close()}>añadir el enlace en la ficha</a>.
