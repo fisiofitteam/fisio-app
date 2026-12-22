@@ -39,6 +39,7 @@ import {
 } from "@/lib/launch/contracts";
 import "./launch.css";
 
+import { ActivityReceipt } from "./ActivityReceipt";
 import { launchRequest } from "./request";
 import { RegistrationForm, WhatsAppButton } from "./RegistrationForm";
 function VideoSlot({ url, title }: { url: string; title: string }) {
@@ -138,9 +139,22 @@ const ActivityEditor = forwardRef<
   const [answers, setAnswers] = useState<Answers>(
     activity.response?.answers || {},
   );
-  const [step, setStep] = useState(activity.response?.step || 0);
+  const [step, setStep] = useState(
+    activity.response?.completedAt ? 0 : activity.response?.step || 0,
+  );
+  const editorTop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const top = editorTop.current;
+    if (
+      top &&
+      (top.getBoundingClientRect().top < 0 ||
+        window.matchMedia("(max-width: 760px)").matches)
+    ) {
+      top.scrollIntoView({ block: "start" });
+    }
+  }, [step]);
   const [status, setStatus] = useState(
-    "Tus respuestas se guardan automáticamente",
+    preview ? "Solo en esta prueba" : "Guardado automático",
   );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -231,6 +245,15 @@ const ActivityEditor = forwardRef<
   }, []);
   function change(key: string, value: string | string[]) {
     const next = { ...draft.current.answers, [key]: value };
+    const field = activity.questions.find((item) => item.id === key);
+    if (
+      field?.other &&
+      !(Array.isArray(value)
+        ? value.includes(field.other)
+        : value === field.other)
+    ) {
+      delete next[`${key}Other`];
+    }
     draft.current.answers = next;
     draft.current.version++;
     setAnswers(next);
@@ -238,7 +261,9 @@ const ActivityEditor = forwardRef<
   }
   function move(next: number) {
     draft.current.step = next;
-    draft.current.version++;
+    // Looking through a finished activity must not turn it back into a draft.
+    if (!activity.response?.completedAt || draft.current.version > 0)
+      draft.current.version++;
     setStep(next);
   }
   const q = activity.questions[step];
@@ -252,9 +277,9 @@ const ActivityEditor = forwardRef<
     validateAnswers({ ...activity, questions: [q] }, subset, true);
     valid = true;
   } catch {}
-  const selected = Array.isArray(answers[q.id])
-    ? (answers[q.id] as string[])
-    : [answers[q.id] as string];
+  const choice = answers[q.id];
+  const selected = Array.isArray(choice) ? choice : choice ? [choice] : [];
+  const atLimit = q.max !== undefined && selected.length >= q.max;
   function toggle(value: string) {
     if (q.type === "single") return change(q.id, value);
     const current = Array.isArray(answers[q.id])
@@ -268,7 +293,7 @@ const ActivityEditor = forwardRef<
     if (next.length <= (q.max || 12)) change(q.id, next);
   }
   return (
-    <div className="reto-editor">
+    <div className="reto-editor" ref={editorTop}>
       <div className="reto-editor-top">
         <span>
           Pregunta {step + 1} de {activity.questions.length}
@@ -286,28 +311,38 @@ const ActivityEditor = forwardRef<
       </div>
       <h2 tabIndex={-1}>{q.title}</h2>
       <p className="reto-muted">
-        {q.type === "text"
-          ? "Una o dos frases son suficientes. Cuéntalo con tus palabras."
-          : q.type === "multi"
-            ? q.max
-              ? `Puedes elegir hasta ${q.max} opciones.`
-              : "Puedes elegir varias opciones."
-            : "Elige la opción que mejor encaje contigo."}
+        {q.hint ||
+          (q.type === "text"
+            ? "Una o dos frases son suficientes. Cuéntalo con tus palabras."
+            : q.type === "multi"
+              ? q.max
+                ? `Puedes elegir hasta ${q.max} opciones.`
+                : "Puedes elegir varias opciones."
+              : "Elige la opción que mejor encaje contigo.")}
       </p>
       {q.type === "text" ? (
         <textarea
           aria-label={q.title}
           maxLength={1200}
-          rows={5}
+          rows={3}
           value={String(answers[q.id] || "")}
           onChange={(e) => change(q.id, e.target.value)}
         />
       ) : (
-        <div className="reto-options" role="group" aria-label={q.title}>
+        <div
+          className="reto-options"
+          data-field={q.id}
+          data-kind={q.type}
+          role="group"
+          aria-label={q.title}
+        >
           {q.options!.map((option) => (
             <button
               key={option}
               type="button"
+              disabled={
+                atLimit && !selected.includes(option) && option !== q.exclusive
+              }
               aria-pressed={selected.includes(option)}
               onClick={() => toggle(option)}
               className={selected.includes(option) ? "selected" : ""}
@@ -320,9 +355,16 @@ const ActivityEditor = forwardRef<
           ))}
         </div>
       )}
+      {atLimit && (
+        <p className="reto-muted" role="status">
+          Has marcado {q.max} opciones. Para elegir otra, desmarca una primero.
+        </p>
+      )}
       {q.other && selected.includes(q.other) && (
         <label className="reto-other">
-          Cuéntanos cuál
+          {q.id === "classQuestion"
+            ? "Tu pregunta para el jueves"
+            : "Cuéntanos cuál"}
           <input
             value={String(answers[`${q.id}Other`] || "")}
             onChange={(e) => change(`${q.id}Other`, e.target.value)}
@@ -410,12 +452,13 @@ function Summary({ state }: { state: LaunchState }) {
   const third = state.activities[2].response?.answers || {};
   const rows = [
     ["EL MOVIMIENTO QUE QUIERO RECUPERAR", answerText(first, "movement")],
-    ["ASÍ ESTOY ENTRENANDO HOY", answerText(first, "training")],
+    ["QUÉ HAGO CUANDO TOCA ESE MOVIMIENTO", answerText(first, "training")],
     ["LO QUE ME ESTÁ COSTANDO", answerText(first, "obstacles")],
     ["LO QUE ECHO DE MENOS", answerText(second, "situation")],
-    ["ASÍ ME GUSTARÍA VOLVER", answerText(third, "future")],
+    ["MI OBJETIVO", answerText(third, "future")],
+    ["DÓNDE QUIERO VOLVER A HACERLO", answerText(third, "setting")],
     ["POR QUÉ ME IMPORTA", answerText(third, "meaning")],
-    ["MI PRIMERA PEQUEÑA VICTORIA", answerText(third, "firstWin")],
+    ["MI PRIMER AVANCE", answerText(third, "firstWin")],
     ["MI PREGUNTA PARA LA CLASE", answerText(third, "classQuestion")],
   ];
   return (
@@ -457,6 +500,16 @@ export function Challenge({
   const [active, setActive] = useState("welcome");
   const [editing, setEditing] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const mainPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (
+      !editing &&
+      active !== "welcome" &&
+      mainPanel.current &&
+      mainPanel.current.getBoundingClientRect().top < 0
+    )
+      mainPanel.current.scrollIntoView({ block: "start" });
+  }, [active, editing]);
   const editor = useRef<EditorHandle>(null);
   const refresh = useCallback(async () => {
     if (preview) return;
@@ -713,7 +766,11 @@ export function Challenge({
               <Clock3 size={15} /> Horario de España peninsular
             </div>
           </aside>
-          <section className="reto-main" aria-label="Contenido de la actividad">
+          <section
+            ref={mainPanel}
+            className="reto-main"
+            aria-label="Contenido de la actividad"
+          >
             {error && (
               <p className="reto-error" role="alert">
                 {error}
@@ -833,6 +890,14 @@ export function Challenge({
                     Volver a la bienvenida
                   </button>
                 </div>
+              ) : activity.response?.completedAt && !editing ? (
+                <ActivityReceipt
+                  activity={activity}
+                  name={state.identity?.name}
+                  classOpen={state.classOpen}
+                  onEdit={() => setEditing(true)}
+                  onSummary={() => void navigate("summary")}
+                />
               ) : (
                 <>
                   <span className="reto-kicker">
@@ -851,51 +916,24 @@ export function Challenge({
                   ) : (
                     <>
                       <p className="reto-lede">{activity.description}</p>
-                      {activity.response?.completedAt ? (
-                        <div className="reto-completed">
-                          <CheckCircle2 size={36} />
-                          <h2>Actividad completada</h2>
-                          <p>
-                            Ya está guardada en tu resumen. Puedes revisar o
-                            cambiar tus respuestas cuando quieras.
-                          </p>
-                          <div className="reto-button-row">
-                            <button
-                              className="reto-primary"
-                              onClick={() => void navigate("summary")}
-                            >
-                              Ver mi resumen <ArrowRight size={17} />
-                            </button>
-                            <button
-                              className="reto-secondary"
-                              onClick={() => setEditing(true)}
-                            >
-                              Revisar respuestas
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <VideoSlot
-                            url={activity.video}
-                            title="Antes de empezar, un minuto contigo"
-                          />
-                          <div className="reto-start-row">
-                            <span>
-                              {activity.questions.length} preguntas · A tu ritmo
-                            </span>
-                            <button
-                              className="reto-primary"
-                              onClick={() => setEditing(true)}
-                            >
-                              {activity.response
-                                ? "Continuar actividad"
-                                : "Empezar actividad"}
-                              <ArrowRight size={18} />
-                            </button>
-                          </div>
-                        </>
-                      )}
+                      <VideoSlot
+                        url={activity.video}
+                        title="Antes de empezar, un minuto contigo"
+                      />
+                      <div className="reto-start-row">
+                        <span>
+                          {activity.questions.length} preguntas · A tu ritmo
+                        </span>
+                        <button
+                          className="reto-primary"
+                          onClick={() => setEditing(true)}
+                        >
+                          {activity.response
+                            ? "Continuar actividad"
+                            : "Empezar actividad"}
+                          <ArrowRight size={18} />
+                        </button>
+                      </div>
                     </>
                   )}
                 </>
@@ -919,8 +957,8 @@ export function Challenge({
                   <h2>Jueves 14 de enero</h2>
                   <strong>19:30 h · España peninsular</strong>
                   <p>
-                    Reserva entre 60 y 90 minutos. Ten tu resumen a mano y trae
-                    tu pregunta.
+                    Reserva entre 60 y 90 minutos. Ten a mano tu resumen para
+                    seguir los ejemplos.
                   </p>
                   {state.classOpen && state.liveUrl ? (
                     <a

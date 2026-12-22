@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 import { createHash, scryptSync } from "node:crypto";
 import {
   ACTIVITIES,
+  NO_CLASS_QUESTION,
+  answerText,
   CLASS_DATE,
   DEFAULT_CONFIG,
   CAMPAIGN,
@@ -505,10 +507,10 @@ async function main() {
         revision: 1,
         answers: {
           obstacles: [
-            "Saber qué hacer",
-            "Organizarme",
-            "Volver a probar",
-            "Encontrar ayuda",
+            "Saber por dónde empezar",
+            "Adaptar el WOD",
+            "Volver a probarlo sin miedo",
+            "Saber cuándo avanzar",
           ],
         },
       })
@@ -867,7 +869,7 @@ async function main() {
         answersJson: JSON.stringify({
           ...full,
           movement: i % 2 === 0 ? "Snatch" : "Dominadas",
-          obstacles: ["Organizarme", "Saber qué hacer"],
+          obstacles: ["Adaptar el WOD", "Saber por dónde empezar"],
           movementOther: "Discarded",
         }),
       },
@@ -976,6 +978,104 @@ async function main() {
   }
   assert.throws(() =>
     validateAnswers(ACTIVITIES[0], { ...full, movement: "Otro" }, true),
+  );
+  const goals = ACTIVITIES[2];
+  assert.deepEqual(
+    ACTIVITIES.map((a) => a.questions.length),
+    [6, 5, 5],
+  );
+  // Every option must survive validation and display, including custom text.
+  for (const activity of ACTIVITIES) {
+    for (const q of activity.questions) {
+      if (q.type === "text") continue;
+      const options = q.options!;
+      assert.equal(new Set(options).size, options.length);
+      if (q.other) assert(options.includes(q.other));
+      const only = { ...activity, questions: [q] };
+      for (const option of options) {
+        const answer = { [q.id]: q.type === "multi" ? [option] : option };
+        if (option === q.other) {
+          assert.throws(() => validateAnswers(only, answer, true));
+          answer[q.id + "Other"] = "Una respuesta propia";
+        }
+        assert.equal(
+          answerText(validateAnswers(only, answer, true), q.id),
+          option === q.other ? "Una respuesta propia" : option,
+        );
+      }
+      if (q.exclusive) {
+        assert(options.includes(q.exclusive));
+        assert.throws(() =>
+          validateAnswers(only, { [q.id]: [options[0], q.exclusive] }, true),
+        );
+      }
+    }
+  }
+  assert.deepEqual(
+    goals.questions.map((q) => q.type),
+    ["single", "text", "single", "text", "single"],
+  );
+  const baseGoals = {
+    setting: goals.questions[0].options![3],
+    future: "Compartir el WOD del sábado",
+    meaning: goals.questions[2].other!,
+    meaningOther: "Volver a entrenar con mi hermana",
+    firstWin: "Colgarme con confianza",
+  };
+  const myQuestion = {
+    ...baseGoals,
+    classQuestion: goals.questions[4].other!,
+    classQuestionOther: "¿Cómo adapto las dominadas?",
+  };
+  assert.equal(
+    answerText(validateAnswers(goals, myQuestion, true), "meaning"),
+    baseGoals.meaningOther,
+  );
+  assert.throws(() =>
+    validateAnswers(goals, { ...myQuestion, classQuestionOther: "  " }, true),
+  );
+  assert.throws(() =>
+    validateAnswers(goals, { ...myQuestion, firstWin: "" }, true),
+  );
+  const preset = goals.questions[4].options![1];
+  const noQuestion = validateAnswers(
+    goals,
+    { ...baseGoals, classQuestion: NO_CLASS_QUESTION },
+    true,
+  );
+  const selectedQuestion = validateAnswers(
+    goals,
+    { ...baseGoals, classQuestion: preset },
+    true,
+  );
+  const cases = [myQuestion, noQuestion, selectedQuestion].map((answers) => ({
+    fromLanding: false,
+    whatsappClicked: false,
+    welcomeCompletedAt: new Date(),
+    responses: [
+      {
+        activityId: goals.id,
+        answersJson: JSON.stringify(answers),
+        completedAt: new Date(),
+      },
+    ],
+  }));
+  const inbox = buildMetrics(cases, 3, 3, new Date(), defaultReading);
+  assert.deepEqual(inbox.reading?.items, [
+    myQuestion.classQuestionOther,
+    preset,
+  ]);
+  assert.equal(inbox.activities[2].questions[4].answered, 3);
+  assert.equal(
+    answerText({ ...myQuestion, classQuestion: preset }, "classQuestion"),
+    preset,
+  );
+  assert.equal(
+    answerText(
+      { tried: ["Descanso", "Otros"], triedOther: "Otra opción" },
+      "tried",
+    ),
+    "Descanso, Otra opción",
   );
   assert.equal(
     videoSource("https://drive.google.com/file/d/synthetic-video-id-2027/view")

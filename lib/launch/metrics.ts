@@ -1,4 +1,11 @@
-import { ACTIVITIES, isOpen, type Answers, type Question } from "./contracts";
+import {
+  ACTIVITIES,
+  NO_CLASS_QUESTION,
+  answerText,
+  isOpen,
+  type Answers,
+  type Question,
+} from "./contracts";
 
 // A person can ask about several things in the same question. Match literal
 // vocabulary locally, without sending health information to another service.
@@ -80,10 +87,10 @@ const all = ACTIVITIES.flatMap((a) => a.questions);
 export const movements = all.find((q) => q.id === "movement")!.options!;
 export const fields = [
   ...all
-    .filter((q) => q.type === "text")
+    .filter((q) => q.type === "text" || q.id === "classQuestion")
     .map((q) => ({ id: q.id, label: q.title })),
   ...all
-    .filter((q) => q.other)
+    .filter((q) => q.other && q.id !== "classQuestion")
     .map((q) => ({
       id: q.id + "Other",
       label: "Otras respuestas · " + q.title,
@@ -168,13 +175,24 @@ export function buildMetrics(
       : activity.questions.map((q) => {
           if (
             filter &&
-            (q.type === "text"
+            (q.type === "text" || q.id === "classQuestion"
               ? q.id === filter.field
               : q.other && q.id + "Other" === filter.field)
           ) {
             for (const a of submitted) {
-              if (q.other && !selection(q, a).includes(q.other)) continue;
-              const val = a[filter.field];
+              // Keep presets and athlete-written questions together in the class inbox.
+              if (
+                q.id !== "classQuestion" &&
+                q.other &&
+                !selection(q, a).includes(q.other)
+              )
+                continue;
+              if (q.id === "classQuestion" && a[q.id] === NO_CLASS_QUESTION)
+                continue;
+              const val =
+                q.id === "classQuestion"
+                  ? answerText(a, q.id)
+                  : a[filter.field];
               if (typeof val === "string" && val.trim())
                 texts.push(hideContacts(val.trim()));
             }
