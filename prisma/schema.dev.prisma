@@ -1049,6 +1049,7 @@ model CeoPreferences {
   weeklyPlanDayOfWeek  Int      @default(1)
   cooldownDays         Int      @default(14)
   lastDayCloseAt       DateTime?
+  founderGroupIntroTemplate String?
   lastWeeklyPlanAt     DateTime?
   updatedAt            DateTime @updatedAt
 }

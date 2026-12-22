@@ -1199,6 +1199,7 @@ model CeoPreferences {
   weeklyPlanDayOfWeek  Int      @default(1)                 // 1=Lun ... 7=Dom
   cooldownDays         Int      @default(14)                // "se enfrían" tras N días sin tocar
   lastDayCloseAt       DateTime?                            // última vez que cerraste el día
+  founderGroupIntroTemplate String?
   lastWeeklyPlanAt     DateTime?                            // última vez que planificaste semana
   updatedAt            DateTime @updatedAt
 }

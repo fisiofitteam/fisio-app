@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && npm run test:finance && npm run db:migrate:finance && npm run test:deload && node scripts/test-patient-youtube.cjs && node scripts/test-founder-onboarding.cjs && node scripts/migrate-patient-deload.cjs && next build",
+    "build:prod": "node scripts/use-schema.js prod && prisma generate && npm run test:ceo && npm run test:ponto && npm run test:direction && npm run test:agents && npm run test:support && npm run db:migrate:ceo && npm run db:migrate:support && npm run test:compensation && npm run db:migrate:compensation && npm run test:push && npm run db:migrate:push && npm run test:community && npm run test:launch && npm run db:migrate:launch && npm run test:finance && npm run db:migrate:finance && npm run test:deload && node scripts/test-patient-youtube.cjs && node scripts/test-founder-onboarding.cjs && node scripts/test-founder-template.cjs && node scripts/migrate-patient-deload.cjs && next build",
     "test:deload": "node --import tsx scripts/test-deload-week.ts && node --import tsx scripts/test-deload-loads.ts && node --import tsx scripts/test-deload-integration.ts && node --import tsx scripts/test-wod-readiness-api.ts && node scripts/test-wod-readiness-client.cjs",
     "start": "next start",
     "lint": "next lint",
