@@ -14,9 +14,9 @@ const labels: Record<string, string> = {
   obstacles: "Lo que más me cuesta",
   moments: "Cuándo lo noto más",
   miss: "Lo que más me fastidia",
-  feeling: "Cómo me siento",
+  feeling: "Cómo me siento en esos momentos",
   outside: "Cómo me afecta fuera del box",
-  situation: "Qué me habría gustado hacer",
+  situation: "Cómo me siento con mi situación actual",
   setting: "Dónde quiero volver a hacerlo",
   future: "Mi objetivo",
   meaning: "Por qué me importa",
@@ -66,9 +66,8 @@ function ClosingMessage({
         <>
           <p>Gracias por contarnos cómo lo estás viviendo{greeting}.</p>
           <p>
-            Fíjate en la última respuesta. El miércoles te pediremos que pienses
-            en esa situación y nos cuentes qué te gustaría poder hacer la
-            próxima vez que se repita.
+            El miércoles concretaremos qué quieres volver a hacer en el box y
+            qué sería para ti un primer avance.
           </p>
         </>
       );

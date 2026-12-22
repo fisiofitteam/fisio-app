@@ -107,13 +107,12 @@ function parseAnswers(rec: Row["responses"][number]): Answers {
 }
 function selection(q: Question, a: Answers) {
   const val = a[q.id];
+  // A field may have been single-choice in an earlier questionnaire.
   const choices =
-    q.type === "multi"
-      ? Array.isArray(val)
+    typeof val === "string"
+      ? [val]
+      : q.type === "multi" && Array.isArray(val)
         ? val
-        : []
-      : typeof val === "string"
-        ? [val]
         : [];
   return (q.options || []).filter((opt) => choices.includes(opt));
 }
