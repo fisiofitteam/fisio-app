@@ -13,6 +13,7 @@ export type Question = {
   exclusive?: string;
   max?: number;
   other?: string;
+  hint?: string;
 };
 export type Activity = {
   id: string;
@@ -22,6 +23,7 @@ export type Activity = {
   date: string;
   questions: Question[];
 };
+export const NO_CLASS_QUESTION = "De momento no tengo dudas";
 export const ACTIVITIES: Activity[] = [
   {
     id: "punto-partida",
@@ -33,7 +35,8 @@ export const ACTIVITIES: Activity[] = [
     questions: [
       {
         id: "movement",
-        title: "¿Qué movimiento te gustaría recuperar durante este proceso?",
+        title: "Si pudieras recuperar un movimiento, ¿cuál elegirías?",
+        hint: "Elige el que más echas de menos. Lo usaremos como ejemplo durante el reto.",
         type: "single",
         options: [
           "Snatch",
@@ -41,6 +44,12 @@ export const ACTIVITIES: Activity[] = [
           "Toes-to-bar",
           "Press",
           "Handstand push-ups",
+          "Jerk",
+          "Overhead squat",
+          "Bar muscle-up",
+          "Ring muscle-up",
+          "Flexiones",
+          "Burpees",
           "Otro",
         ],
         other: "Otro",
@@ -50,8 +59,9 @@ export const ACTIVITIES: Activity[] = [
         title: "¿Cuánto tiempo llevas con molestias en el hombro?",
         type: "single",
         options: [
-          "Menos de 3 meses",
-          "De 3 a 6 meses",
+          "Menos de un mes",
+          "De 1 a menos de 3 meses",
+          "De 3 a menos de 6 meses",
           "De 6 a 12 meses",
           "Más de un año",
           "No lo tengo claro",
@@ -59,27 +69,36 @@ export const ACTIVITIES: Activity[] = [
       },
       {
         id: "training",
-        title: "¿Cómo estás entrenando ahora?",
+        title: "Cuando ese movimiento sale en la pizarra, ¿qué sueles hacer?",
+        hint: "Si depende del día, marca lo que haces más a menudo.",
         type: "single",
         options: [
-          "Entreno con molestias",
-          "Adapto algunos ejercicios",
-          "Evito varios movimientos",
+          "Lo hago como siempre, aunque me moleste",
+          "Bajo el peso",
+          "Hago menos repeticiones",
+          "Hago una versión más sencilla",
+          "Lo cambio por otro ejercicio",
+          "Ese día no voy al box",
           "He dejado de entrenar",
+          "Otra cosa",
         ],
+        other: "Otra cosa",
       },
       {
         id: "tried",
-        title: "¿Qué has probado hasta ahora?",
+        title: "¿Qué has probado hasta ahora para recuperar el hombro?",
         type: "multi",
         options: [
+          "Descanso",
+          "Cambios en el entrenamiento",
+          "Ejercicios de rehabilitación",
+          "Movilidad o estiramientos",
+          "Entrenamiento de fuerza progresivo",
           "Masaje",
           "Punción seca",
           "Electrólisis",
           "Infiltraciones",
-          "Descanso",
-          "Ejercicios de rehabilitación",
-          "Cambios en el entrenamiento",
+          "Medicación",
           "Otros",
           "Todavía nada",
         ],
@@ -88,30 +107,40 @@ export const ACTIVITIES: Activity[] = [
       },
       {
         id: "evolution",
-        title: "¿Cómo describirías tu evolución hasta hoy?",
+        title: "¿Qué ha pasado con las molestias desde que empezaron?",
         type: "single",
         options: [
           "Voy mejorando",
-          "Mejoro, pero vuelvo a encontrar dificultades",
+          "Mejoro al descansar, pero vuelven al retomar el movimiento",
+          "En el calentamiento voy bien, pero en el WOD me molesta",
+          "Ahora solo me molesta al subir kilos o repeticiones",
+          "Entreno bien, pero me molesta después o al día siguiente",
           "Apenas noto cambios",
-          "Va por épocas",
+          "Cada vez me limita más",
+          "Va por épocas y no sé por qué",
+          "Aún no he vuelto a probar el movimiento",
           "No sé cómo valorarlo",
         ],
       },
       {
         id: "obstacles",
-        title: "¿Qué te está costando más ahora mismo?",
+        title: "¿Qué te está costando más para volver a hacerlo?",
         type: "multi",
         max: 3,
         options: [
-          "Saber qué hacer",
-          "Organizarme",
-          "Mantener la constancia",
-          "Volver a probar",
+          "Saber por dónde empezar",
+          "Adaptar el WOD",
+          "Elegir el peso y las repeticiones",
+          "Decidir si seguir cuando me molesta",
           "Saber cuándo avanzar",
-          "Encontrar ayuda",
+          "Volver a probarlo sin miedo",
+          "Encajar la rehabilitación con los entrenos",
+          "Mantener la constancia",
+          "Encontrar a alguien que entienda cómo entreno",
           "Otro",
+          "De momento lo tengo claro",
         ],
+        exclusive: "De momento lo tengo claro",
         other: "Otro",
       },
     ],
@@ -122,33 +151,42 @@ export const ACTIVITIES: Activity[] = [
     eyebrow: "Actividad 02",
     date: "2027-01-12T00:00:00+01:00",
     description:
-      "Más allá del ejercicio que adaptas: cómo lo estás viviendo y qué te gustaría volver a disfrutar.",
+      "Piensa en cómo te afecta el hombro dentro y fuera del box y en lo que echas de menos.",
     questions: [
       {
         id: "moments",
-        title: "¿En qué momentos notas más esta limitación?",
+        title: "¿En qué momentos estás más pendiente del hombro?",
         type: "multi",
         options: [
           "Al mirar la pizarra",
+          "Al decidir si me apunto a clase",
           "Durante el calentamiento",
           "Al aumentar el peso",
-          "Entrenando con compañeros",
-          "Después de entrenar",
+          "Cuando llevo varias rondas",
+          "En un WOD por parejas",
+          "Cuando me proponen una competi",
+          "Al ver a mi grupo entrenar sin mí",
+          "Después de entrenar o al día siguiente",
           "Fuera del box",
           "Otros",
+          "Ya no estoy pendiente del hombro",
         ],
+        exclusive: "Ya no estoy pendiente del hombro",
         other: "Otros",
       },
       {
         id: "miss",
-        title: "¿Qué es lo que más te fastidia de tener que adaptar?",
+        title: "¿Qué es lo que más te fastidia de esta situación?",
         type: "single",
         options: [
           "Perderme movimientos que me gustan",
-          "No entrenar como quiero",
+          "Tener que mirar qué toca antes de apuntarme",
+          "Tener que dejarle parte del WOD a mi compañero",
+          "Compararme con lo que hacía antes",
           "No saber cuánto durará",
           "Sentir que no avanzo",
-          "Tener que decidir cambios constantemente",
+          "Tener que adaptar el entreno casi a diario",
+          "Haber dejado de ir al box",
           "Otra cosa",
           "No me supone un gran problema",
         ],
@@ -156,11 +194,14 @@ export const ACTIVITIES: Activity[] = [
       },
       {
         id: "feeling",
-        title: "¿Cómo te sientes cuando aparece esa situación?",
+        title: "¿Cómo te sientes en esos momentos?",
         type: "single",
         options: [
           "Frustración",
           "Inseguridad",
+          "Miedo a que vaya a más",
+          "Impotencia",
+          "Me agobia tener que decidir qué hacer",
           "Rabia",
           "Desmotivación",
           "Tranquilidad porque sé cómo gestionarla",
@@ -171,22 +212,26 @@ export const ACTIVITIES: Activity[] = [
       },
       {
         id: "outside",
-        title: "¿También te está afectando fuera del entrenamiento?",
+        title: "Fuera del box, ¿en qué lo notas?",
         type: "multi",
         options: [
-          "Descanso",
-          "Trabajo",
-          "Actividades cotidianas",
-          "Ocio",
-          "Estado de ánimo",
+          "Al dormir o tumbarme de lado",
+          "Al vestirme o asearme",
+          "Al coger algo de un estante alto",
+          "Al cargar la compra o coger a mis hijos en brazos",
+          "En el trabajo",
+          "Al practicar otro deporte",
+          "En mi estado de ánimo",
+          "Otra cosa",
           "No especialmente",
         ],
+        other: "Otra cosa",
         exclusive: "No especialmente",
       },
       {
         id: "situation",
-        title:
-          "Piensa en una situación reciente: ¿qué te habría gustado poder hacer?",
+        title: "Piensa en un día concreto. ¿Qué te habría gustado poder hacer?",
+        hint: "Con una frase basta. Por ejemplo, apuntarme al WOD del sábado sin mirar antes qué tocaba.",
         type: "text",
       },
     ],
@@ -197,27 +242,74 @@ export const ACTIVITIES: Activity[] = [
     eyebrow: "Actividad 03",
     date: "2027-01-13T00:00:00+01:00",
     description:
-      "Escribe cómo te gustaría volver a entrenar. Una o dos frases por respuesta; esto es para ti.",
+      "Piensa en un entreno que te gustaría volver a hacer. En tres preguntas podrás marcar una opción y en dos te pediremos una frase.",
     questions: [
       {
+        id: "setting",
+        title: "¿Dónde te gustaría volver a hacer ese movimiento?",
+        hint: "Piensa en el movimiento que quieres recuperar.",
+        type: "single",
+        options: [
+          "En el calentamiento o la técnica",
+          "En la parte de fuerza",
+          "En un WOD individual",
+          "En un WOD por parejas o en equipo",
+          "En una clase completa, sin tener que cambiarlo",
+          "Por mi cuenta en el open box",
+          "En varios entrenos de la misma semana",
+          "En una competi",
+          "Otra situación",
+        ],
+        other: "Otra situación",
+      },
+      {
         id: "future",
-        title: "Dentro de unos meses, me gustaría poder…",
+        title: "¿Qué te gustaría poder hacer exactamente?",
+        hint: "Por ejemplo, repartirnos las dominadas del sábado a medias.",
         type: "text",
       },
       {
         id: "meaning",
-        title: "Eso sería importante para mí porque…",
-        type: "text",
+        title: "¿Por qué es importante para ti conseguirlo?",
+        type: "single",
+        options: [
+          "Quiero volver a disfrutar entrenando",
+          "Echo de menos entrenar con mi gente",
+          "Quiero dejar de estar pendiente del hombro",
+          "Quiero volver a confiar en mi cuerpo",
+          "Quiero apuntarme a clase sin mirar antes el WOD",
+          "Quiero recuperar los kilos o las repeticiones que hacía",
+          "Quiero poder decir que sí a una competi con mis compañeros",
+          "Me apetece volver a ponerme a prueba",
+          "Otro motivo",
+        ],
+        other: "Otro motivo",
       },
       {
         id: "firstWin",
-        title: "Una primera mejora que me haría ilusión sería…",
+        title:
+          "Antes de llegar a ese objetivo, ¿qué sería un primer avance para ti?",
+        hint: "Por ejemplo, volver a colgarme de la barra con confianza.",
         type: "text",
       },
       {
         id: "classQuestion",
-        title: "¿Qué pregunta quieres llevarte a la clase del jueves?",
-        type: "text",
+        title: "¿Qué duda te gustaría resolver en la clase del jueves?",
+        hint: "Puedes marcar una pregunta o escribir la tuya.",
+        type: "single",
+        options: [
+          "¿Por dónde empiezo si llevo tiempo sin hacerlo?",
+          "¿Cómo adapto el WOD mientras tanto?",
+          "¿Cuándo puedo subir el peso o hacer más repeticiones?",
+          "¿Qué hago si vuelve a molestarme el hombro?",
+          "¿Cómo paso de hacerlo en el calentamiento a meterlo en un WOD?",
+          "¿Cómo sé si me he pasado si el dolor aparece al día siguiente?",
+          "¿Cuántos días a la semana puedo practicarlo?",
+          "¿Cómo vuelvo a probarlo si tengo miedo de recaer?",
+          "Quiero escribir mi pregunta",
+          NO_CLASS_QUESTION,
+        ],
+        other: "Quiero escribir mi pregunta",
       },
     ],
   },
@@ -370,7 +462,7 @@ export function validateAnswers(
           String(answers[`${q.id}Other`]).trim()
         )
       )
-        throw new Error("Completa la opción «Otro».");
+        throw new Error("Escribe tu respuesta para continuar.");
     }
     if (
       q.other &&
@@ -383,17 +475,14 @@ export function validateAnswers(
 }
 export function answerText(answers: Answers, key: string) {
   const value = answers[key];
+  const other = ACTIVITIES.flatMap((a) => a.questions).find(
+    (q) => q.id === key,
+  )?.other;
+  const display = (v: string) =>
+    other && v === other ? String(answers[`${key}Other`] || v) : v;
   return Array.isArray(value)
-    ? value
-        .map((v) =>
-          /^(Otro|Otros|Otra cosa|Otra respuesta)$/.test(v)
-            ? String(answers[`${key}Other`] || v)
-            : v,
-        )
-        .join(", ")
-    : /^(Otro|Otros|Otra cosa|Otra respuesta)$/.test(String(value))
-      ? String(answers[`${key}Other`] || value)
-      : String(value || "");
+    ? value.map(display).join(", ")
+    : display(value || "");
 }
 export function videoSource(
   value: string,
