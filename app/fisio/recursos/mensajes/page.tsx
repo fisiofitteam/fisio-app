@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
 import { MessageTemplatesList } from "@/components/MessageTemplatesList";
 import { ResourceRoleTabs } from "@/components/ResourceRoleTabs";
+import { isFounder } from "@/lib/founder-onboarding";
+import { FounderIntroEditor } from "@/components/FounderIntroEditor";
 import { CloserIntrosBlock } from "@/components/CloserIntrosBlock";
 import {
   assignableRolesForUser,
@@ -62,6 +64,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: { r
   return (
     <div>
       <ResourceRoleTabs allowedRoles={allowedRoles} currentRole={role} />
+      {isFounder(user) && (role === "ceo" || role === "all") && <FounderIntroEditor />}
       {canManage && <CloserIntrosBlock members={closerMembers} />}
       <MessageTemplatesList
         messages={visible}
