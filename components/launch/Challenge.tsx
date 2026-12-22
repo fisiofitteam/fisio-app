@@ -669,11 +669,7 @@ export function Challenge({
               <h2>
                 Mi reto<span>.</span>
               </h2>
-              <p>
-                Hola, {state.identity?.name.split(" ")[0]} 👋
-                <br />
-                Cada día, un paso más.
-              </p>
+              <p>Hola, {state.identity?.name.split(" ")[0]} 👋</p>
             </div>
             <div className="reto-progress-label">
               <span>Tu recorrido</span>
