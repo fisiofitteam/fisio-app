@@ -9,6 +9,7 @@ import {
   type SavedResponse,
 } from "@/lib/launch/contracts";
 import { LaunchInsights } from "./LaunchInsights";
+import { LaunchWhatsApp } from "./LaunchWhatsApp";
 import { launchRequest } from "./request";
 type Participant = {
   id: string;
@@ -28,6 +29,7 @@ type Detail = {
 const tabs = [
   { id: "metricas", label: "Métricas" },
   { id: "clase", label: "Preparar la clase" },
+  { id: "whatsapp", label: "WhatsApp" },
   { id: "configuracion", label: "Configuración" },
   { id: "participantes", label: "Participantes" },
 ];
@@ -196,6 +198,7 @@ export function LaunchAdmin({ initialView }: { initialView?: string }) {
           onClass={() => selectTab("Preparar la clase")}
         />
       )}
+      {tab === "WhatsApp" && <LaunchWhatsApp />}
       {tab === "Configuración" && (
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <form
