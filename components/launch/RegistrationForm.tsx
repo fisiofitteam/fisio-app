@@ -139,9 +139,7 @@ export function RegistrationForm({
           crear una cuenta.
         </p>
       )}
-      <span className="reto-kicker">
-        {landing ? "RETO RECUPERA · GRATIS" : "TU ESPACIO EN EL RETO"}
-      </span>
+      {!landing && <span className="reto-kicker">TU ESPACIO EN EL RETO</span>}
       <h2>
         {mode === "reset"
           ? "Elige tu nueva contraseña"
@@ -152,7 +150,7 @@ export function RegistrationForm({
               : mode === "login"
                 ? "Qué bien verte de nuevo"
                 : landing
-                  ? "Apúntate al reto"
+                  ? "Apúntate gratis a RECUPERA"
                   : "Empieza por aquí"}
       </h2>
       {!state.registrationOpen && mode === "register" && (
@@ -239,8 +237,8 @@ export function RegistrationForm({
       )}
       {landing && (state.identity || mode === "register") && (
         <p className="reto-muted">
-          La bienvenida estará disponible al apuntarte. Los avisos de cada día
-          se compartirán en el grupo de WhatsApp del reto.
+          Te avisaré de cada actividad y de la clase en directo por el grupo
+          de WhatsApp del reto.
         </p>
       )}
       {error && (

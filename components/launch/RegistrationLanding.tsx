@@ -105,26 +105,6 @@ function SummaryExample() {
   );
 }
 
-const days = [
-  [
-    "Lun",
-    "11",
-    "¿Qué te está frenando?",
-    "Elige un movimiento y repasa qué has probado. ¿Te cuesta volver a intentarlo o llevas semanas haciendo lo mismo sin saber cuándo avanzar?",
-  ],
-  [
-    "Mar",
-    "12",
-    "¿Qué echas de menos de verdad?",
-    "Piensa en el último WOD que te dio rabia cambiar. Igual lo que más te fastidió fue tener que separarte de tu compi en mitad del entreno.",
-  ],
-  [
-    "Mié",
-    "13",
-    "¿Cómo sabrás que estás más cerca?",
-    "Define una primera mejora que te haga ilusión y apunta tu duda para el jueves. Tendrás todo junto en «Mi resumen», dentro de la app.",
-  ],
-];
 const questions = [
   [
     "¿Y si ahora mismo ni siquiera estoy yendo al box?",
@@ -335,19 +315,18 @@ export function RegistrationLanding({
           <>
             <section className="rr-hero rr-wrap">
               <div className="rr-intro">
-                <p className="rr-eyebrow">Reto gratuito · RECUPERA</p>
                 <h1>
                   ¿Otro WOD adaptado <em>por el hombro?</em>
                 </h1>
                 <p>
                   Ves dominadas en la pizarra y te vas directo a las anillas a
-                  hacer remo. Llevas meses cambiándolas.{" "}
-                  <strong>¿Y cómo narices vuelves a hacerlas?</strong>
+                  hacer remo.{" "}
+                  <strong>¿Cuántos meses llevas ya así?</strong>
                 </p>
                 <p>
-                  Elige el movimiento de CrossFit que echas de menos. En el reto
-                  te enseñaré a dividirlo en pasos y a reconocer qué tendría que
-                  mejorar para dar el siguiente.
+                  En <strong>RECUPERA</strong>, el reto gratuito para atletas de
+                  CrossFit con dolor de hombro, te enseñaré a volver a meter en
+                  el WOD ese movimiento que tanto echas de menos.
                 </p>
                 <div className="rr-date">
                   <CalendarDays size={19} aria-hidden />
@@ -362,7 +341,7 @@ export function RegistrationLanding({
                 )}
                 <small>
                   {open
-                    ? "Al apuntarte tendrás acceso a la app y al grupo de WhatsApp del reto."
+                    ? "Incluye acceso a la app y al grupo de WhatsApp del reto."
                     : "Las inscripciones aún no están abiertas."}
                 </small>
               </div>
@@ -384,46 +363,30 @@ export function RegistrationLanding({
               </div>
             </div>
             <section className="rr-wrap rr-section rr-plan" id="programa">
+              <h2>
+                Ya sabes qué evitar para que no te duela el hombro.{" "}
+                <em>¿Y cómo vuelves a entrenar sin miedo?</em>
+              </h2>
               <div>
-                <p className="rr-eyebrow">Dentro del reto</p>
-                <h2>
-                  El remo te resuelve el WOD de hoy.{" "}
-                  <em>¿Y dentro de tres meses?</em>
-                </h2>
                 <p>
-                  Calientas el hombro, haces tus ejercicios con la goma y ese
-                  día entrenas bastante bien. Pero el viernes vuelven a tocar
-                  dominadas y ahí estás otra vez, preguntándole al coach por qué
-                  las cambias.
+                  En RECUPERA elegirás un movimiento que hoy no haces porque te
+                  duele el hombro o por miedo a que vuelva el dolor.
                 </p>
                 <p>
-                  Vamos a partir de lo que te pasa a ti. Al apuntarte ya podrás
-                  ver la bienvenida. Después te abriré una actividad al día en
-                  FisioFit.
+                  <strong>Juntos trazaremos un plan para volver a hacerlo.</strong>{" "}
+                  Aprenderás con qué variante empezar y en qué fijarte para
+                  subir el peso o sumar repeticiones.
+                </p>
+                <p>
+                  El objetivo es que, cuando lo veas en la pizarra, puedas
+                  hacerlo <strong>sin dolor y sin miedo.</strong>
                 </p>
                 {open && cta}
               </div>
-              <ol>
-                {days.map(([day, date, title, body]) => (
-                  <li key={date}>
-                    <time dateTime={"2027-01-" + date}>
-                      {day}
-                      <b>{date}</b>
-                    </time>
-                    <div>
-                      <h3>{title}</h3>
-                      <p>{body}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
             </section>
             <section className="rr-wrap">
               <div className="rr-live">
                 <div>
-                  <p className="rr-eyebrow">
-                    Clase en directo · Jueves 14 de enero
-                  </p>
                   <h2>
                     Vamos a coger el snatch <em>y a desmontarlo.</em>
                   </h2>
@@ -434,10 +397,10 @@ export function RegistrationLanding({
                     pasa factura?
                   </p>
                   <p>
-                    En la pizarra iremos hacia atrás desde el movimiento
-                    completo. Verás cómo separar la carga, el recorrido y las
-                    repeticiones para entender qué paso te falta. Trae tu
-                    resumen y tu pregunta.
+                    En la clase en directo del jueves 14 de enero verás cómo
+                    ajustar el peso, el recorrido y las repeticiones en el
+                    snatch y cómo aplicar ese mismo criterio al movimiento que
+                    tú hayas elegido.
                   </p>
                   <p className="rr-byline">
                     <strong>Ales Faus</strong> · Fisioterapeuta y fundador de
@@ -448,7 +411,7 @@ export function RegistrationLanding({
                   <Video size={28} aria-hidden />
                   <strong>19:30 h</strong>
                   <span>Hora peninsular española</span>
-                  <small>Jueves 14 · Hasta 90 minutos</small>
+                  <small>Jueves 14 de enero · Hasta 90 minutos</small>
                   {open ? (
                     cta
                   ) : (
@@ -461,7 +424,6 @@ export function RegistrationLanding({
             </section>
             <section className="rr-wrap rr-section rr-faq">
               <div>
-                <p className="rr-eyebrow">Antes de apuntarte</p>
                 <h2>
                   ¿Te queda <em>alguna duda?</em>
                 </h2>
@@ -485,24 +447,21 @@ export function RegistrationLanding({
         <section className="rr-signup">
           <div className="rr-wrap rr-section rr-signup-grid">
             <div>
-              <p className="rr-eyebrow">Del 11 al 14 de enero</p>
               <h2>
                 ¿Qué movimiento te haría ilusión <em>volver a hacer?</em>
               </h2>
               <ul>
                 <li>
                   <Check />
-                  Un espacio en la app con la bienvenida y las tres actividades.
+                  Identifica qué te frena cada vez que intentas volver.
                 </li>
                 <li>
                   <Check />
-                  Tu resumen con lo que te frena, tu primera meta y tu pregunta
-                  para la clase.
+                  Aprende a elegir por dónde empezar, aunque hoy no puedas hacer ni una repetición.
                 </li>
                 <li>
                   <Check />
-                  La clase práctica del jueves y el grupo de WhatsApp para
-                  seguir el reto.
+                  Descubre cómo pasar de una repetición suelta a hacer varias rondas.
                 </li>
               </ul>
             </div>
@@ -516,7 +475,6 @@ export function RegistrationLanding({
                 />
               ) : (
                 <div className="reto-access-form">
-                  <span className="reto-kicker">RETO GRATUITO · RECUPERA</span>
                   <h2>Inscripciones cerradas</h2>
                   <p>
                     Cuando abramos las inscripciones, podrás apuntarte aquí. Si

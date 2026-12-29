@@ -98,7 +98,6 @@
   gap: 5%;
   padding: 50px 0 62px;
 }
-.rr .rr-eyebrow,
 .rr-confirmed {
   display: flex;
   gap: 11px;
@@ -110,13 +109,6 @@
   text-transform: uppercase;
   letter-spacing: 0.095em;
 }
-.rr-eyebrow::before {
-  content: "";
-  width: 25px;
-  height: 3px;
-  background: var(--reto-gradient);
-  flex: none;
-}
 .rr h1,
 .rr h2 {
   text-wrap: balance;
@@ -126,7 +118,7 @@
 }
 .rr h1 {
   font-size: clamp(54px, 5.4vw, 78px);
-  margin: 22px 0 25px;
+  margin: 0 0 25px;
 }
 .rr em {
   font-style: normal;
@@ -139,16 +131,16 @@
   display: block;
   width: fit-content;
 }
-.rr-intro > p:not(.rr-eyebrow),
-.rr-section p:not(.rr-eyebrow),
-.rr-live p:not(.rr-eyebrow),
+.rr-intro > p,
+.rr-section p,
+.rr-live p,
 .rr-done-box > p:not(.reto-note) {
   font-size: 18px;
   line-height: 1.57;
   color: var(--rr-copy);
   margin: 15px 0;
 }
-.rr-intro > p:not(.rr-eyebrow) {
+.rr-intro > p {
   max-width: 535px;
   font-size: clamp(17px, 1.38vw, 20px);
 }
@@ -378,49 +370,20 @@
 .rr-section h2,
 .rr-live h2 {
   font-size: clamp(36px, 3.8vw, 52px);
-  margin: 19px 0 26px;
+  margin: 0 0 26px;
   line-height: 1.07;
   letter-spacing: -0.045em;
 }
-.rr-plan li {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-}
-.rr-plan li + li {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--reto-border);
-}
-.rr-plan time {
-  display: flex;
-  flex-direction: column;
+.rr-plan {
   align-items: center;
-  padding: 9px 0;
-  background: #1a1917;
-  border: 1px solid #fcd34d40;
-  border-radius: 12px;
-  color: var(--yellow);
-  width: 60px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 650;
-  flex-shrink: 0;
-  line-height: 1.3;
 }
-.rr-plan b {
-  font-size: 26px;
-  letter-spacing: -0.05em;
-  line-height: 1.15;
+.rr-plan h2 {
+  margin: 0;
 }
-.rr h3 {
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 740;
+.rr-plan p:first-child {
+  margin-top: 0;
 }
-.rr-section li p:not(.rr-eyebrow),
-.rr-section details p:not(.rr-eyebrow) {
+.rr-section details p {
   font-size: 16px;
   color: #c8c8cb;
   margin: 8px 0 0;
@@ -449,7 +412,7 @@
   );
   mask-image: linear-gradient(90deg, transparent 28%, #000);
 }
-.rr-live p.rr-byline:not(.rr-eyebrow) {
+.rr-live p.rr-byline {
   font-size: 15px;
   margin: 26px 0 0;
 }
@@ -499,7 +462,7 @@
 .rr-faq details[open] svg {
   transform: rotate(180deg);
 }
-.rr-section details p:not(.rr-eyebrow) {
+.rr-section details p {
   margin: 0 20px 24px 0;
 }
 .rr-signup {
@@ -535,9 +498,9 @@
 }
 .rr #inscripcion h2 {
   font-size: 30px;
-  margin: 10px 0 20px;
+  margin: 0 0 20px;
 }
-.rr #inscripcion p:not(.rr-eyebrow) {
+.rr #inscripcion p {
   font-size: 15px;
   line-height: 1.5;
   margin: 12px 0;
@@ -698,16 +661,11 @@
   .rr h1 {
     font-size: clamp(38px, 10.6vw, 56px);
     line-height: 1.055;
-    margin: 16px 0 20px;
+    margin: 0 0 20px;
   }
-  .rr .rr-eyebrow {
-    font-size: 12px;
-    letter-spacing: 0.065em;
-    gap: 9px;
-  }
-  .rr-intro > p:not(.rr-eyebrow),
-  .rr-section p:not(.rr-eyebrow),
-  .rr-live p:not(.rr-eyebrow),
+  .rr-intro > p,
+  .rr-section p,
+  .rr-live p,
   .rr-done-box > p:not(.reto-note) {
     font-size: 17px;
     line-height: 1.5;
@@ -757,16 +715,13 @@
   .rr-section h2,
   .rr-live h2 {
     font-size: clamp(32px, 8.6vw, 42px);
-    margin: 14px 0 18px;
+    margin: 0 0 18px;
   }
-  .rr-plan li {
-    gap: 15px;
+  .rr-plan {
+    gap: 20px;
   }
-  .rr-plan time {
-    width: 48px;
-  }
-  .rr h3 {
-    font-size: 20px;
+  .rr-plan h2 {
+    margin: 0;
   }
   .rr-live {
     padding: 28px 21px;

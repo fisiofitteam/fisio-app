@@ -6,7 +6,7 @@ import { getState } from "@/lib/launch/server";
 export const dynamic = "force-dynamic";
 const title = "Reto RECUPERA · CrossFit y dolor de hombro | FisioFit Team";
 const description =
-  "¿Llevas meses adaptando el WOD por el hombro? Elige el movimiento que echas de menos. Tres actividades y una clase en directo con Ales Faus. Gratis, del 11 al 14 de enero de 2027.";
+  "¿Llevas meses adaptando el WOD por el hombro? Elige el movimiento que echas de menos y traza con Ales Faus un plan para volver a hacerlo sin miedo. Gratis, del 11 al 14 de enero de 2027.";
 const url = "https://app.fisiofitteam.com/reto-recupera/registro";
 export const metadata: Metadata = {
   title,
