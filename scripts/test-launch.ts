@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { createHash, scryptSync } from "node:crypto";
 import {
   ACTIVITIES,
+  type Answers,
   NO_CLASS_QUESTION,
   answerText,
   CLASS_DATE,
@@ -185,9 +186,29 @@ let config = {
   ...DEFAULT_CONFIG,
   activityVideos: { ...DEFAULT_CONFIG.activityVideos },
 };
+const messageRows = new Map<string, { id: string; content: string }>();
 db.landingConfig = {
-  findUnique: async () => ({ content: JSON.stringify(config) }),
+  findUnique: async ({ where }: any) =>
+    where.id === "launch-recupera-2027"
+      ? { content: JSON.stringify(config) }
+      : (messageRows.get(where.id) ?? null),
+  findMany: async ({ where }: any) =>
+    [...messageRows.values()].filter((row) => where.id.in.includes(row.id)),
+  create: async ({ data }: any) => {
+    assert(data.id.includes(":whatsapp:"));
+    if (messageRows.has(data.id))
+      throw Object.assign(Error("unique"), { code: "P2002" });
+    messageRows.set(data.id, { ...data });
+    return { ...data };
+  },
+  updateMany: async ({ where, data }: any) => {
+    const row = messageRows.get(where.id);
+    if (!row || row.content !== where.content) return { count: 0 };
+    messageRows.set(row.id, { ...row, ...data });
+    return { count: 1 };
+  },
   upsert: async ({ create }: any) => {
+    assert.equal(create.id, "launch-recupera-2027");
     config = JSON.parse(create.content);
     return {};
   },
@@ -271,6 +292,7 @@ async function main() {
     report.POST(req("/api/launch-admin/metrics", b));
   const session = await import("../app/api/reto-recupera/route");
   const admin = await import("../app/api/launch-admin/route");
+  const whatsapp = await import("../app/api/launch-admin/whatsapp/route");
   const server = await import("../lib/launch/server");
   const passwords = await import("../lib/public-wod/passwords");
   const { middleware } = await import("../middleware");
@@ -601,11 +623,23 @@ async function main() {
   assert.equal((await (await session.GET()).json()).liveUrl, "");
   at("2027-01-14T18:30:00Z");
   assert.equal((await (await session.GET()).json()).liveUrl, config.liveUrl);
+  const putMessage = (body: unknown, from = origin) =>
+    whatsapp.PUT(req("/api/launch-admin/whatsapp", body, "PUT", from));
+  const welcome = {
+    id: "welcome",
+    title: "Bienvenida editada",
+    text: "¡Hola, equipo! 👋\n\n*Nos vemos el jueves*",
+    revision: 0,
+  };
+  assert.equal((await whatsapp.GET()).status, 401);
+  assert.equal((await putMessage(welcome)).status, 401);
   assert.equal(
     (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
     401,
   );
   actor = { role: "setter", isManager: false };
+  assert.equal((await whatsapp.GET()).status, 403);
+  assert.equal((await putMessage(welcome)).status, 403);
   assert.equal((await stats()).status, 403);
   assert.equal(
     (await admin.GET(req("/api/launch-admin", undefined, "GET"))).status,
@@ -615,11 +649,68 @@ async function main() {
     (await admin.PUT(req("/api/launch-admin", config, "PUT"))).status,
     403,
   );
-  actor = { role: "head_success", isManager: true };
+  actor = { id: "manager", role: "head_success", isManager: true };
+  assert.equal(
+    (await putMessage(welcome, "https://other.example")).status,
+    403,
+  );
+  const poll = {
+    question: "¿Qué cambiarías primero?",
+    options: ["Peso", "Recorrido", "Repeticiones", "Movimiento"],
+  };
+  const coach = { ...welcome, id: "coach", title: "Encuesta", poll };
+  for (const invalid of [
+    { ...welcome, id: "launch-recupera-2027" },
+    { ...welcome, title: "" },
+    { ...welcome, text: "  \n " },
+    { ...welcome, revision: -1 },
+    { ...welcome, poll },
+    { ...welcome, id: "coach" },
+    { ...coach, poll: { ...poll, question: " " } },
+    { ...coach, poll: { ...poll, options: poll.options.slice(1) } },
+    { ...coach, poll: { ...poll, options: ["A", "B", "C", ""] } },
+  ])
+    assert.equal((await putMessage(invalid)).status, 400);
+  assert.deepEqual(await (await whatsapp.GET()).json(), { overrides: {} });
+  const first = (await (await putMessage(welcome)).json()).message;
+  assert.deepEqual(first, {
+    title: welcome.title,
+    text: welcome.text,
+    revision: 1,
+  });
+  assert.equal((await putMessage(welcome)).status, 409);
+  const savedPoll = (await (await putMessage(coach)).json()).message;
+  assert.deepEqual(savedPoll, { ...first, title: coach.title, poll });
+  // Two editors using the same revision cannot overwrite each other.
+  const edits = await Promise.all(
+    ["Versión A", "Versión B"].map((text) =>
+      putMessage({ ...welcome, text, revision: 1 }),
+    ),
+  );
+  assert.deepEqual(edits.map((r) => r.status).sort(), [200, 409]);
+  const winner = (await edits.find((r) => r.ok)!.json()).message;
+  assert.equal(winner.revision, 2);
+  assert.equal(winner.text, edits[0].ok ? "Versión A" : "Versión B");
+  assert.equal((await putMessage({ ...welcome, revision: 1 })).status, 409);
+  assert.equal(
+    (await admin.PUT(req("/api/launch-admin", config, "PUT"))).status,
+    200,
+  );
+  const savedMessages = await whatsapp.GET();
+  assert.match(savedMessages.headers.get("cache-control") || "", /no-store/);
+  assert.deepEqual(await savedMessages.json(), {
+    overrides: { welcome: winner, coach: savedPoll },
+  });
+  assert.equal(messageRows.size, 2);
+  const publicState = await (await session.GET()).json();
+  assert.equal(publicState.whatsappUrl, invitation);
+  assert(!JSON.stringify(publicState).includes(winner.text));
+  assert(!JSON.stringify(publicState).includes(poll.question));
   const subset = await (
     await admin.GET(req("/api/launch-admin?config=1", undefined, "GET"))
   ).json();
   assert.deepEqual(Object.keys(subset), ["config"]);
+  assert.deepEqual(subset.config, config);
   assert.equal(
     (await stats({ reading: { ...defaultReading, field: "passwordHash" } }))
       .status,
@@ -1070,7 +1161,9 @@ async function main() {
       if (q.other) assert(options.includes(q.other));
       const only = { ...activity, questions: [q] };
       for (const option of options) {
-        const answer = { [q.id]: q.type === "multi" ? [option] : option };
+        const answer: Answers = {
+          [q.id]: q.type === "multi" ? [option] : option,
+        };
         if (option === q.other) {
           assert.throws(() => validateAnswers(only, answer, true));
           answer[q.id + "Other"] = "Una respuesta propia";

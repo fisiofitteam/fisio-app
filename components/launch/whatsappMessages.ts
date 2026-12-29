@@ -1,14 +1,16 @@
 const accessUrl = "https://app.fisiofitteam.com/reto-recupera#entrar";
 
+export type MessageContent = {
+  title: string;
+  text: string;
+  poll?: { question: string; options: string[] };
+};
+export type SavedMessage = MessageContent & { revision: number };
+export type ScheduledMessage = MessageContent & { id: string; time: string };
 type MessageDay = {
   label: string;
   day: string;
-  messages: {
-    time: string;
-    title: string;
-    text: string;
-    poll?: { question: string; options: string[] };
-  }[];
+  messages: ScheduledMessage[];
 };
 
 // Los saltos de línea y asteriscos se conservan al pegar en WhatsApp.
@@ -18,6 +20,7 @@ export const messageDays: MessageDay[] = [
     day: "Al inscribirse",
     messages: [
       {
+        id: "welcome",
         time: "Para fijar",
         title: "Bienvenida al grupo",
         text: `¡Muy buenas, equipo! Soy Ales, el fisio de FisioFitCross 👋🏻
@@ -38,6 +41,7 @@ ${accessUrl}`,
     day: "Viernes 8 de enero",
     messages: [
       {
+        id: "coach",
         time: "18:30",
         title: "Hoy os toca hacer de coach",
         text: `A ver, equipo, hoy os toca hacer de coach un momento 😂
@@ -64,6 +68,7 @@ Antes de contestarme, solo podéis hacerme una pregunta 👇🏻`,
     day: "Domingo 10 de enero",
     messages: [
       {
+        id: "clue",
         time: "19:00",
         title: "La pista que faltaba",
         text: `¿Os acordáis de lo de quitarle kilos a la barra?
@@ -85,6 +90,7 @@ Con eso me vale. No hace falta que vayáis al box a probar nada 😉`,
     day: "Lunes 11 de enero",
     messages: [
       {
+        id: "starting-point",
         time: "08:30",
         title: "Tu punto de partida",
         text: `¡Buenos días, equipo! Al lío 💪🏻
@@ -105,6 +111,7 @@ ${accessUrl}`,
     day: "Martes 12 de enero",
     messages: [
       {
+        id: "missing",
         time: "08:30",
         title: "Lo que estás echando de menos",
         text: `“¿Te apunto a las siete?”
@@ -128,6 +135,7 @@ ${accessUrl}`,
     day: "Miércoles 13 de enero",
     messages: [
       {
+        id: "back-to-box",
         time: "08:30",
         title: "Tu vuelta al box",
         text: `Venga, equipo, ¡última actividad! 🙌🏻
@@ -147,6 +155,7 @@ Ahora pensad en vuestro entreno. ¿Por qué os hace tanta ilusión volver a hace
 ${accessUrl}`,
       },
       {
+        id: "class-question",
         time: "19:30",
         title: "La pregunta para la clase",
         text: `Mañana a esta hora ya estaremos en directo 👀
@@ -167,6 +176,7 @@ ${accessUrl}`,
     day: "Jueves 14 de enero",
     messages: [
       {
+        id: "class-preview",
         time: "09:00",
         title: "Qué veremos en directo",
         text: `¡Buenos días, equipo! Hoy sí que sí 😏
@@ -180,6 +190,7 @@ Tened delante *Mi resumen*. Cuando yo cambie algo del snatch, quiero que penséi
 Nos vemos a las *19:30 h, hora peninsular*. Reservaos entre 60 y 90 minutos 🙌🏻`,
       },
       {
+        id: "summary",
         time: "19:15",
         title: "Preparar el resumen",
         text: `¡En 15 minutillos arrancamos! 🙌🏻
@@ -192,6 +203,7 @@ Si vais a seguir la clase desde el móvil, haced una captura de vuestro objetivo
 El botón para entrar en la clase se activa a las *19:30 h*. Si aún no os sale, todo en orden 😉`,
       },
       {
+        id: "live",
         time: "19:30",
         title: "Acceso al directo",
         text: `¡Estamos en directo, equipo! 🔥
