@@ -7,6 +7,7 @@
  *
  * Devuelve texto en markdown listo para renderizar.
  */
+import type { ContentMetrics } from "@/lib/content-metrics-summary";
 import Anthropic from "@anthropic-ai/sdk";
 import { getAiBrief } from "@/lib/ai-brief";
 
@@ -24,62 +25,8 @@ function client(): Anthropic {
 
 // ─── Shape del contexto que le pasamos al modelo ────────────────────────────
 
-export type MarketerContext = {
+export type MarketerContext = ContentMetrics & {
   rangeLabel: string;
-  totals: {
-    reach: number;
-    saves: number;
-    shares: number;
-    comments: number;
-    dmKeyword: number;
-    conversions: number;
-  };
-  deltas: {
-    reach: number | null;
-    saves: number | null;
-    shares: number | null;
-    comments: number | null;
-    dmKeyword: number | null;
-    conversions: number | null;
-  };
-  piecesCount: number;
-  formatRows: Array<{
-    format: string;
-    count: number;
-    avgReach: number;
-    avgSaves: number;
-    avgComments: number;
-    avgDmKeyword: number;
-    avgConversions: number;
-  }>;
-  zoneRows: Array<{
-    zone: string;
-    count: number;
-    avgReach: number;
-    avgSaves: number;
-    totalDmKeyword: number;
-    totalConversions: number;
-  }>;
-  topHooks: Array<{
-    hook: string;
-    format: string;
-    bodyZone: string;
-    weekTheme: string | null;
-    reach: number | null;
-    saves: number | null;
-    dmKeyword: number | null;
-    conversions: number | null;
-    score: number;
-  }>;
-  weeklyComparison: Array<{
-    label: string;
-    theme: string | null;
-    weekType: string;
-    kpiName: string | null;
-    kpiTarget: number | null;
-    kpiActual: number | null;
-    kpiStatus: "above" | "met" | "below" | "unknown";
-  }>;
   leadMagnets: Array<{
     name: string;
     keyword: string;
@@ -132,24 +79,26 @@ function serializeContext(ctx: MarketerContext): string {
   lines.push("");
 
   lines.push(`## Totales del rango vs. rango anterior`);
-  const totalsList: [string, number, number | null][] = [
-    ["Alcance", ctx.totals.reach, ctx.deltas.reach],
-    ["Guardados", ctx.totals.saves, ctx.deltas.saves],
-    ["Compartidos", ctx.totals.shares, ctx.deltas.shares],
-    ["Comentarios", ctx.totals.comments, ctx.deltas.comments],
-    ["DMs con palabra clave", ctx.totals.dmKeyword, ctx.deltas.dmKeyword],
-    ["Conversiones (altas)", ctx.totals.conversions, ctx.deltas.conversions],
+  lines.push("La raya indica que falta el dato. Las medias excluyen valores ausentes. Un total parcial no permite afirmar que no haya más resultados.");
+  const totalsList: [string, number | null, number | null, number | undefined][] = [
+    ["Alcance", ctx.totals.reach, ctx.deltas.reach, ctx.coverage?.reach],
+    ["Guardados", ctx.totals.saves, ctx.deltas.saves, ctx.coverage?.saves],
+    ["Compartidos", ctx.totals.shares, ctx.deltas.shares, ctx.coverage?.shares],
+    ["Comentarios", ctx.totals.comments, ctx.deltas.comments, ctx.coverage?.comments],
+    ["DMs con palabra clave", ctx.totals.dmKeyword, ctx.deltas.dmKeyword, ctx.coverage?.dmKeyword],
+    ["Conversiones (altas)", ctx.totals.conversions, ctx.deltas.conversions, ctx.coverage?.conversions],
   ];
-  for (const [k, v, d] of totalsList) {
+  for (const [k, v, d, known] of totalsList) {
     const dStr = d == null ? "sin comparativa" : `${d >= 0 ? "+" : ""}${d}% vs anterior`;
-    lines.push(`- ${k}: **${v.toLocaleString("es-ES")}** (${dStr})`);
+    const coverage = known == null ? "" : ` · ${known} de ${ctx.piecesCount} piezas con dato`;
+    lines.push(`- ${k}: **${v?.toLocaleString("es-ES") ?? "—"}** (${dStr}${coverage})`);
   }
   lines.push("");
 
   if (ctx.formatRows.length > 0) {
     lines.push(`## Rendimiento por formato`);
     for (const r of ctx.formatRows) {
-      lines.push(`- **${r.format}** · ${r.count} pieza${r.count === 1 ? "" : "s"} · alc. media ${r.avgReach} · guardados medio ${r.avgSaves} · comentarios medio ${r.avgComments} · DMs medio ${r.avgDmKeyword} · conv. media ${r.avgConversions}`);
+      lines.push(`- **${r.format}** · ${r.count} pieza${r.count === 1 ? "" : "s"} · alc. media ${r.avgReach ?? "—"} · guardados medio ${r.avgSaves ?? "—"} · comentarios medio ${r.avgComments ?? "—"} · DMs medio ${r.avgDmKeyword ?? "—"} · conv. media ${r.avgConversions ?? "—"}`);
     }
     lines.push("");
   }
@@ -157,7 +106,7 @@ function serializeContext(ctx: MarketerContext): string {
   if (ctx.zoneRows.length > 0) {
     lines.push(`## Rendimiento por zona corporal`);
     for (const r of ctx.zoneRows) {
-      lines.push(`- **${r.zone}** · ${r.count} pieza${r.count === 1 ? "" : "s"} · alc. media ${r.avgReach} · guardados medio ${r.avgSaves} · DMs total ${r.totalDmKeyword} · conv. total ${r.totalConversions}`);
+      lines.push(`- **${r.zone}** · ${r.count} pieza${r.count === 1 ? "" : "s"} · alc. media ${r.avgReach ?? "—"} · guardados medio ${r.avgSaves ?? "—"} · DMs total ${r.totalDmKeyword ?? "—"} · conv. total ${r.totalConversions ?? "—"}`);
     }
     lines.push("");
   }
@@ -166,7 +115,7 @@ function serializeContext(ctx: MarketerContext): string {
     lines.push(`## Top 10 hooks del rango`);
     for (const h of ctx.topHooks) {
       const meta = [`${h.format}`, `zona ${h.bodyZone}`, h.weekTheme ? `tema "${h.weekTheme}"` : null].filter(Boolean).join(" · ");
-      lines.push(`- "${h.hook}" (${meta}) · alc. ${h.reach ?? 0}, guard. ${h.saves ?? 0}, DMs ${h.dmKeyword ?? 0}, conv. ${h.conversions ?? 0} · score ${h.score}`);
+      lines.push(`- "${h.hook}" (${meta}) · alc. ${h.reach ?? "—"}, guard. ${h.saves ?? "—"}, DMs ${h.dmKeyword ?? "—"}, conv. ${h.conversions ?? "—"} · score ${h.score}`);
     }
     lines.push("");
   }
@@ -183,7 +132,7 @@ function serializeContext(ctx: MarketerContext): string {
   }
 
   if (ctx.leadMagnets.length > 0) {
-    lines.push(`## Lead magnets`);
+    lines.push(`## Lead magnets del banco, independientes del periodo`);
     for (const lm of ctx.leadMagnets) {
       const last = lm.lastPromotedAt ? ` (último uso ${lm.lastPromotedAt.slice(0, 10)})` : "";
       lines.push(`- ${lm.active ? "✅" : "⏸"} **${lm.name}** — palabra clave "${lm.keyword}"${last}`);

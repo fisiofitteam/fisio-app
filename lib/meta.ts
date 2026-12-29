@@ -74,6 +74,21 @@ export async function getDailyNewFollowers(days = 30): Promise<Array<{ date: str
   }));
 }
 
+// Keep absent counters undefined so a Prisma refresh preserves earlier readings.
+export function postCounters(post: any) {
+  function count(v: unknown) {
+    return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 && v <= 2147483647 ? v : undefined;
+  }
+  const metrics = new Map<string, number | undefined>();
+  for (const i of post.insights?.data ?? []) {
+    metrics.set(i.name, count(i.values?.[0]?.value ?? i.total_value?.value));
+  }
+  return {
+    reach: metrics.get("reach"), saved: metrics.get("saved"), shares: metrics.get("shares"),
+    likes: count(post.like_count), comments: count(post.comments_count)
+  };
+}
+
 // Publicaciones recientes con sus métricas.
 export type MetaPost = {
   id: string;
@@ -86,6 +101,7 @@ export type MetaPost = {
   reach: number;
   saved: number;
   shares: number;
+  observed?: ReturnType<typeof postCounters>;
 };
 export async function getRecentMedia(limit = 12): Promise<MetaPost[]> {
   const { igUserId } = metaConfig();
@@ -96,37 +112,29 @@ export async function getRecentMedia(limit = 12): Promise<MetaPost[]> {
   });
   const items: any[] = d?.data ?? [];
   return items.map((m) => {
-    const ins: Record<string, number> = {};
-    for (const i of m.insights?.data ?? []) ins[i.name] = i.values?.[0]?.value ?? 0;
+    const observed = postCounters(m);
     return {
       id: m.id,
       caption: (m.caption || "").slice(0, 120),
       timestamp: m.timestamp,
       permalink: m.permalink,
       mediaType: m.media_type,
-      likes: m.like_count ?? 0,
-      comments: m.comments_count ?? 0,
-      reach: ins.reach ?? 0,
-      saved: ins.saved ?? 0,
-      shares: ins.shares ?? 0,
+      observed,
+      likes: observed.likes ?? 0,
+      comments: observed.comments ?? 0,
+      reach: observed.reach ?? 0,
+      saved: observed.saved ?? 0,
+      shares: observed.shares ?? 0,
     };
   });
 }
 
 // Métricas de UNA publicación concreta (por su media id).
-export async function getMediaInsights(mediaId: string): Promise<{ reach: number; saved: number; shares: number; likes: number; comments: number }> {
+export async function getMediaInsights(mediaId: string) {
   const d = await graphGet(mediaId, {
     fields: "like_count,comments_count,insights.metric(reach,saved,shares)",
   });
-  const ins: Record<string, number> = {};
-  for (const i of d.insights?.data ?? []) ins[i.name] = i.values?.[0]?.value ?? 0;
-  return {
-    reach: ins.reach ?? 0,
-    saved: ins.saved ?? 0,
-    shares: ins.shares ?? 0,
-    likes: d.like_count ?? 0,
-    comments: d.comments_count ?? 0,
-  };
+  return postCounters(d);
 }
 
 // ── Anuncios (Marketing API) ───────────────────────────────────────────────────
@@ -258,7 +266,7 @@ export async function getAllEntityStatuses(
   let next: string | null = `${acct}/${entity}?fields=id,effective_status&limit=200`;
   let safety = 10; // paginación máxima
   while (next && safety-- > 0) {
-    const res = await fetch(`${GRAPH}/${next}${next.includes("?") ? "&" : "?"}access_token=${metaConfig().token}`, { cache: "no-store" });
+    const res: Response = await fetch(`${GRAPH}/${next}${next.includes("?") ? "&" : "?"}access_token=${metaConfig().token}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok || data?.error) throw new Error(data?.error?.message || "Error sync Meta");
     for (const item of data?.data ?? []) {

@@ -1,3 +1,4 @@
+import { feedDay, loadTrialReservations, matchesFeedPost } from "@/lib/trial-reservations";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
@@ -42,25 +43,25 @@ export default async function PiecePage({ params }: { params: { id: string } }) 
   let igRecent: MetaPost[] = [];
 
   if (metaConfigured()) {
-    if (piece.igMediaId) {
-      try {
-        const m = await getMediaInsights(piece.igMediaId);
-        const now = new Date();
-        await prisma.contentPiece.update({
-          where: { id: piece.id },
-          data: { metricsReach: m.reach, metricsSaves: m.saved, metricsShares: m.shares, metricsComments: m.comments, metricsLikes: m.likes, metricsFilledAt: now },
-        });
-        metrics = { reach: m.reach, saves: m.saved, shares: m.shares, comments: m.comments, likes: m.likes, filledAt: now.toISOString() };
-      } catch {}
-    } else {
-      try {
-        igRecent = await getRecentMedia(15);
-        const pub = new Date(piece.week.startDate);
-        pub.setUTCDate(pub.getUTCDate() + (piece.dayOfWeek - 1));
-        const pubKey = pub.toISOString().slice(0, 10);
-        igSuggestion = igRecent.find((p) => p.timestamp.slice(0, 10) === pubKey) ?? null;
-      } catch {}
-    }
+    try {
+      const trials = await loadTrialReservations();
+      if (piece.igMediaId) {
+        if (!await trials.reservedId(piece.igMediaId)) {
+          const m = await getMediaInsights(piece.igMediaId);
+          const now = new Date();
+          await prisma.contentPiece.update({
+            where: { id: piece.id, igMediaId: piece.igMediaId },
+            data: { metricsReach: m.reach, metricsSaves: m.saved, metricsShares: m.shares, metricsComments: m.comments, metricsLikes: m.likes, metricsFilledAt: now },
+          });
+          metrics = { reach: m.reach ?? metrics.reach, saves: m.saved ?? metrics.saves, shares: m.shares ?? metrics.shares, comments: m.comments ?? metrics.comments, likes: m.likes ?? metrics.likes, filledAt: now.toISOString() };
+        }
+      } else {
+        igRecent = (await getRecentMedia(15)).filter(m => !trials.reserved(m, false));
+        const day = feedDay(piece.week.startDate, piece.dayOfWeek);
+        const candidates = igRecent.filter(m => matchesFeedPost(m, day, piece.format) && !trials.reserved(m));
+        if (candidates.length === 1) igSuggestion = candidates[0];
+      }
+    } catch { /* Si no se puede comprobar el vínculo, conserva las métricas guardadas. */ }
   }
 
   return (

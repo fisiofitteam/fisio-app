@@ -64,6 +64,7 @@ type Week = {
 };
 
 type CalEvent = {
+  trialDay?: string;
   id: string;
   date: string;
   title: string;
@@ -528,7 +529,13 @@ function MonthGrid({
 
                     {/* Eventos custom */}
                     <div className="space-y-1 mb-1">
-                      {dayEvents.map((ev) => (
+                      {dayEvents.map((ev) => ev.trialDay ? (
+                        <Link key={ev.id} onClick={(e)=>e.stopPropagation()}
+                          href={"/fisio/contenido/trial-reels?day="+ev.trialDay}
+                          className="block rounded border border-amber-400 bg-amber-100 px-1.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-200">
+                          ▶ {ev.title} · Abrir
+                        </Link>
+                      ) : (
                         <button
                           key={ev.id}
                           onClick={(e) => { e.stopPropagation(); setEventModal({ date: dateKey, event: ev }); }}
@@ -854,6 +861,7 @@ function EventModal({
       <div className="bg-white rounded-2xl max-w-md w-full p-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center mb-1">
           <h3 className="font-medium">{event ? "Editar evento" : "Nuevo evento"}</h3>
+          {/^trial reels/i.test(title) && <Link className="text-sm underline" href={"/fisio/contenido/trial-reels?day="+date.slice(0,10)}>Abrir Trial Reels</Link>}
           <button onClick={onClose} className="text-neutral-400 text-xl">✕</button>
         </div>
         <p className="text-xs text-neutral-500 mb-4 capitalize">{dateLabel}</p>

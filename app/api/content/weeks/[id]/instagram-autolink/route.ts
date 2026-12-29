@@ -1,3 +1,4 @@
+import { feedDay, loadTrialReservations, matchesFeedPost } from "@/lib/trial-reservations";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
@@ -18,32 +19,31 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
 
   const week = await prisma.contentWeek.findUnique({
     where: { id: params.id },
-    include: { pieces: { where: { igMediaId: null }, select: { id: true, dayOfWeek: true } } },
+    include: { pieces: { where: { igMediaId: null, status: "published" }, select: { id: true, dayOfWeek: true, format: true } } },
   });
   if (!week) return NextResponse.json({ error: "Semana no encontrada" }, { status: 404 });
 
   let media;
   try { media = await getRecentMedia(30); } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 502 }); }
 
-  // Agrupar posts por día (YYYY-MM-DD)
-  const byDay = new Map<string, typeof media>();
-  for (const m of media) {
-    const k = m.timestamp.slice(0, 10);
-    (byDay.get(k) ?? byDay.set(k, []).get(k)!).push(m);
-  }
-
+  const trials = await loadTrialReservations();
+  const linkedPosts = await prisma.contentPiece.findMany({
+    where: { igMediaId: { in: media.map(m => m.id) } }, select: { igMediaId: true },
+  });
+  const used = new Set(linkedPosts.map(p => p.igMediaId));
+  const available = media.filter(m => !used.has(m.id) && !trials.reserved(m));
   let linked = 0, skipped = 0;
   for (const p of week.pieces) {
-    const pub = new Date(week.startDate);
-    pub.setUTCDate(pub.getUTCDate() + (p.dayOfWeek - 1));
-    const key = pub.toISOString().slice(0, 10);
-    const candidates = byDay.get(key) ?? [];
-    if (candidates.length !== 1) { skipped++; continue; } // 0 o varios → ambiguo, manual
+    const day = feedDay(week.startDate, p.dayOfWeek);
+    const candidates = available.filter(m => matchesFeedPost(m, day, p.format));
+    if (candidates.length !== 1) { skipped++; continue; }
     const post = candidates[0];
+    if (week.pieces.some(other => other.id !== p.id && other.dayOfWeek === p.dayOfWeek &&
+      matchesFeedPost(post, day, other.format))) { skipped++; continue; }
     try {
       const ins = await getMediaInsights(post.id);
       await prisma.contentPiece.update({
-        where: { id: p.id },
+        where: { id: p.id, igMediaId: null, status: "published" },
         data: {
           igMediaId: post.id,
           metricsReach: ins.reach, metricsSaves: ins.saved, metricsShares: ins.shares,

@@ -5,40 +5,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FORMAT_TEMPLATES, BODY_ZONES, WEEK_TYPES, type FormatKey } from "@/lib/content-templates";
 
-type Totals = { reach: number; saves: number; shares: number; comments: number; dmKeyword: number; conversions: number };
-type Deltas = { reach: number | null; saves: number | null; shares: number | null; comments: number | null; dmKeyword: number | null; conversions: number | null };
+import { FORMATS, formatLabelOnly } from "@/lib/content-formats";
+import type { ContentMetrics } from "@/lib/content-metrics-summary";
 
-type FormatRow = {
-  format: string;
-  count: number;
-  avgReach: number;
-  avgSaves: number;
-  avgComments: number;
-  avgDmKeyword: number;
-  avgConversions: number;
-};
+type Totals = ContentMetrics["totals"];
+type Deltas = ContentMetrics["deltas"];
+type FormatRow = ContentMetrics["formatRows"][number];
+type ZoneRow = ContentMetrics["zoneRows"][number];
+type TopHook = ContentMetrics["topHooks"][number];
 
-type ZoneRow = {
-  zone: string;
-  count: number;
-  avgReach: number;
-  avgSaves: number;
-  totalDmKeyword: number;
-  totalConversions: number;
-};
+function formatLabel(key: string) {
+  if (key === "_empty" || !key) return "Sin formato";
+  return FORMAT_TEMPLATES[key as FormatKey]?.label ?? formatLabelOnly(key);
+}
 
-type TopHook = {
-  pieceId: string;
-  hook: string;
-  format: string;
-  bodyZone: string;
-  weekTheme: string;
-  reach: number | null;
-  saves: number | null;
-  dmKeyword: number | null;
-  conversions: number | null;
-  score: number;
-};
+function display(value: number | null) {
+  return value == null ? "—" : value.toLocaleString("es-ES");
+}
 
 type LmRow = {
   id: string;
@@ -68,6 +51,7 @@ export function MetricsView({
   typeFilter,
   formatsFilter,
   totals,
+  coverage,
   deltas,
   piecesCount,
   formatRows,
@@ -84,6 +68,7 @@ export function MetricsView({
   typeFilter: string;
   formatsFilter: string[];
   totals: Totals;
+  coverage: ContentMetrics["coverage"];
   deltas: Deltas;
   piecesCount: number;
   formatRows: FormatRow[];
@@ -93,6 +78,13 @@ export function MetricsView({
   weeklyComparison: WeeklyRow[];
 }) {
   const router = useRouter();
+  // Include the editor's current formats, old templates present in the
+  // selected period, and selected formats that currently have no results.
+  const formats = Array.from(new Set<string>([
+    ...FORMATS.map(f => f.value),
+    ...formatRows.map(r => r.format || "_empty"),
+    ...formatsFilter,
+  ]));
   const [customFrom, setCustomFrom] = useState(from);
   const [customTo, setCustomTo] = useState(to);
   const [showCustom, setShowCustom] = useState(range === "custom");
@@ -108,7 +100,7 @@ export function MetricsView({
   }
 
   function applyCustom() {
-    if (!customFrom || !customTo) return;
+    if (!customFrom || !customTo || customFrom > customTo) return;
     navigate({ range: "custom", from: customFrom, to: customTo });
   }
 
@@ -133,11 +125,11 @@ export function MetricsView({
       <header className="mb-4 flex justify-between items-end flex-wrap gap-2">
         <div>
           <h1 className="text-xl font-semibold">Métricas</h1>
-          <p className="text-xs text-neutral-500 mt-0.5">{rangeLabel} · {piecesCount} piezas publicadas</p>
+          <p className="text-xs text-neutral-500 mt-0.5">{rangeLabel} · {piecesCount} {piecesCount === 1 ? "pieza publicada" : "piezas publicadas"}</p>
         </div>
         <div className="flex gap-1 print:hidden">
           <button
-            onClick={() => exportCsv({ rangeLabel, totals, formatRows, zoneRows, leadMagnets, topHooks, weeklyComparison })}
+            onClick={() => exportCsv({ rangeLabel, totals, coverage, formatRows, zoneRows, leadMagnets, topHooks, weeklyComparison })}
             className="text-xs px-3 py-1.5 border border-neutral-200 rounded hover:bg-neutral-50"
             title="Descargar como CSV"
           >
@@ -197,7 +189,7 @@ export function MetricsView({
         </div>
 
         {showCustom && (
-          <div className="mt-3 pt-3 border-t border-neutral-100 flex gap-2 items-end">
+          <div className="mt-3 pt-3 border-t border-neutral-100 flex flex-wrap gap-2 items-end">
             <div>
               <label className="text-[10px] uppercase text-neutral-500 block mb-1">Desde</label>
               <input type="date" className="input text-xs w-auto" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
@@ -206,7 +198,8 @@ export function MetricsView({
               <label className="text-[10px] uppercase text-neutral-500 block mb-1">Hasta</label>
               <input type="date" className="input text-xs w-auto" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
             </div>
-            <button onClick={applyCustom} disabled={!customFrom || !customTo} className="btn btn-primary text-xs">Aplicar</button>
+            <button onClick={applyCustom} disabled={!customFrom || !customTo || customFrom > customTo} className="btn btn-primary text-xs">Aplicar</button>
+            {customTo && customFrom > customTo && <p role="alert" className="text-xs text-red-600">Elige una fecha final igual o posterior a la inicial.</p>}
           </div>
         )}
 
@@ -214,15 +207,16 @@ export function MetricsView({
         <div className="mt-3 pt-3 border-t border-neutral-100">
           <div className="text-[10px] uppercase text-neutral-500 mb-1">Formatos</div>
           <div className="flex gap-1 flex-wrap">
-            {Object.entries(FORMAT_TEMPLATES).map(([k, v]) => {
+            {formats.map(k => {
               const active = formatsFilter.includes(k);
               return (
                 <button
                   key={k}
+                  aria-pressed={active}
                   onClick={() => toggleFormat(k)}
                   className={`text-[11px] px-2 py-1 rounded border ${active ? "bg-neutral-900 text-white border-neutral-900" : "bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-50"}`}
                 >
-                  {v.label}
+                  {formatLabel(k)}
                 </button>
               );
             })}
@@ -230,14 +224,18 @@ export function MetricsView({
         </div>
       </section>
 
+      <p className="mb-3 text-xs text-neutral-500">
+        Los totales suman los datos registrados de cada publicación. El alcance puede incluir a una misma persona varias veces.
+        Las medias excluyen los campos pendientes (—) y cuentan los ceros confirmados.
+      </p>
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 mb-4">
-        <KpiCard label="Alcance" value={totals.reach} delta={deltas.reach} />
-        <KpiCard label="Guardados" value={totals.saves} delta={deltas.saves} />
-        <KpiCard label="Compartidos" value={totals.shares} delta={deltas.shares} />
-        <KpiCard label="Comentarios" value={totals.comments} delta={deltas.comments} />
-        <KpiCard label="DMs clave" value={totals.dmKeyword} delta={deltas.dmKeyword} accent />
-        <KpiCard label="Ventas" value={totals.conversions} delta={deltas.conversions} accent />
+        <KpiCard label="Alcance" value={totals.reach} known={coverage.reach} count={piecesCount} delta={deltas.reach} />
+        <KpiCard label="Guardados" value={totals.saves} known={coverage.saves} count={piecesCount} delta={deltas.saves} />
+        <KpiCard label="Compartidos" value={totals.shares} known={coverage.shares} count={piecesCount} delta={deltas.shares} />
+        <KpiCard label="Comentarios" value={totals.comments} known={coverage.comments} count={piecesCount} delta={deltas.comments} />
+        <KpiCard label="DMs clave" value={totals.dmKeyword} known={coverage.dmKeyword} count={piecesCount} delta={deltas.dmKeyword} accent />
+        <KpiCard label="Ventas" value={totals.conversions} known={coverage.conversions} count={piecesCount} delta={deltas.conversions} accent />
       </div>
 
       {/* Rendimiento por formato */}
@@ -261,13 +259,13 @@ export function MetricsView({
               <tbody>
                 {formatRows.map((r) => (
                   <tr key={r.format} className="border-b border-neutral-100 hover:bg-neutral-50">
-                    <td className="py-2 px-2 font-medium">{FORMAT_TEMPLATES[r.format as FormatKey]?.label ?? r.format}</td>
+                    <td className="py-2 px-2 font-medium">{formatLabel(r.format)}</td>
                     <td className="text-right py-2 px-2 text-neutral-500">{r.count}</td>
-                    <td className="text-right py-2 px-2 tabular-nums">{r.avgReach.toLocaleString("es-ES")}</td>
-                    <td className="text-right py-2 px-2 tabular-nums">{r.avgSaves}</td>
-                    <td className="text-right py-2 px-2 tabular-nums">{r.avgComments}</td>
-                    <td className="text-right py-2 px-2 tabular-nums font-semibold">{r.avgDmKeyword}</td>
-                    <td className="text-right py-2 px-2 tabular-nums text-emerald-700 font-medium">{r.avgConversions}</td>
+                    <td className="text-right py-2 px-2 tabular-nums">{display(r.avgReach)}</td>
+                    <td className="text-right py-2 px-2 tabular-nums">{display(r.avgSaves)}</td>
+                    <td className="text-right py-2 px-2 tabular-nums">{display(r.avgComments)}</td>
+                    <td className="text-right py-2 px-2 tabular-nums font-semibold">{display(r.avgDmKeyword)}</td>
+                    <td className="text-right py-2 px-2 tabular-nums text-emerald-700 font-medium">{display(r.avgConversions)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -291,10 +289,10 @@ export function MetricsView({
                     <span className="text-[10px] text-neutral-500">{z.count} piezas</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <Stat label="Ø Alcance" value={z.avgReach.toLocaleString("es-ES")} />
-                    <Stat label="Ø Guardados" value={z.avgSaves} />
-                    <Stat label="DMs total" value={z.totalDmKeyword} accent />
-                    <Stat label="Ventas total" value={z.totalConversions} accent />
+                    <Stat label="Ø Alcance" value={display(z.avgReach)} />
+                    <Stat label="Ø Guardados" value={display(z.avgSaves)} />
+                    <Stat label="DMs total" value={display(z.totalDmKeyword)} accent />
+                    <Stat label="Ventas total" value={display(z.totalConversions)} accent />
                   </div>
                 </div>
               );
@@ -304,7 +302,7 @@ export function MetricsView({
       </Section>
 
       {/* Lead magnets activos */}
-      <Section title="🧲 Lead magnets activos">
+      <Section title="🧲 Banco de recursos · todos los periodos">
         {leadMagnets.length === 0 ? (
           <Empty>No hay lead magnets registrados todavía. Ve al banco para añadir.</Empty>
         ) : (
@@ -350,12 +348,12 @@ export function MetricsView({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium mb-1">"{h.hook}"</p>
                     <div className="flex flex-wrap gap-3 text-xs text-neutral-500">
-                      <span>{FORMAT_TEMPLATES[h.format as FormatKey]?.label ?? h.format}</span>
+                      <span>{formatLabel(h.format)}</span>
                       <span>· {h.weekTheme}</span>
                       {h.reach != null && <span>👀 {h.reach.toLocaleString("es-ES")}</span>}
                       {h.saves != null && <span>🔖 {h.saves}</span>}
                       {h.dmKeyword != null && <span className="text-amber-700 font-semibold">💬 {h.dmKeyword} DMs</span>}
-                      {h.conversions != null && h.conversions > 0 && <span className="text-emerald-700 font-semibold">💰 {h.conversions}</span>}
+                      {h.conversions != null && <span className="text-emerald-700 font-semibold">💰 {h.conversions}</span>}
                     </div>
                   </div>
                 </div>
@@ -416,19 +414,24 @@ export function MetricsView({
       </Section>
 
       <p className="text-[11px] text-neutral-500 italic mt-4 text-center">
-        💡 Exportar PDF / CSV llegará más adelante. Por ahora puedes usar la captura del navegador.
+        El estado del objetivo semanal se calcula con semanas completas, todos los formatos y datos registrados para el indicador.
       </p>
     </>
   );
 }
 
-function KpiCard({ label, value, delta, accent }: { label: string; value: number; delta: number | null; accent?: boolean }) {
+function KpiCard({ label, value, delta, accent, known, count }: { label: string; value: number | null; delta: number | null; accent?: boolean; known: number; count: number }) {
   return (
     <div className={`rounded-lg p-3 ${accent ? "bg-amber-50 border border-amber-200" : "bg-neutral-50"}`}>
       <div className="text-[10px] uppercase text-neutral-500">{label}</div>
       <div className={`text-2xl font-bold mt-1 tabular-nums ${accent ? "brand-gradient-text" : "text-neutral-900"}`}>
-        {value.toLocaleString("es-ES")}
+        {display(value)}
       </div>
+      {known < count && (
+        <div className="text-[11px] mt-1 text-neutral-600">
+          {known === 0 ? "Sin datos" : `Datos de ${known} de ${count} piezas`}
+        </div>
+      )}
       {delta != null && (
         <div className={`text-[10px] mt-0.5 ${delta > 0 ? "text-emerald-700" : delta < 0 ? "text-red-700" : "text-neutral-400"}`}>
           {delta > 0 ? "+" : ""}{delta}% vs período anterior
@@ -471,6 +474,7 @@ function Stat({ label, value, accent }: { label: string; value: number | string;
 function exportCsv({
   rangeLabel,
   totals,
+  coverage,
   formatRows,
   zoneRows,
   leadMagnets,
@@ -479,6 +483,7 @@ function exportCsv({
 }: {
   rangeLabel: string;
   totals: Totals;
+  coverage: ContentMetrics["coverage"];
   formatRows: FormatRow[];
   zoneRows: ZoneRow[];
   leadMagnets: LmRow[];
@@ -503,13 +508,13 @@ function exportCsv({
 
   // KPIs
   row("KPIs totales");
-  row("Métrica", "Valor");
-  row("Alcance", totals.reach);
-  row("Guardados", totals.saves);
-  row("Compartidos", totals.shares);
-  row("Comentarios", totals.comments);
-  row("DMs palabra clave", totals.dmKeyword);
-  row("Ventas", totals.conversions);
+  row("Métrica", "Valor", "Piezas con dato");
+  row("Alcance", totals.reach, coverage.reach);
+  row("Guardados", totals.saves, coverage.saves);
+  row("Compartidos", totals.shares, coverage.shares);
+  row("Comentarios", totals.comments, coverage.comments);
+  row("DMs palabra clave", totals.dmKeyword, coverage.dmKeyword);
+  row("Ventas", totals.conversions, coverage.conversions);
   row("");
 
   // Formatos
@@ -517,7 +522,7 @@ function exportCsv({
   row("Formato", "N piezas", "Ø Alcance", "Ø Guardados", "Ø Comentarios", "Ø DMs", "Ø Ventas");
   for (const r of formatRows) {
     row(
-      FORMAT_TEMPLATES[r.format as FormatKey]?.label ?? r.format,
+      formatLabel(r.format),
       r.count, r.avgReach, r.avgSaves, r.avgComments, r.avgDmKeyword, r.avgConversions
     );
   }
@@ -533,7 +538,7 @@ function exportCsv({
   row("");
 
   // Lead magnets
-  row("Lead magnets");
+  row("Banco de recursos · todos los periodos");
   row("Nombre", "Palabra clave", "Estado");
   for (const lm of leadMagnets) {
     row(lm.name, lm.keyword ?? "", lm.active ? "Activo" : "Inactivo");
@@ -546,7 +551,7 @@ function exportCsv({
   topHooks.forEach((h, idx) => {
     row(
       idx + 1, h.hook,
-      FORMAT_TEMPLATES[h.format as FormatKey]?.label ?? h.format,
+      formatLabel(h.format),
       BODY_ZONES.find((b) => b.value === h.bodyZone)?.label ?? h.bodyZone,
       h.weekTheme,
       h.reach ?? "", h.saves ?? "", h.dmKeyword ?? "", h.conversions ?? "",

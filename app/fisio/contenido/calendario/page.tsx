@@ -31,7 +31,7 @@ export default async function CalendarPage({
   const rangeStart = new Date(Date.UTC(year, month - 3, 1));
   const rangeEnd = new Date(Date.UTC(year, month + 2, 0, 23, 59, 59));
 
-  const [weeks, events] = await Promise.all([
+  const [weeks, events, trials] = await Promise.all([
     prisma.contentWeek.findMany({
       where,
       orderBy: [{ year: "desc" }, { weekNumber: "desc" }],
@@ -46,7 +46,13 @@ export default async function CalendarPage({
       where: { date: { gte: rangeStart, lte: rangeEnd } },
       orderBy: { date: "asc" },
     }),
+    prisma.trialReel.findMany({
+      where: { status: { not: "Archivado" }, planned: { gte: rangeStart.toISOString().slice(0,10), lte: rangeEnd.toISOString().slice(0,10) } },
+      select: { planned: true },
+    }).catch(error => { if (error.code === "P2021") return []; throw error; }),
   ]);
+  const perDay = new Map<string,number>();
+  for (const t of trials) if(t.planned) perDay.set(t.planned,(perDay.get(t.planned)??0)+1);
 
   return (
     <main>
@@ -79,13 +85,15 @@ export default async function CalendarPage({
             hook: p.hook,
           })),
         }))}
-        events={events.map((e) => ({
+        events={[...events.map((e) => ({
           id: e.id,
           date: e.date.toISOString(),
           title: e.title,
           notes: e.notes,
           color: e.color,
-        }))}
+        })), ...Array.from(perDay, ([day, count]) => ({
+          id: "trials:"+day, date: day+"T00:00:00.000Z", title: count+" de prueba", notes: null, color: "amber", trialDay: day,
+        }))]}
       />
     </main>
   );
