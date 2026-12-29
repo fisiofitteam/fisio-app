@@ -24,7 +24,7 @@ async function deliver(req:NextRequest,headOnly:boolean) {
   let url:URL;try{url=new URL(row.url);}catch{return mediaFailure(404);}
   if(url.protocol!=="https:"||url.port||url.username||url.password||!url.hostname.endsWith(".private.blob.vercel-storage.com")||!url.pathname.startsWith("/assessments/"))
     return mediaFailure(404);
-  return serveAssessmentMedia(req,url,token,headOnly,req.nextUrl.searchParams.get("download")==="1",version===undefined?undefined:'"'+version+'"');
+  return serveAssessmentMedia(req,url,token,headOnly,req.nextUrl.searchParams.get("download")==="1",version===undefined?undefined:'"'+version+'"',"assessment");
 }
 export function GET(req:NextRequest){return deliver(req,false);}
 export function HEAD(req:NextRequest){return deliver(req,true);}
