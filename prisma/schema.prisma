@@ -4915,3 +4915,23 @@ model FinanceContractDeletion {
   deletedAt  DateTime @default(now())
   snapshot   String
 }
+
+// Canal separado de ContentPiece. Los ensayos no suman en las estadísticas del feed.
+model TrialReel {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  batch      String
+  payload    String
+  planned    String?
+  status     String
+  published  DateTime?
+  mediaKey   String?  @unique
+  mediaId    String?  @unique
+  captures   String   @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([planned])
+  @@index([status, published])
+}

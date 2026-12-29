@@ -4,13 +4,14 @@
  * Cron diario que trae las últimas ~50 publicaciones de Instagram y actualiza
  * las métricas de cada ContentPiece publicada:
  *  1. Si igMediaId ya está vinculado → refresca métricas (reach/saves/etc).
- *  2. Si no está vinculado → intenta emparejar por fecha (±1,5 días) + formato.
+ *  2. Si no está vinculado → intenta emparejar por día de Madrid + formato.
  *     Si hay match único, guarda el igMediaId y vuelca las métricas.
  *
  * Protección: Vercel Cron envía Authorization: Bearer $CRON_SECRET.
  * Modo manual (desde UI CEO/setter): se puede llamar con ?manual=1 y sesión.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { feedDay, loadTrialReservations, matchesFeedPost } from "@/lib/trial-reservations";
 import { prisma } from "@/lib/prisma";
 import { getRecentMedia, getMediaInsights, metaConfigured } from "@/lib/meta";
 import { getActiveProfessional } from "@/lib/session";
@@ -18,20 +19,6 @@ import { getActiveProfessional } from "@/lib/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-// Mapeo entre formato interno de ContentPiece y media_type de Instagram Graph.
-// - "reel" → VIDEO (los reels aparecen como VIDEO en Graph, y también coincide
-//   con vídeos normales; para MVP nos vale — casi todos los vídeos son reels).
-// - "carousel" → CAROUSEL_ALBUM.
-// - "image"/"infographic" → IMAGE.
-// - "live" → no se retorna vía /media por lo general; skip.
-const FORMAT_TO_IG_TYPE: Record<string, string[]> = {
-  reel: ["VIDEO"],
-  carousel: ["CAROUSEL_ALBUM"],
-  image: ["IMAGE"],
-  infographic: ["IMAGE"],
-  live: [],
-};
 
 async function handler(req: NextRequest) {
   const isManual = req.nextUrl.searchParams.get("manual") === "1";
@@ -45,8 +32,8 @@ async function handler(req: NextRequest) {
     if (!user || (user.role !== "ceo" && user.role !== "head_success" && user.role !== "setter")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-  } else if (cronSecret) {
-    if (auth !== `Bearer ${cronSecret}` && !isLocal) {
+  } else {
+    if ((!cronSecret?.trim() || auth !== `Bearer ${cronSecret}`) && !isLocal) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }
@@ -64,6 +51,7 @@ async function handler(req: NextRequest) {
   }
   if (media.length === 0) return NextResponse.json({ ok: true, mediaFetched: 0, refreshed: 0, matched: 0, ambiguous: 0 });
 
+  const trials = await loadTrialReservations();
   const mediaById = new Map(media.map((m) => [m.id, m]));
   const now = new Date();
 
@@ -79,16 +67,11 @@ async function handler(req: NextRequest) {
     const mediaId = p.igMediaId!;
     const m = mediaById.get(mediaId);
     try {
-      let reach = 0, saved = 0, shares = 0, likes = 0, comments = 0;
-      if (m) {
-        reach = m.reach; saved = m.saved; shares = m.shares; likes = m.likes; comments = m.comments;
-      } else {
-        // Publicación fuera del batch reciente — pedimos insights sueltos.
-        const ins = await getMediaInsights(mediaId);
-        reach = ins.reach; saved = ins.saved; shares = ins.shares; likes = ins.likes; comments = ins.comments;
-      }
+      if (m ? trials.reserved(m, false) : await trials.reservedId(mediaId)) continue;
+      const { reach, saved, shares, likes, comments } = m ? m.observed ?? m : await getMediaInsights(mediaId);
+      if ([reach, saved, shares, likes, comments].every(x => x == null)) { refreshFailed++; continue; }
       await prisma.contentPiece.update({
-        where: { id: p.id },
+        where: { id: p.id, igMediaId: mediaId },
         data: {
           metricsReach: reach,
           metricsSaves: saved,
@@ -112,39 +95,40 @@ async function handler(req: NextRequest) {
 
   let matched = 0;
   let ambiguous = 0;
+  const byDay = new Map<string, typeof unlinkedPublished>();
   for (const p of unlinkedPublished) {
-    // Fecha teórica de publicación: startDate del ContentWeek + (dayOfWeek - 1) días.
-    const pDate = new Date(p.week.startDate);
-    pDate.setUTCDate(pDate.getUTCDate() + (p.dayOfWeek - 1));
+    const day = feedDay(p.week.startDate, p.dayOfWeek);
+    const group = byDay.get(day) ?? [];
+    group.push(p);
+    byDay.set(day, group);
+  }
+  for (const [day, group] of byDay) for (const p of group) {
+    const candidates = media.filter(m =>
+      !alreadyLinkedIds.has(m.id) && matchesFeedPost(m, day, p.format) && !trials.reserved(m)
+    );
+    // Un mismo reel tampoco debe adjudicarse a la primera de dos fichas posibles.
+    const uniquePiece = !group.some(other => other.id !== p.id &&
+      candidates.some(m => matchesFeedPost(m, day, other.format)));
 
-    const acceptedTypes = new Set(FORMAT_TO_IG_TYPE[p.format] ?? []);
-    if (acceptedTypes.size === 0) continue;
-
-    const candidates = media.filter((m) => {
-      if (alreadyLinkedIds.has(m.id)) return false;
-      if (!acceptedTypes.has(m.mediaType)) return false;
-      const mDate = new Date(m.timestamp);
-      const diffDays = Math.abs(mDate.getTime() - pDate.getTime()) / 86400000;
-      return diffDays <= 1.5;
-    });
-
-    if (candidates.length === 1) {
+    if (candidates.length === 1 && uniquePiece) {
       const m = candidates[0];
-      await prisma.contentPiece.update({
-        where: { id: p.id },
+      const counters = m.observed ?? m;
+      const saved = await prisma.contentPiece.updateMany({
+        where: { id: p.id, igMediaId: null, status: "published" },
         data: {
           igMediaId: m.id,
-          metricsReach: m.reach,
-          metricsSaves: m.saved,
-          metricsShares: m.shares,
-          metricsLikes: m.likes,
-          metricsComments: m.comments,
+          metricsReach: counters.reach,
+          metricsSaves: counters.saved,
+          metricsShares: counters.shares,
+          metricsLikes: counters.likes,
+          metricsComments: counters.comments,
           metricsFilledAt: now,
         },
       });
+      if (!saved.count) continue;
       alreadyLinkedIds.add(m.id);
       matched++;
-    } else if (candidates.length > 1) {
+    } else if (candidates.length > 0) {
       ambiguous++;
     }
   }
