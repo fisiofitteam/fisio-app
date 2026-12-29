@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { Check, ChevronDown, Copy, ExternalLink, Film } from "lucide-react";
+import { movementFor } from "@/lib/trial-series";
+import { seriesLessons } from "@/lib/trial-lessons";
 import { trialExamples } from "@/lib/trial-examples";
 import { defaultCTA } from "@/lib/trial-reels";
 
@@ -55,7 +57,8 @@ export function TrialExamples() {
   const group = useId();
   const [index, setIndex] = useState(0);
   const [hook, setHook] = useState(0);
-  const example = trialExamples[index];
+  const entry = trialExamples[index];
+  const example = { ...entry, ...seriesLessons[movementFor(entry.title)!] };
   const body = example.scenes.join(" ");
   const caption = [example.hooks[hook], body, defaultCTA].join("\n\n");
   function choose(i: number) {
@@ -77,7 +80,8 @@ export function TrialExamples() {
       </summary>
       <div className="space-y-4 border-t border-neutral-200 p-4 text-sm">
         <p className="text-xs leading-relaxed text-neutral-600">
-          Solo para revisión. Estos ejemplos están fuera de la cola de montaje y publicación.
+          Cada pareja comparte la explicación y el cierre. Elige el gancho para leer el texto completo. La
+          programación se confirma en el lote.
         </p>
         <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(12rem,1fr)_minmax(0,2.4fr)] md:gap-6">
           <select
@@ -152,7 +156,9 @@ export function TrialExamples() {
             </fieldset>
             <div className="space-y-2">
               <h4 className="text-xs font-medium text-neutral-600">Guion común y cierre</h4>
-              <p>{body}</p>
+              {example.scenes.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
               <p className="font-medium">{defaultCTA}</p>
             </div>
             <p className="border-l-2 border-[#ffdb37] pl-3 text-xs leading-relaxed text-neutral-600">

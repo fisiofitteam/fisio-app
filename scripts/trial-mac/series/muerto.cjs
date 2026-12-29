@@ -564,11 +564,36 @@ function tally(c, stage, p) {
     }
   }
 }
-function draw(c, { stage, p, t }) {
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
-  if (stage === 4) figure(c, 482, 1220, 0.745, t, 0);
+  if (lesson && stage === 1) {
+    const later = p > 0.5;
+    figure(c, 278, 1265, 0.65, t, later ? 0.73 * ramp(p, 0.55, 0.72) : 0);
+    tag(c, later ? "Miércoles" : "Lunes", 768, 694, 83, white);
+    tag(c, later ? "WOD" : "5", 768, 918, later ? 150 : 237, sun, 0, "Cond");
+    tag(c, later ? "Menos kilos" : "Fuerza", 768, 1132, 73, white);
+  } else if (lesson && stage === 3) {
+    figure(c, 278, 1265, 0.65, t, 0);
+    tally(c, 3, p);
+    c.save();
+    c.globalAlpha *= ramp(p, 0.28, 0.52);
+    tag(c, "+ remo", 261, 1390, 83, sun);
+    c.restore();
+  } else if (lesson && (stage === 4 || stage === 5)) {
+    const recap = stage === 5;
+    figure(c, 275, 1265, 0.64, t, recap ? 0.46 : 0);
+    const fields = recap ? ["¿Qué ronda?", "¿Después", "de qué?"] : ["Kilos", "Repeticiones", "Entre series"];
+    const idx = p < 0.32 ? 0 : p < 0.66 ? 1 : 2;
+    tag(c, recap ? "Apunta" : "Compara", 744, 682, 84, white);
+    for (let j = 0; j < 3; j++) {
+      const y = 862 + j * (recap ? 130 : 163) + (recap && j > 0 ? 60 : 0);
+      const on = recap ? (j === 0 ? p < 0.47 : p >= 0.47) : idx === j;
+      tag(c, fields[j], 758, y, 70, on ? sun : off);
+      if (!recap && on) line(c, 627, y + 65, 883, y + 51, sun, 5);
+    }
+  } else if (stage === 4 || (lesson && stage === 6)) figure(c, 482, 1220, 0.745, t, 0);
   else if (stage === 0) {
     figure(c, 463, 1317, 0.844, t, 0.83 + 0.17 * sin(t * 7));
     c.save();

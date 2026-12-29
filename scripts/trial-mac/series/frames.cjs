@@ -202,7 +202,7 @@ function createFrames(cfg, W = 1080) {
   }
 
   const accents =
-    /^(dominadas?|suelta.?|seguidas|enlazas?|duele|pincha|hombro|diez|cero|dos|uno|cinco|ocho|enlaces?|toes|bar|wod|sit-ups|meses|colgarte|balancearte|subir|pies|barra|anillas|fondos|dolor|semanas|sostener|señal|snatch|squat|power|miedo|respeto|sentadilla|posición|recibirla|lumbar|espalda|remo|palada|cien|cuatrocientos|metro|metros|iguales|apuntas|sígueme|gestionar|lesiones|aprender|crossfit|clean|hang|press|rondas|treinta|recepción|diana|wall|balls|recoger|peso|muerto|fuerza|pesada|pesos|muertos|confianza|toler[a-z]*|molesta)$/iu;
+    /^(mango|rodillas|rodilla|tronco|cadera|curva|brazos|ayuda|manos|profundidad|piernas|bloqueas|recorrido|recibes|codos|colgado|bajada|apunta|enlazar|balanceo|dominadas?|suelta.?|seguidas|enlazas?|duele|pincha|hombro|diez|cero|dos|uno|cinco|ocho|enlaces?|toes|bar|wod|sit-ups|meses|colgarte|balancearte|subir|pies|barra|anillas|fondos|dolor|semanas|sostener|señal|snatch|squat|power|miedo|respeto|sentadilla|posición|recibirla|lumbar|espalda|remo|palada|cien|cuatrocientos|metro|metros|iguales|apuntas|sígueme|gestionar|lesiones|aprender|crossfit|clean|hang|press|rondas|treinta|recepción|diana|wall|balls|recoger|peso|muerto|fuerza|pesada|pesos|muertos|confianza|toler[a-z]*|molesta)$/iu;
   function speak(t) {
     let i = 0;
     while (i + 1 < words.length && t + 0.055 >= words[i + 1].start_time) i++;
@@ -539,6 +539,61 @@ function createFrames(cfg, W = 1080) {
     );
   }
 
+  function explainKip(stage, p, t) {
+    if (stage === 1) {
+      const f = 0.55 + 0.45 * ramp(p, 0.03, 0.35) + 0.36 * ramp(p, 0.53, 0.78);
+      const r = into(p, 0.78, 0.9);
+      athlete(t, 432, 630, 0.625, f, { release: r });
+      wordsByHand(p < 0.56 ? "Una suelta" : "Te bajas", 752, 916, 0.94, ramp(p, 0.06, 0.22));
+      inkArrow(750, 970, 590, 1290, 748, 1209, ramp(p, 0.56, 0.81));
+    } else if (stage === 2) {
+      const phase = 0.12 * ramp(p, 0, 0.2) + 0.4 * ramp(p, 0.2, 0.44) + 0.48 * ramp(p, 0.44, 0.74);
+      const [X, Y] = athlete(t, 414, 660, 0.6, phase, {
+        h: 0.54 * bump(p, 0.26, 0.45),
+        ghosts: [
+          [phase - 0.12, 0.13],
+          [phase - 0.06, 0.24],
+        ],
+      });
+      wordsByHand(
+        p < 0.28 ? "Te separas" : p < 0.53 ? "Balanceo" : p < 0.76 ? "Subes" : "Un enlace",
+        745,
+        934,
+        0.87,
+        1,
+      );
+      inkArrow(722, 978, X + 58, Y + 10, 631, 1020, ramp(p, 0.02, 0.15));
+      dots(514, 1550, 635, [ramp(p, 0.58, 0.82)], 2, 1, 1, 18);
+    } else if (stage === 3 || stage === 4) {
+      const double = stage === 3 ? ramp(p, 0.79, 0.92) : 1 - ramp(p, 0.53, 0.73);
+      const remaining = stage === 4 ? ramp(p, 0.56, 0.72) : 0;
+      const links = Array.from({ length: 5 }, (_, i) => (i === 0 ? max(remaining, double) : double));
+      const n = stage === 3 ? round(5 * double) : round(4 * double) + 1;
+      let q = stage === 3 && p < 0.7 ? (p * 3) % 1 : (p * 2.7) % 1;
+      const on = stage === 3 ? p < 0.8 : p > 0.75;
+      const phase = on ? 0.58 + 0.42 * ramp(q, 0, 0.4) + 0.36 * ramp(q, 0.43, 0.7) : 0.5 + q;
+      athlete(t, 325, 594, 0.44, phase, { release: on ? into(q, 0.7, 0.99) : 0 });
+      score(t, 733, 746, 10, "DOMINADAS", 0.93, 1, white);
+      score(t, 733, 1085, n, n === 1 ? "ENLACE" : "ENLACES", 0.97, stage === 3 ? ramp(p, 0.56, 0.68) : 1);
+      dots(512, 1323, 776, links, 10, 1, 0, 24);
+      wordsByHand(
+        stage === 3 && p < 0.8
+          ? "De una en una"
+          : stage === 4 && p > 0.6
+            ? "2 juntas + 8 sueltas"
+            : "5 parejas",
+        512,
+        1474,
+        0.91,
+        1,
+      );
+    } else {
+      const u = 14.32 + 0.67 * ramp(p, 0, 0.16) + 0.28 * p;
+      recap(u);
+      wordsByHand("Apunta los enlaces", 507, 1499, 0.87, ramp(p, 0.43, 0.7), sun, -0.035);
+    }
+  }
+
   function frame(time, cover = false) {
     const stage = cfg.starts.findLastIndex((z) => z <= time),
       start = cfg.starts[stage],
@@ -551,14 +606,15 @@ function createFrames(cfg, W = 1080) {
     c.lineJoin = "round";
     c.lineCap = "round";
     back(t);
-    if (scene) scene.draw(c, { stage, p, t });
+    if (scene) scene.draw(c, { stage, p, t, lesson: cfg.lesson });
     else if (stage === 0) hook(3.96 * p);
-    else if (stage < 4) {
+    else if (cfg.lesson && stage < 6) explainKip(stage, p, t);
+    else if (!cfg.lesson && stage < 4) {
       const u = 3.96 + ((time - cfg.starts[1]) * 11.57) / (cfg.starts[4] - cfg.starts[1]);
       if (u < 14.69) board(u);
       if (u > 14.2) recap(u);
     } else athlete(t, 530, 600, 0.485, 0.56 + (time - start) * 0.653);
-    if (stage === 4) {
+    if (stage === (cfg.lesson ? 6 : 4)) {
       let dt = time - start;
       at(
         503,
@@ -576,16 +632,16 @@ function createFrames(cfg, W = 1080) {
     if (cover) {
       // La portada debe identificar el gesto y el gancho entero antes de dar a play.
       txt(cfg.title.toLocaleUpperCase("es"), 524, 268, 88, sun, "Cond", 0, black, 885);
-      txt(
-        cfg.hook.split(/[?.]/)[0] + (cfg.hook.startsWith("¿") ? "?" : ""),
-        524,
-        361,
-        55,
-        white,
-        "Pop",
-        0,
-        black,
-        906,
+      const tokens = cfg.hook.split(" ");
+      let k = 1;
+      for (let i = 2; i < tokens.length; i++)
+        if (
+          Math.abs(tokens.slice(0, i).join(" ").length - cfg.hook.length / 2) <
+          Math.abs(tokens.slice(0, k).join(" ").length - cfg.hook.length / 2)
+        )
+          k = i;
+      [tokens.slice(0, k), tokens.slice(k)].forEach((a, i) =>
+        txt(a.join(" "), 524, 350 + i * 65, 55, white, "Pop", 0, black, 906),
       );
     } else speak(time);
     c.restore();

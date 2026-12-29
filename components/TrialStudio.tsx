@@ -13,6 +13,7 @@ import {
   alternative,
   asVariant,
   dueAt,
+  followsPerThousand,
   fromMadrid,
   localDay,
   madridMinute,
@@ -20,6 +21,7 @@ import {
   nextCut,
   niceDate,
   rates,
+  ratio,
   suggestion,
   windows,
   type Trial,
@@ -27,6 +29,7 @@ import {
   type Idea,
   type Measure,
 } from "@/lib/trial-reels";
+import { trialComparisons } from "@/lib/trial-learning";
 const Motion = dynamic(() => import("./TrialMotion"), {
   ssr: false,
   loading: () => <p className="p-6">Preparando el vídeo…</p>,
@@ -79,7 +82,7 @@ async function send(payload: unknown, url = api) {
   return j;
 }
 function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void }) {
-  const [metric, sort] = useState<"leads" | "hourly" | "visits" | Measure>("leads");
+  const [metric, sort] = useState<"followRate" | "leads" | "hourly" | "visits" | Measure>("followRate");
   const [batch, setBatch] = useState("");
   const [period, periodSet] = useState("all");
   const batches = new Map<string, string>();
@@ -91,7 +94,11 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
   const choices = Array.from(batches.entries()).filter(([k]) => shared.has(k));
   const first = period === "all" ? "" : localDay(new Date(Date.now() - (Number(period) - 1) * 86400000));
   const score = (r: Trial) =>
-    (metric === "leads" || metric === "hourly" || metric === "visits" ? rates(r)[metric] : r.m[metric]) ?? -1;
+    (metric === "followRate"
+      ? followsPerThousand(r)
+      : metric === "leads" || metric === "hourly" || metric === "visits"
+        ? rates(r)[metric]
+        : r.m[metric]) ?? -1;
   const early = !["leads", "hourly", "visits"].includes(metric);
   const list = rows
     .filter(
@@ -102,6 +109,11 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
     )
     .sort((a, b) => score(b) - score(a));
   const published = list.filter((r) => r.status === "Publicado");
+  const now = Date.now();
+  const measured = published.filter((r) => dueAt(r.published, 72) <= now && followsPerThousand(r) != null);
+  const followers = measured.reduce((n, r) => n + (r.m.follows ?? 0), 0);
+  const reach72 = measured.reduce((n, r) => n + (r.m.reach72 ?? 0), 0);
+  const comparisons = new Map(trialComparisons(rows, now).map((c) => [c.winner.id, c]));
   const groups = [
     ...trialKinds.map((k) => ({ name: k, items: published.filter((r) => r.kind === k) })),
     { name: "Total", items: published },
@@ -113,8 +125,8 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
         <div>
           <h2 className="text-lg font-semibold">Qué merece otra prueba</h2>
           <p className={muted}>
-            {metric === "follows"
-              ? "Nuevos seguidores atribuidos a cada reel. Anota el dato de Instagram a las 72 h. Un guion indica que falta la cifra."
+            {early
+              ? "A las 72 h comparamos cuántos seguidores consigue cada reel por cada 1.000 cuentas alcanzadas. Si falta la cifra de seguidores, los guardados y compartidos por mil sirven de orientación."
               : "Compara las mismas ventanas desde la publicación de cada reel."}
           </p>
         </div>
@@ -146,6 +158,9 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
           <label className={label}>
             Ordenar por
             <select className={input} value={metric} onChange={(e) => sort(e.target.value as typeof metric)}>
+              <option value="followRate">Seguidores / 1.000 · 72 h</option>
+              <option value="follows">Nuevos seguidores · 72 h</option>
+              <option value="reach72">Alcance · 72 h</option>
               <option value="leads">Consultas / 1.000</option>
               <option value="visits">Visitas / 1.000</option>
               <option value="hourly">Consultas / hora</option>
@@ -154,7 +169,6 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
               <option value="seconds">Tiempo medio · 72 h</option>
               <option value="shares">Compartidos · 72 h</option>
               <option value="saves">Guardados · 72 h</option>
-              <option value="follows">Nuevos seguidores · 72 h</option>
               <option value="reach">Alcance · 7 días</option>
               <option value="cold">No seguidores · 7 días</option>
             </select>
@@ -162,18 +176,35 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          ["Consultas a 7 días", total.n],
-          ["Consultas por hora", total.hourly],
-          ["Llamadas realizadas", total.calls],
-          ["Altas a 21 días", total.sales],
-        ].map(([k, n]) => (
+        {(early
+          ? [
+              ["Seguidores / 1.000 · 72 h", ratio(followers, reach72)],
+              ["Nuevos seguidores · 72 h", measured.length ? followers : null],
+              ["Alcance acumulado · 72 h", measured.length ? reach72 : null],
+              ["Reels con tasa calculada", measured.length],
+            ]
+          : [
+              ["Consultas a 7 días", total.n],
+              ["Consultas por hora", total.hourly],
+              ["Llamadas realizadas", total.calls],
+              ["Altas a 21 días", total.sales],
+            ]
+        ).map(([k, n]) => (
           <div key={k} className="card p-4">
             <span className={muted}>{k}</span>
             <p className="text-2xl font-semibold">{fmt(n as number | null)}</p>
           </div>
         ))}
       </div>
+      {early && (
+        <p className={muted}>
+          Los totales solo incluyen reels con ambas cifras a las 72 h. Si falta alguna, abre la prueba y
+          completa el apartado de 72 h con los datos de ese momento. Un guion indica que falta una cifra o que
+          el alcance es cero. El piloto espera a que cada versión alcance al menos 500 cuentas. Destaca el
+          gancho que supere al otro en un 20 % o más y consiga como mínimo 3 seguidores o, si falta ese dato,
+          5 guardados y compartidos en total.
+        </p>
+      )}
       <div className="card overflow-x-auto">
         <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
           <thead className="bg-neutral-50 text-neutral-600">
@@ -181,15 +212,17 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
               {(early
                 ? [
                     "Prueba",
+                    "Seguidores / 1.000 · 72 h",
+                    "Nuevos seguidores · 72 h",
+                    "Alcance · 72 h",
+                    "Compartidos · 72 h",
+                    "Guardados · 72 h",
                     "Vistas · 24 h",
                     "Retención %",
                     "Segundos",
-                    "Compartidos",
-                    "Guardados",
-                    "Nuevos seguidores · 72 h",
-                    "Alcance",
-                    "No seguidores",
-                    "Lectura a 7 días",
+                    "Alcance · 7 días",
+                    "No seguidores · 7 días",
+                    "Decisión del equipo",
                   ]
                 : [
                     "Prueba",
@@ -210,6 +243,7 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
           <tbody>
             {list.map((r) => {
               const a = rates(r);
+              const signal = comparisons.get(r.id);
               const original = rows.find((p) => p.id === r.originalId);
               return (
                 <tr key={r.id} className="border-t border-neutral-200">
@@ -223,6 +257,26 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
                     <div className="max-w-[280px] truncate text-neutral-500" title={r.hook}>
                       {r.hook || "Por elegir"}
                     </div>
+                    {early && r.status === "Publicado" && followsPerThousand(r) != null && (
+                      <p className="mt-1 font-semibold sm:hidden">
+                        {fmt(followsPerThousand(r))} seguidores / 1.000 · 72 h
+                      </p>
+                    )}
+                    {early && signal && (
+                      <p className="mt-1 max-w-[280px] whitespace-normal text-emerald-800">
+                        <b>{signal.metric === "follows" ? "Mejor tasa de la pareja" : "Señal secundaria"}</b>
+                        {" · "}
+                        {signal.reason}
+                      </p>
+                    )}
+                    {early &&
+                      r.status === "Publicado" &&
+                      dueAt(r.published, 72) <= now &&
+                      (r.m.follows === undefined || r.m.reach72 === undefined) && (
+                        <button className="mt-1 text-amber-800 underline" onClick={() => open(r)}>
+                          Completar datos de 72 h
+                        </button>
+                      )}
                     {original && (
                       <span className="text-amber-700">
                         {r.repeat ? "Repite" : "Versión de"} {original.code}
@@ -231,12 +285,14 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
                   </td>
                   {(early
                     ? [
+                        followsPerThousand(r),
+                        r.m.follows,
+                        r.m.reach72,
+                        r.m.shares,
+                        r.m.saves,
                         r.m.views,
                         r.m.retention,
                         r.m.seconds,
-                        r.m.shares,
-                        r.m.saves,
-                        r.m.follows,
                         r.m.reach,
                         r.m.cold,
                       ]
@@ -247,8 +303,10 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
                     </td>
                   ))}
                   <td className="p-3">
-                    {suggestion(r)}
-                    {r.decision !== "Sin decidir" && <p className="text-amber-700">{r.decision}</p>}
+                    {!early && suggestion(r)}
+                    {(early || r.decision !== "Sin decidir") && (
+                      <p className="text-amber-700">{r.decision}</p>
+                    )}
                   </td>
                 </tr>
               );
@@ -274,13 +332,15 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
         </table>
       </div>
       {!list.length && <p className={muted}>No hay pruebas para esta selección.</p>}
-      <p className={muted}>
-        Los totales incluyen {total.count} originales con al menos 7 días para consultas y {total.closed} con
-        al menos 21 días para llamadas y altas. Se excluyen repeticiones y archivados. Cada tasa se obtiene
-        sumando las consultas o visitas y dividiéndolas por el alcance acumulado de las piezas o las horas
-        invertidas. Una persona puede ver varios reels. El guion indica que faltan datos o un divisor válido.
-        Cambiar tema, formato y cierre a la vez impide aislar el efecto del gancho.
-      </p>
+      {!early && (
+        <p className={muted}>
+          Los totales incluyen {total.count} originales con al menos 7 días para consultas y {total.closed}{" "}
+          con al menos 21 días para llamadas y altas. Se excluyen repeticiones y archivados. Cada tasa se
+          obtiene sumando las consultas o visitas y dividiéndolas por el alcance acumulado de las piezas o las
+          horas invertidas. Una persona puede ver varios reels. El guion indica que faltan datos o un divisor
+          válido. Cambiar tema, formato y cierre a la vez impide aislar el efecto del gancho.
+        </p>
+      )}
     </section>
   );
 }
@@ -307,6 +367,11 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
   const [renderId, setRenderId] = useState("");
   const dirty = JSON.stringify(v) !== JSON.stringify(base);
   const unsaved = view === "edit" && (dirty || ideas.length > 0 || !!many);
+  useEffect(() => {
+    if (window.location.hash === "#comparar") setView("compare");
+    const result = initial.find((r) => window.location.hash === "#resultado-" + encodeURIComponent(r.code));
+    if (result) open(result, "Resultados");
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(timer);
@@ -363,6 +428,12 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
     (r) => r.batch === batch && r.id !== selected?.id && r.status !== "Archivado" && r.hook,
   );
   const heard = (t: Trial) => {
+    if (
+      t.status === "Publicado" &&
+      dueAt(t.published, 72) <= now &&
+      (t.m.follows === undefined || t.m.reach72 === undefined)
+    )
+      return "72 h";
     const w = nextCut(t);
     return w && dueAt(t.published, w.h) <= now ? w.label : "";
   };
@@ -1146,9 +1217,9 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
                   </span>
                 </div>
                 <p className={muted}>
-                  Instagram puede rellenar visualizaciones, compartidos, guardados y alcance. Completa el
-                  resto a mano. Deja en blanco lo pendiente, usa N/D si no tienes el dato y escribe 0 solo si
-                  lo has comprobado. Para un corte pasado usa datos de esa fecha.
+                  La app consulta visualizaciones, compartidos, guardados, alcance y, si Instagram los
+                  facilita, seguidores del reel. Deja en blanco lo pendiente, usa N/D si no tienes el dato y
+                  escribe 0 solo si lo has comprobado. Para un corte pasado usa datos de esa fecha.
                 </p>
                 {windows.map((w) => {
                   const at = v.published ? dueAt(v.published, w.h) : 0;
@@ -1169,6 +1240,23 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
                                   : "Por completar")}
                         </span>
                       </div>
+                      {w.h === 72 && (
+                        <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                          <strong>
+                            Seguidores por cada 1.000 cuentas alcanzadas · {fmt(followsPerThousand(v))}
+                          </strong>
+                          <p className="mt-1 text-xs leading-relaxed">
+                            Si falta la cifra, abre las estadísticas de este reel en Instagram y anota los
+                            nuevos seguidores y las cuentas alcanzadas a las 72 h. Usa solo seguidores
+                            atribuidos a este reel. La app conserva los valores que guardes a mano.
+                          </p>
+                          {v.m.follows != null && v.m.reach72 != null && v.m.follows > v.m.reach72 && (
+                            <p role="alert" className="mt-1 font-semibold">
+                              Revisa las cifras. Hay más nuevos seguidores que cuentas alcanzadas.
+                            </p>
+                          )}
+                        </div>
+                      )}
                       {w.h === 168 && (
                         <p className={muted}>
                           Cuenta a cada persona una vez. Una consulta cualificada nace por iniciativa propia,
@@ -1232,7 +1320,7 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
                   );
                 })}
                 <div className="rounded-xl bg-neutral-50 p-4 text-sm">
-                  <strong>{suggestion(v, now)}</strong>
+                  <strong>Consultas a 7 días · {suggestion(v, now)}</strong>
                   <p className="mt-1">
                     Visitas por mil · {fmt(rates(v).visits)}
                     {"　"}Consultas por mil · {fmt(rates(v).leads)}

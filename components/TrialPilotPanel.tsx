@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pause, Play, Settings2, RefreshCw, Clapperboard } from "lucide-react";
 import type { Dashboard } from "@/lib/trial-pilot";
 import { voiceDraft, sources, sourceLabels, shift } from "@/lib/trial-schedule";
-import { defaultCTA, niceDate, madridMinute } from "@/lib/trial-reels";
+import { defaultCTA, followsPerThousand, niceDate, madridMinute } from "@/lib/trial-reels";
 import { followCaption } from "@/lib/trial-cta";
 import { sealAvatarKey } from "@/lib/trial-key";
 type Item = Dashboard["jobs"][number];
@@ -82,7 +82,7 @@ function Setup({ data, run }: { data: Dashboard; run: Run }) {
               set({ ...p, series: e.target.checked, mix: e.target.checked ? [100, 0, 0, 0] : p.mix })
             }
           />
-          Serie animada de FisioFitCross · Atleta, subtítulos y cierre de seguimiento
+          Serie animada de FisioFitCross · 35–50 s con una explicación práctica y dos ganchos por pareja
         </label>
         {sources.map((s, i) => (
           <label key={s} className={label}>
@@ -98,16 +98,23 @@ function Setup({ data, run }: { data: Dashboard; run: Run }) {
             />
           </label>
         ))}
-        <label className={label}>
-          Consultas para repetir un guion
-          <input
-            type="number"
-            min="1"
-            className={input}
-            value={p.minLeads}
-            onChange={(e) => set({ ...p, minLeads: +e.target.value })}
-          />
-        </label>
+        {p.series ? (
+          <div className={label}>
+            <p className="font-semibold">Objetivo de la serie</p>
+            <p>Seguidores por cada 1.000 cuentas alcanzadas a las 72 h.</p>
+          </div>
+        ) : (
+          <label className={label}>
+            Consultas para repetir un guion
+            <input
+              type="number"
+              min="1"
+              className={input}
+              value={p.minLeads}
+              onChange={(e) => set({ ...p, minLeads: +e.target.value })}
+            />
+          </label>
+        )}
         <label className={label}>
           Tope mensual de guiones IA (USD)
           <input
@@ -375,10 +382,12 @@ function Edit({ job, run, close }: { job: Item; run: Run; close: () => void }) {
         />
       </label>
       <label className={label}>
-        Una escena por línea · Hasta seis
+        {job.trial.scenes.length === 5 && source === "animation"
+          ? "Cinco escenas · Una por línea, hasta 180 caracteres cada una"
+          : "Una escena por línea · Hasta seis"}
         <textarea
           className={input}
-          rows={4}
+          rows={job.trial.scenes.length === 5 ? 10 : 4}
           value={body}
           disabled={locked}
           onChange={(e) => scenes(e.target.value)}
@@ -466,6 +475,7 @@ function Card({
 }) {
   const [media, setMedia] = useState("");
   const p = job.phase;
+  const rate = followsPerThousand(job.trial);
   const approved = ["approved", "creating", "processing"].includes(p);
   const editable = ["queued", "ready", "expired", "blocked", "failed"].includes(p);
   const badge =
@@ -543,7 +553,7 @@ function Card({
         <p className={hint}>{job.reason}</p>
       </details>
       {job.error && <p className="text-sm text-amber-700">{job.error}</p>}
-      {p === "ready" && job.error !== voiceDraft && !canPick(job) && (
+      {p === "ready" && !canPick(job) && (
         <p className={hint}>Elige una hora futura para aprobar esta pieza.</p>
       )}
       {editing ? (
@@ -602,8 +612,13 @@ function Card({
             </>
           )}
           {p === "posted" && (
-            <a className={soft} href={"/fisio/contenido/trial-reels?day=" + job.trial.planned}>
-              Revisar resultados
+            <a
+              className={soft}
+              href={"/fisio/contenido/trial-reels#resultado-" + encodeURIComponent(job.trial.code)}
+            >
+              {rate == null
+                ? "Revisar resultados"
+                : rate.toLocaleString("es-ES", { maximumFractionDigits: 2 }) + " seguidores / 1.000 · 72 h"}
             </a>
           )}
         </div>
@@ -951,7 +966,19 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
               ))}
             </div>
             <details className="card p-4 text-sm">
-              <summary className="cursor-pointer font-semibold">Cómo se miden las consultas</summary>
+              <summary className="cursor-pointer font-semibold">
+                Cómo se comparan los ganchos y se miden las consultas
+              </summary>
+              {data.settings.series && (
+                <p className="mt-3">
+                  La serie compara seguidores por cada 1.000 cuentas alcanzadas cuando ambas versiones cumplen
+                  72 h. Si Instagram omite los seguidores, puedes anotarlos en «Revisar resultados». Mientras
+                  falten, los guardados y compartidos por mil sirven de orientación.{" "}
+                  <a className="font-semibold underline" href="/fisio/contenido/trial-reels#comparar">
+                    Comparar resultados
+                  </a>
+                </p>
+              )}
               <p className="mt-3 font-medium">
                 Zapp ·{" "}
                 {data.zappAt

@@ -489,7 +489,19 @@ function motion(q, drop) {
     roll,
   };
 }
-function draw(c, { stage, p, t }) {
+function shortToss(u) {
+  const rig = motion(0.705, false);
+  const [sx, sy] = rig.shoulder;
+  const f = ramp(u, 0.05, 0.22) - ramp(u, 0.5, 0.7);
+  const arc = clamp((u - 0.22) / 0.28);
+  rig.wx = sx + 162;
+  rig.wy = sy + 20 - 60 * f;
+  rig.ballX = rig.wx + 63;
+  rig.ballY = rig.wy - 69 - 139 * 4 * arc * (1 - arc);
+  rig.roll = 0.1 + 1.6 * arc;
+  return rig;
+}
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -555,7 +567,57 @@ function draw(c, { stage, p, t }) {
     });
     return [x + s * (pose.shoulder[0] - 35), y + s * (pose.shoulder[1] + 5)];
   }
-  if (stage === 0 || stage === 1) {
+  if (lesson && (stage === 1 || stage === 2)) {
+    const up = stage === 1;
+    const q = up ? 0.47 * ramp(p, 0.04, 0.86) : 0.46 + 0.54 * ramp(p, 0.02, 0.99);
+    diagram(419, 1424, 0.56, q, false);
+    const name = up ? "Lanzar" : "Recoger";
+    at(247, 708, 1, -0.05, 1, () => text(name, 0, 0, 84, sun));
+    const sign = up ? -1 : 1;
+    const x = 246,
+      y = up ? 1015 : 795,
+      end = y + sign * 202 * ramp(p, 0.13, 0.69);
+    line(c, x, y, x, end, sun, 6);
+    if (Math.abs(y - end) > 25) {
+      line(c, x - 13, end - sign * 24, x, end, sun, 6);
+      line(c, x + 13, end - sign * 24, x, end, sun, 6);
+    }
+    if (!up) {
+      const v = motion(q, false);
+      at(
+        419 + 0.56 * v.ballX,
+        1424 + 0.56 * v.ballY,
+        1,
+        0,
+        ramp(q, 0.64, 0.73) * (1 - ramp(q, 0.83, 0.97)),
+        () => {
+          oval(c, 0, 0, 72, 72, null, sun, 5);
+        },
+      );
+    }
+  } else if (lesson && stage === 4) {
+    const v = shortToss((p * 2) % 1);
+    at(359, 1430, 0.78, 0, 1, () => {
+      line(c, -262, 1, 357, 1, "#93989b", 4);
+      shooter(c, { pose: v, phase: t, h: 0 });
+    });
+    const h = 1430 + 0.78 * (v.shoulder[1] - 49);
+    c.save();
+    c.setLineDash([12, 11]);
+    line(c, 642, h, 944, h, sun, 4);
+    c.restore();
+    at(802, 950, 1, -0.05, ramp(p, 0.13, 0.28), () => {
+      text("A la altura", 0, 0, 65, edge);
+      text("de la cara", 0, 78, 70, sun);
+    });
+    text("Lanzamiento corto", 768, 1230, 61, sun);
+  } else if (lesson && stage === 5) {
+    const q = 0.65 + 0.35 * ramp(p, 0.01, 0.3) + 0.99 * ramp(p, 0.31, 0.99);
+    diagram(444, 1438, 0.573, q % 1, false);
+    const catchBall = q < 1 || q > 1.55;
+    text(catchBall ? "Recoger" : "Diana", 258, 738, 78, sun);
+    text(catchBall ? "La vuelta" : "La ida", 258, 827, 69, edge);
+  } else if (stage === 0 || stage === 1) {
     const drop = stage === 1;
     const q = drop ? 0.04 + 0.96 * p : 0.035 + 0.95 * p;
     const h = drop ? 0 : ramp(q, 0.617, 0.705) * (1 - ramp(q, 0.881, 0.998));
@@ -569,9 +631,10 @@ function draw(c, { stage, p, t }) {
       at(244, 747, 1, -0.039, ramp(p, 0.18, 0.39), () => text("Al suelo", 0, 0, 84, sun));
     }
   } else if (stage === 2 || stage === 3) {
-    const q = stage === 2 ? 0.06 + 0.713 * p : 0.773 + 0.22 * p;
+    const q = lesson ? 0.04 + 0.96 * ramp(p, 0, 0.81) : stage === 2 ? 0.06 + 0.713 * p : 0.773 + 0.22 * p;
     diagram(264, 1412, 0.525, q, true);
-    const count = stage === 2 ? Math.min(10, Math.floor(10 * ramp(p, 0.014, 0.85))) : 10;
+    const count =
+      stage === 2 || lesson ? Math.min(10, Math.floor(10 * ramp(p, lesson ? 0.29 : 0.014, 0.85))) : 10;
     at(807, 779, 1, 0, 1, () => {
       text(String(count), 0, 0, 204, edge, "Cond");
       text(count === 1 ? "DIANA" : "DIANAS", 0, 74, 60, edge, "Cond");
@@ -581,7 +644,7 @@ function draw(c, { stage, p, t }) {
       }
     });
     if (stage === 3) {
-      const f = ramp(p, 0, 0.27);
+      const f = lesson ? ramp(p, 0.6, 0.83) : ramp(p, 0, 0.27);
       at(807, 1229, 0.85 + 0.15 * f + 0.11 * sin(f * Math.PI), 0, f, () => {
         text("0", 0, 0, 207, sun, "Cond");
         text("RECEPCIONES", 0, 70, 53, edge, "Cond");

@@ -76,7 +76,9 @@ async function encode(cfg, frame, file) {
           part.length +
           ",asetpts=PTS-STARTPTS,highpass=f=65,aresample=48000,volume=2dB,afade=in:d=0.008,afade=out:st=" +
           (part.length - 0.012) +
-          ":d=0.012,adelay=" +
+          ":d=0.012,atempo=" +
+          cfg.tempo +
+          ",adelay=" +
           Math.round(part.at * 1000) +
           ":all=1[v" +
           n +
@@ -127,7 +129,7 @@ async function encode(cfg, frame, file) {
   );
   const child = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, {
     stdio: ["pipe", "ignore", "pipe"],
-    timeout: 210000,
+    timeout: 320000,
   });
   let issue = "",
     closed = false;
@@ -177,7 +179,7 @@ async function renderSeries(item, key, narrate = pace) {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const cfg = await plan(item, key, narrate);
   const id = createHash("sha256")
-    .update(JSON.stringify([6, cfg]))
+    .update(JSON.stringify([8, cfg]))
     .digest("hex")
     .slice(0, 22);
   const file = path.join(folder, id + ".mp4"),

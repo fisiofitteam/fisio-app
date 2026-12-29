@@ -469,8 +469,31 @@ function position(q) {
       : 0.5 * (2 * m + (-l + n) * f + (2 * l - 5 * m + 4 * n - u) * sq + (-l + 3 * m - 3 * n + u) * cu);
   });
 }
-function chain(q) {
+function chain(q, mode) {
   const angles = position(q);
+  if (mode === "knees" || mode === "strict") {
+    const a = ramp(q, 0.27, 0.61) * (1 - ramp(q, 0.68, 0.99));
+    if (mode === "strict") {
+      angles[0] = -0.23 * a;
+      angles[1] = 0.055 * a;
+    } else {
+      angles[0] += (-0.52 - angles[0]) * a;
+      angles[1] += (0.095 - angles[1]) * a;
+    }
+    angles[2] += (2.08 - angles[2]) * a;
+    angles[3] += (0.31 - angles[3]) * a;
+    if (mode === "strict") {
+      angles[2] = 1.84 * a;
+      angles[3] = 0.23 * a;
+    }
+  }
+  if (mode === "swing") {
+    const swing = sin(q * Math.PI * 2);
+    angles[0] = 0.29 * swing;
+    angles[1] = -0.125 * swing;
+    angles[2] = -0.42 * swing;
+    angles[3] = -0.6 * swing;
+  }
   let x = 0,
     y = 0;
   const pose = {};
@@ -483,7 +506,7 @@ function chain(q) {
   });
   return pose;
 }
-function draw(c, { stage, p, t }) {
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -547,13 +570,13 @@ function draw(c, { stage, p, t }) {
     line(x, 638, x, 651, sun, 12);
     line(-556, 1232, 575, 1232, "#93989b", 3);
   }
-  function bar(x, y, s, q, h = 0, show = 1) {
-    const pose = chain(q),
-      raise = ramp(q, 0.38, 0.63) * (1 - ramp(q, 0.67, 0.91));
+  function bar(x, y, s, q, h = 0, show = 1, mode) {
+    const pose = chain(q, mode),
+      raise = mode ? 0 : ramp(q, 0.38, 0.63) * (1 - ramp(q, 0.67, 0.91));
     at(x, y, s, 0, 1, () => {
       rig();
       at(0, 0, 1, 0, show, () => bodyInk(c, { pose, raise, highlight: h, phase: t }));
-      const pulse = ramp(q, 0.59, 0.63) * (1 - ramp(q, 0.66, 0.72));
+      const pulse = mode ? 0 : ramp(q, 0.59, 0.63) * (1 - ramp(q, 0.66, 0.72));
       at(98, -28, 1, 0, pulse, () => {
         for (let i = -1; i < 2; i++) {
           at(0, 0, 1, 0.65 * i, 1, () => line(15, 0, 48, 0, sun, 6));
@@ -602,6 +625,87 @@ function draw(c, { stage, p, t }) {
       c.lineWidth = 4;
       c.stroke();
     });
+  } else if (lesson && stage === 1) {
+    const sw = ramp(p, 0.2, 0.36);
+    at(24 * (1 - sw), 0, 1, 0, ramp(sw, 0.7, 1), () => bar(747, 667, 0.462, 0));
+    const a = 0.5 - 0.5 * cos(4 * Math.PI * p);
+    at(524 - 263 * sw, 1199, 0.86 - 0.39 * sw, 0, 1, () => at(-583, -1196, 1, 0, 1, () => situp(a)));
+    at(504 - 253 * sw, 754, 0.98 - 0.19 * sw, -0.042, 1, () => text("Sit-up", 0, 0, 95, sun));
+    at(262, 1413, 1, -0.027, sw, () => text("En el suelo", 0, 0, 66, edge));
+    at(752, 1413, 1, -0.027, sw, () => text("En la barra", 0, 0, 66, edge));
+    if (sw > 0.9) line(510, 789, 510, 789 + 411 * ramp(sw, 0.9, 1), "#62666c", 3);
+  } else if (lesson && stage === 2) {
+    const q = ramp(p, 0.18, 0.54) * 0.64 + 0.36 * ramp(p, 0.66, 0.97);
+    const [x, y] = bar(408, 609, 0.635, q, 0, 1, "strict");
+    const pulse = 0.5 + 0.5 * sin(t * 4);
+    at(754, 714, 1, -0.049, 1, () => {
+      text("Sigues", 0, 0, 80, edge);
+      text("colgado", 0, 81, 80, sun);
+    });
+    arrow(692, 850, 647, 893, x + 66, y + 3, ramp(p, 0.02, 0.3));
+    at(x, y, 1, 0, 0.7, () => {
+      c.beginPath();
+      c.arc(0, 0, 42 + pulse * 10, 0, Math.PI * 2);
+      c.strokeStyle = sun;
+      c.lineWidth = 4;
+      c.stroke();
+    });
+    at(513, 1494, 1, -0.018, ramp(p, 0.38, 0.54), () => text("Aunque subas las rodillas", 0, 0, 64, edge));
+  } else if (lesson && (stage === 3 || stage === 4)) {
+    const motion = stage === 3,
+      left = 270,
+      right = 756,
+      y = 670,
+      scale = 0.425;
+    const wave = motion ? ((p / 0.63) * 2) % 1 : (p * 2) % 1;
+    const onRight = ramp(p, 0.17, 0.34);
+    bar(left, y, scale, motion ? 0 : wave, 0, 1, motion ? undefined : "knees");
+    at(0, 0, 1, 0, 0.34 + 0.66 * onRight, () => {
+      const full = p > 0.63 && motion;
+      bar(
+        right,
+        y,
+        scale,
+        full ? ramp(p, 0.63, 0.94) * 0.635 : wave,
+        0,
+        1,
+        motion && !full ? "swing" : undefined,
+      );
+      if (motion && p < 0.63) {
+        arrow(647, 1246, 773, 1310, 887, 1246, ramp(p, 0.19, 0.41));
+        arrow(887, 1246, 773, 1310, 647, 1246, ramp(p, 0.4, 0.65));
+      }
+    });
+    at(left, 1420, 1, -0.05, 1, () => text(motion ? "Colgarte" : "Rodillas", 0, 0, 77, edge));
+    at(right, 1420, 1, -0.05, 0.34 + 0.66 * onRight, () =>
+      text(motion && p < 0.63 ? "Balancearte" : "Pies a barra", 0, 0, 69, sun),
+    );
+    if (!motion) {
+      for (const [x, level] of [
+        [left, y + 167],
+        [right, y - 12],
+      ]) {
+        c.save();
+        c.setLineDash([14, 12]);
+        line(x - 142, level, x + 134, level, "#ffda2999", 4);
+        c.restore();
+      }
+    }
+  } else if (lesson && stage === 5) {
+    const what = ["Colgarte", "Balancearte", "Subir los pies"];
+    const current = Math.min(2, Math.floor(p * 3));
+    for (let i = 0; i < 3; i++) {
+      const x = 201 + i * 318,
+        selected = i === current,
+        co = selected ? sun : edge;
+      const q = i === 0 ? 0 : i === 1 ? (p * 3.5) % 1 : 0.635 * (0.5 - 0.5 * cos(3.35 * Math.PI * p));
+      at(x, 0, 1, 0, selected ? 1 : 0.63, () => {
+        text(String(i + 1), 0, 695, 112, co, "Cond");
+        bar(0, 814, 0.27, q, 0, 1, i === 1 ? "swing" : undefined);
+        text(what[i], 0, 1290, 55, co);
+        if (selected) line(-96, 1324, 96, 1317, sun, 5);
+      });
+    }
   } else if (stage === 1) {
     const a = ramp(p, 0, 0.49) * (1 - ramp(p, 0.56, 0.995));
     situp(a);

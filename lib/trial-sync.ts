@@ -8,11 +8,18 @@ const tolerance = 15 * 60000; // La ficha se rellena en minutos. Meta devuelve s
 const width = 3 * hour;
 const cuts = [
   { hours: 24, fields: ["views"] },
-  { hours: 72, fields: ["shares", "saves"] },
+  { hours: 72, fields: ["shares", "saves", "reach72", "follows"] },
   { hours: 168, fields: ["reach"] },
 ] as const;
 type Field = (typeof cuts)[number]["fields"][number];
-const metric: Record<Field, string> = { views: "views", shares: "shares", saves: "saved", reach: "reach" };
+const metric: Record<Field, string> = {
+  views: "views",
+  shares: "shares",
+  saves: "saved",
+  reach72: "reach",
+  follows: "follows",
+  reach: "reach",
+};
 const mediaFields = "id,permalink,media_product_type,timestamp";
 const numeric = /^\d{10,30}$/;
 
@@ -132,13 +139,25 @@ export function createTrialSync() {
     const captures: Record<string, string> = JSON.parse(row.captures);
     let count = 0;
     if (fields.length) {
-      const { data } = await graph<{ data: Insight[] }>(
-        `${media.id}/insights`,
-        {
-          metric: fields.map((field) => metric[field]).join(","),
-        },
-        token,
-      );
+      const path = `${media.id}/insights`;
+      async function read(requested: Field[]): Promise<Insight[]> {
+        if (!requested.length) return [];
+        const { data } = await graph<{ data: Insight[] }>(
+          path,
+          { metric: requested.map((field) => metric[field]).join(",") },
+          token,
+        );
+        return Array.isArray(data)
+          ? data.filter((i) => i && requested.some((f) => i.name === metric[f]))
+          : [];
+      }
+      // Meta puede rechazar «follows» para reels. Su consulta independiente no
+      // bloquea las otras lecturas ni rellena con un cero una cifra ausente.
+      const [core, follows] = await Promise.all([
+        read(fields.filter((f) => f !== "follows")),
+        read(fields.filter((f) => f === "follows")).catch(() => []),
+      ]);
+      const data = [...core, ...follows];
       const now = Date.now();
       // Si la respuesta llegó después de cerrar la ventana, no se retrodata.
       for (const field of missing(v, timestamp, now)) {
@@ -153,11 +172,14 @@ export function createTrialSync() {
       }
     }
 
-    const message = count
-      ? `Métricas importadas de Instagram · ${count}.`
-      : fields.length
-        ? "Instagram aún no ofrece cifras válidas para este corte."
-        : "Reel verificado. Ahora no hay un corte abierto con métricas de Instagram pendientes.";
+    const message =
+      fields.includes("follows") && v.m.follows === undefined
+        ? `Métricas importadas · ${count}. Si Instagram muestra los nuevos seguidores de este reel a las 72 h, puedes anotarlos en la ficha.`
+        : count
+          ? `Métricas importadas de Instagram · ${count}.`
+          : fields.length
+            ? "Instagram aún no ofrece cifras válidas para este corte."
+            : "Reel verificado. Ahora no hay un corte abierto con métricas de Instagram pendientes.";
     if (!count && row.mediaId === media.id) return { row, message };
     const updated = await prisma.trialReel.update({
       where: { id: row.id, version: row.version },

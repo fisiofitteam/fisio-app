@@ -24,6 +24,7 @@ export const metrics = {
   shares: "Compartidos",
   saves: "Guardados",
   follows: "Nuevos seguidores",
+  reach72: "Cuentas alcanzadas a las 72 h",
   reach: "Cuentas alcanzadas",
   cold: "No seguidores alcanzados",
   visits: "Visitas al perfil",
@@ -37,7 +38,7 @@ export const metrics = {
 export type Measure = keyof typeof metrics;
 export const windows = [
   { h: 24, label: "24 h", fields: ["views", "retention"] },
-  { h: 72, label: "72 h", fields: ["seconds", "shares", "saves", "follows"] },
+  { h: 72, label: "72 h", fields: ["follows", "reach72", "shares", "saves", "seconds"] },
   { h: 168, label: "7 días", fields: ["reach", "cold", "visits", "requests", "dms", "qualified"] },
   { h: 504, label: "21 días", fields: ["booked", "calls", "sales"] },
 ] as const;
@@ -149,6 +150,11 @@ export function nextCut(row: Variant) {
 }
 export function ratio(n: number | null | undefined, d: number | null | undefined, scale = 1000) {
   return n != null && d != null && d > 0 ? (n * scale) / d : null;
+}
+// No se usa el alcance a siete días ni el crecimiento global de la cuenta.
+export function followsPerThousand({ m }: Variant) {
+  if (m.follows != null && m.reach72 != null && m.follows > m.reach72) return null;
+  return ratio(m.follows, m.reach72);
 }
 export function rates(row: Variant) {
   return {

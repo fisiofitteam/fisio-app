@@ -542,13 +542,78 @@ function score(c, p, stage) {
     }
   }
 }
-function draw(c, { stage, p, t }) {
+function levels(c, p, stage) {
+  const first = stage === 4,
+    z = first ? 1 : 0;
+  const left = 268,
+    right = 748,
+    base = 1300,
+    k = 0.585;
+  const guide = base + k * squatAt(0.74).hip[1];
+  const a = first ? ramp(p, 0.24, 0.55) - ramp(p, 0.87, 0.99) : ramp(p, 0.05, 0.38) - ramp(p, 0.53, 0.88);
+  const b = first ? ramp(p, 0.56, 0.81) - ramp(p, 0.89, 1) : a;
+  const f = ramp(p, 0.12, 0.34);
+  tag(c, first ? "Dos profundidades" : "Misma referencia", 511, 560, 73, sun);
+  for (const [x, heavy, d] of [
+    [left, true, 0.74 * a],
+    [right, false, (0.74 + 0.26 * z) * b],
+  ]) {
+    const pos = squatAt(d);
+    figure(c, x, base, k, d, 0, heavy);
+    tag(c, heavy ? "Fuerza" : "WOD", x, 1415, 78, white);
+    const xx = x + k * pos.hip[0],
+      yy = base + k * pos.hip[1];
+    disc(c, xx, yy, 15, 15, black, sun, 5);
+    line(c, x - 176, yy, xx - 18, yy, sun, 4);
+  }
+  c.save();
+  c.globalAlpha *= f;
+  c.setLineDash([17, 11]);
+  line(c, 75, guide, 943, guide, white, 4);
+  c.restore();
+  if (first && b > 0.77) {
+    const y = base + k * squatAt(b).hip[1];
+    if (y > guide + 13) {
+      line(c, 912, guide, 912, y, sun, 5);
+      line(c, 900, y - 16, 912, y, sun, 5);
+      line(c, 924, y - 16, 912, y, sun, 5);
+    }
+  }
+}
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
   const u = (t / 2.39) % 1,
     d = ramp(u, 0.04, 0.45) - ramp(u, 0.492, 0.91);
-  if (stage === 4) figure(c, 500, 1224, 0.731, d, 0, false);
+  if (lesson && (stage === 4 || stage === 5)) levels(c, p, stage);
+  else if (lesson && stage === 1) {
+    const d1 = ramp(p, 0.02, 0.22) - ramp(p, 0.23, 0.46);
+    figure(c, 264, 1300, 0.595, d1 * 0.74, 0, true);
+    const f = ramp(p, 0.35, 0.55);
+    c.save();
+    c.globalAlpha *= f;
+    tag(c, "5 × 10", 751, 635, 119, sun, 0, "Cond");
+    figure(c, 744, 1300, 0.595, d, p > 0.73 ? 0.8 : 0, false);
+    tag(c, p > 0.73 ? "4.ª ronda" : "WOD", 749, 1415, 73, p > 0.73 ? sun : white);
+    c.restore();
+    tag(c, "Fuerza", 261, 1415, 74, white);
+  } else if (lesson && stage === 3) {
+    figure(c, 296, 1064, 0.593, d, 0, false);
+    const rise = 3 * ramp(p, 0.02, 0.37) + 2 * ramp(p, 0.59, 0.925),
+      n = Math.floor(rise * 10);
+    tag(c, n < 30 ? "WOD" : n === 30 ? "3 rondas" : n === 50 ? "5 rondas" : "WOD", 775, 640, 72, white);
+    tag(c, String(n), 775, 843, 214, sun, 0, "Cond");
+    tag(c, "SENTADILLAS", 775, 991, 61, white, 0, "Cond");
+    for (let i = 0; i < 50; i++) {
+      const row = Math.floor(i / 10),
+        col = i % 10;
+      const x = 139 + col * 83,
+        y = 1170 + row * 66;
+      disc(c, x, y, 22, 22, "#363a3e");
+      if (i < n) disc(c, x, y, 22, 22, row >= 3 ? white : sun);
+    }
+  } else if (stage === 4 || (lesson && stage === 6)) figure(c, 500, 1224, 0.731, d, 0, false);
   else if (stage === 0) {
     figure(c, 499, 1311, 0.823, d, 0.82 + 0.18 * sin(6 * t), false);
     c.save();
@@ -556,16 +621,16 @@ function draw(c, { stage, p, t }) {
     tag(c, "¿Y en el WOD?", 518, 1415, 90, sun, -0.043);
     line(c, 344, 1465, 721, 1451, sun, 5);
     c.restore();
-  } else if (stage === 1) {
+  } else if (stage === 1 || (lesson && stage === 2)) {
     const load = ramp(p, 0.015, 0.39) - ramp(p, 0.427, 0.875);
-    figure(c, 311, 1302, 0.658, load, 0, true);
+    figure(c, 311, 1302, 0.658, lesson ? 0.74 * load : load, 0, true);
     const pulse = sin(PI * sat((p - 0.75) / 0.235));
     tag(c, "Fuerza", 787, 715, 98, white, -0.04);
     tag(c, "1", 778, 926, 287 + 18 * pulse, sun, 0, "Cond");
     tag(c, "REPETICIÓN", 786, 1098, 68, white, 0, "Cond");
     c.save();
     c.globalAlpha *= ramp(p, 0.58, 0.796);
-    tag(c, "¿Cuánto peso?", 521, 1414, 93, sun, -0.041);
+    tag(c, lesson ? "Una bajada y una subida" : "¿Cuánto peso?", 521, 1414, lesson ? 68 : 93, sun, -0.041);
     c.restore();
   } else {
     figure(c, 296, 1064, 0.593, d, 0, false);

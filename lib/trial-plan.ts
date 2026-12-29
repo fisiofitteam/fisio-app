@@ -1,4 +1,6 @@
 import { movementFor } from "./trial-series";
+import { seriesLessons } from "./trial-lessons";
+import { trialComparisons } from "./trial-learning";
 import { trialExamples } from "./trial-examples";
 import type { TrialReference } from "./trial-references";
 import { availableClip } from "./trial-media";
@@ -96,11 +98,11 @@ const cards: Card[] = [
   {
     zone: "lumbar",
     objection: "tiempo",
-    theme: "Remo · El primer metro con molestias",
-    aliases: "remo|rowing|ergometro",
+    theme: "Remo · La vuelta del mango",
+    aliases: "remo|rowing|ergometro|remar",
     belief: "progresar",
-    familiar: "remar en el calentamiento",
-    goal: "aguantar toda la serie de remo",
+    familiar: "tirar del mango del remo",
+    goal: "volver al inicio de la palada",
     hooks: trialExamples[4].hooks,
     scenes: trialExamples[4].scenes,
     motif: "crono",
@@ -477,10 +479,17 @@ const patterns = {
   specific: "Sitúa al atleta en una fase exacta del gesto y nombra la sensación que reconoce.",
   question: "Pregunta por una situación concreta que ocurra durante la serie.",
 } as const;
+const styleNames = {
+  visual: "una demostración",
+  contrast: "un contraste",
+  specific: "una situación concreta",
+  question: "una pregunta directa",
+};
 type Pattern = keyof typeof patterns;
 function patternOf(hook: string): Pattern {
   const clean = normal(hook);
-  if (/^(asi|mira|te enseno|te muestro)\b/.test(clean)) return "visual";
+  if (/^(asi|mira|fijate|te enseno|te muestro)\b/.test(clean)) return "visual";
+  if (hook.startsWith("¿")) return "question";
   if (/\b(pero|en cambio|mientras|sin embargo)\b/.test(clean) || /[.!]\s+/.test(hook)) return "contrast";
   if (hook.includes("?")) return "question";
   return "specific";
@@ -491,17 +500,43 @@ function inspiration(card: Card, refs: TrialReference[]) {
   const zone = refs.filter((r) => mentions(normal(r.hook), card.zone));
   return [...new Set([...relevant, ...zone, ...refs].map((r) => patternOf(r.hook)))].slice(0, 2);
 }
+// Recupera el estilo, nunca el texto publicado. Una observación solo da pie
+// a un nuevo par. Máximo dos de los cinco huecos para dejar sitio a ideas nuevas.
+function seriesEvidence(args: Args, now: number) {
+  const consumed = new Set(args.history.filter((t) => t.status !== "Archivado").map((t) => t.originalId));
+  const candidates = trialComparisons(args.history, now);
+  const selected: typeof candidates = [];
+  for (const comparison of candidates) {
+    if (selected.length >= Math.min(2, Math.floor(args.count / 2))) break;
+    const t = comparison.winner;
+    const movement = movementFor(t.theme);
+    if (!movement || t.format !== "Animación IA" || t.cta !== defaultCTA || consumed.has(t.id)) continue;
+    const lesson = seriesLessons[movement];
+    if (
+      !cards.some((c) => c.theme === t.theme) ||
+      t.body !== lesson.scenes.join(" ") ||
+      JSON.stringify(t.scenes) !== JSON.stringify(lesson.scenes) ||
+      selected.some(({ winner }) => winner.theme === t.theme)
+    )
+      continue;
+    selected.push(comparison);
+  }
+  return selected;
+}
+
 function rank(args: Args, weekIndex: number) {
   const now = Date.now();
   const minimum = Number.isFinite(args.minLeads) ? Math.max(1, Math.ceil(args.minLeads)) : 2;
-  const mature = args.history.filter(
-    (t) =>
-      t.status === "Publicado" &&
-      !t.repeat &&
-      dueAt(t.published, 168) <= now &&
-      t.m.qualified != null &&
-      t.m.visits != null,
-  );
+  const mature = args.series
+    ? []
+    : args.history.filter(
+        (t) =>
+          t.status === "Publicado" &&
+          !t.repeat &&
+          dueAt(t.published, 168) <= now &&
+          t.m.qualified != null &&
+          t.m.visits != null,
+      );
   const proven = mature.filter(
     (t) => (t.m.qualified ?? 0) >= minimum && (t.m.visits ?? 0) > 0 && t.decision !== "Descartar",
   );
@@ -526,6 +561,7 @@ function rank(args: Args, weekIndex: number) {
     .map(([k, n]) => ({ key: normal(k), n }));
   const past = args.history.map((t) => ({ t, theme: normal(t.theme) }));
   const winners = controls(args.history, proven);
+  const evidence = args.series ? seriesEvidence(args, now) : [];
   // En la serie animada, solo seleccionar guiones que coincidan con el dibujo.
   // Los resultados y las referencias ordenan las pruebas y proponen ganchos.
   const deck = args.series
@@ -534,14 +570,10 @@ function rank(args: Args, weekIndex: number) {
   const options = deck
     .map((card, index) => {
       const seen = past.filter(({ theme }) => related(card, theme));
-      const control = winners.get(card);
-      const winner =
-        args.series &&
-        (control?.theme !== card.theme ||
-          control.body !== card.scenes.join(" ") ||
-          JSON.stringify(control.scenes) !== JSON.stringify(card.scenes))
-          ? undefined
-          : control;
+      const winner = winners.get(card);
+      const lesson = args.series ? seriesLessons[movementFor(card.theme)!] : undefined;
+      const learned = evidence.find((c) => c.winner.theme === card.theme);
+      const style = learned && patternOf(learned.winner.hook);
       const interest = Math.max(0, ...topics.map((s) => match(card, s).weight));
       const inputs = signals
         .map(({ key, n }) => ({ n, tag: match(card, key) }))
@@ -560,8 +592,10 @@ function rank(args: Args, weekIndex: number) {
       const refs = args.references ?? [];
       const matchIndex = refs.findIndex((r) => related(card, normal(r.hook)));
       const styles = inspiration(card, refs);
+      if (style) styles.unshift(style);
       const score =
         36 +
+        (learned ? (learned.metric === "follows" ? 40 : 20) : 0) +
         (matchIndex < 0 ? 0 : Math.max(1, 8 - matchIndex)) +
         history +
         interest * 7 +
@@ -569,7 +603,20 @@ function rank(args: Args, weekIndex: number) {
         Math.round((10 * rotation) / cards.length) -
         Math.min(14, seen.length * 2) -
         (recent && !winner ? 12 : 0);
-      return { card, index, winner, interest, focus, score, rotation, styles };
+      return {
+        card,
+        index,
+        winner,
+        interest,
+        focus,
+        score,
+        rotation,
+        styles,
+        lesson,
+        learned,
+        style,
+        priority: learned ? evidence.indexOf(learned) : -1,
+      };
     })
     .sort((a, b) => b.score - a.score || b.rotation - a.rotation);
   // Asegurar las dos zonas prioritarias en la preselección aunque haya mucho
@@ -610,7 +657,7 @@ function localOpeners({ familiar, goal, zone }: Card) {
     `Hay un paso entre ${familiar} y ${goal}.`,
     `¿Te ves capaz de ${goal} en la última ronda?`,
     `Hoy puedes ${familiar}. Tu objetivo es ${goal}.`,
-    `¿Vas pendiente de ${part} cada vez que intentas ${goal}?`,
+    `¿Vas pendiente ${part.startsWith("el ") ? "del " + part.slice(3) : "de " + part} cada vez que intentas ${goal}?`,
     `Ya has vuelto al box y sigues sin atreverte a ${goal}.`,
     `¿Te resulta más fácil ${familiar} que ${goal}?`,
     `${start(goal)} es lo que más echas de menos del box.`,
@@ -645,16 +692,161 @@ function localOpeners({ familiar, goal, zone }: Card) {
   ];
 }
 
+// Abrir por el detalle que la animación puede enseñar. Los textos de reserva
+// también varían si la generación externa está desactivada o no responde.
+const lessonHooks: Record<keyof typeof seriesLessons, string[]> = {
+  kip: [
+    "¿Te molesta el hombro al bajar de la primera dominada para enlazar la segunda?",
+    "Diez dominadas, pero ni un solo enlace. Mira cómo las estás haciendo.",
+    "Fíjate en lo que hace tu hombro entre dos dominadas con kipping.",
+    "El primer enlace de dominadas te sale bien y al quinto te molesta el hombro.",
+    "¿Cuántas veces enlazas de verdad en una serie de diez dominadas?",
+    "La dominada suelta te sale. El problema viene al buscar la segunda.",
+  ],
+  toes: [
+    "¿Te duele el hombro en los toes to bar incluso subiendo solo las rodillas?",
+    "Has cambiado los toes to bar por rodillas al pecho. Sigues colgado de la barra.",
+    "Mira qué parte del toes to bar te saltas al hacer sit-ups.",
+    "Tu hombro ya te molesta antes de despegar los pies en el primer toes to bar.",
+    "¿Te molesta colgarte de la barra o subir los pies en los toes to bar?",
+    "Te cuelgas sin problema. Empiezas a balancearte y te molesta el hombro.",
+  ],
+  fondos: [
+    "¿Te molesta el hombro al bajar en los fondos o al sostenerte en las anillas?",
+    "Puedes aguantar arriba en las anillas. El problema aparece al bajar.",
+    "Mira cómo puedes usar los pies para volver a hacer fondos en anillas.",
+    "En los fondos puedes cambiar cuánto bajas y cuánto te ayudas con los pies.",
+    "¿Cómo pruebas los fondos en anillas sin cargar todo tu peso de golpe?",
+    "Bajas más en los fondos, pero también te ayudas más con los pies.",
+  ],
+  snatch: [
+    "¿En el snatch te da miedo estar abajo o meterte debajo de la barra?",
+    "Dos snatches que acaban igual. Fíjate en cuándo bloqueas los codos.",
+    "Mira la diferencia entre recibir el snatch abajo y bajar después.",
+    "En el snatch hay una pista justo cuando estiras los codos.",
+    "¿Puedes bajar con la barra arriba y te cuesta recibir el snatch abajo?",
+    "Haces un power snatch y bajas sin problema. Recibir abajo ya es otra historia.",
+  ],
+  remo: [
+    "¿Te rozan las rodillas con el mango del remo al volver?",
+    "Tiras bien del remo, pero al volver las rodillas se te ponen en medio.",
+    "Fíjate en la curva que hace el mango del remo al volver.",
+    "La clave de esta palada está en cuándo vuelves a doblar las rodillas.",
+    "¿Qué mueves primero al volver en el remo, las manos o las rodillas?",
+    "Al remar te fijas en el tirón. Hoy mira qué pasa justo después.",
+  ],
+  muerto: [
+    "¿Cuánto peso muerto llevas ya cuando empieza a molestarte la lumbar?",
+    "En fuerza tiras pesado sin problema. En el WOD te molesta con la mitad.",
+    "Mira cuántos pesos muertos llevas cuando llegas a la sexta ronda.",
+    "El ejercicio anterior al peso muerto también merece un hueco en tu pizarra.",
+    "¿Te molesta en el primer peso muerto o después de pasar por el remo?",
+    "En la pizarra pone cinco pesos muertos. Al terminar el WOD llevas treinta.",
+  ],
+  wall: [
+    "¿Te molesta lanzar el wall ball o recogerlo cuando vuelve?",
+    "Diez aciertos en la diana. Ni una sola recepción del balón.",
+    "Mira qué parte del wall ball pierdes al soltar el balón.",
+    "En el wall ball tu hombro también trabaja cuando el balón baja.",
+    "¿Dejas caer el balón en los wall balls porque recogerlo te molesta?",
+    "Mandas el balón a la diana sin problema. Te molesta justo cuando vuelve.",
+  ],
+  press: [
+    "¿Te molesta el hombro cuando la barra vuelve a caer en el push press?",
+    "El primer push press sale fácil. Para el segundo ya te molesta el hombro.",
+    "Fíjate en lo que ocurre entre dos repes de push press.",
+    "En el push press hay un momento clave justo antes del segundo impulso.",
+    "¿Te duele al empujar la barra o al recibirla en los hombros?",
+    "Subes la barra sin molestias, pero en la bajada del push press cambia la cosa.",
+  ],
+  clean: [
+    "¿En qué momento del clean te da miedo tirar del suelo?",
+    "Desde el hang vas tranquilo. Desde el suelo te lo piensas dos veces.",
+    "Mira el trozo del clean que te saltas al salir desde el hang.",
+    "En el clean puedes cambiar la altura de salida sin cambiar los kilos.",
+    "¿Has probado a empezar el clean justo por debajo de las rodillas?",
+    "Tirar desde arriba te va bien. El primer tirón del clean aún te impone.",
+  ],
+  squat: [
+    "¿A qué altura bajas en las sentadillas del WOD y en las de fuerza?",
+    "Una sentadilla pesada te sale bien. En la cuarta ronda te molesta la lumbar.",
+    "Mira hasta dónde bajas cuando haces sentadillas con menos peso.",
+    "En la cuarta ronda del WOD ya llevas treinta sentadillas.",
+    "¿Te molesta la lumbar al bajar más o al acumular sentadillas?",
+    "Hoy llevas menos kilos en la sentadilla, pero bajas bastante más.",
+  ],
+};
+
+function seriesOpeners(card: Card) {
+  const { goal, familiar } = card;
+  const initial = lessonHooks[movementFor(card.theme)!];
+  return [
+    ...initial,
+    `Mira qué cambia al ${goal}.`,
+    `¿En qué momento te molesta al ${goal}?`,
+    `Fíjate en este detalle al ${goal}.`,
+    `¿Qué miras primero cuando te cuesta ${goal}?`,
+    `Mira la diferencia entre ${familiar} y ${goal}.`,
+    `Te enseño en qué fijarte al ${goal}.`,
+    `¿Qué diferencia hay entre ${familiar} y ${goal}?`,
+    `Así puedes ver qué pasa al ${goal}.`,
+    `El detalle que cambia al ${goal} está aquí.`,
+    `Mira estas dos maneras de ${goal}.`,
+    `¿Cuándo fue la última vez que pudiste ${goal} sin molestias?`,
+    `Te enseño qué cambia entre ${familiar} y ${goal}.`,
+    `Al ${goal}, ¿te molesta desde el principio?`,
+    `Mira dónde empieza la diferencia al ${goal}.`,
+    `¿Te pasa esto cuando intentas ${goal}?`,
+    `Fíjate en este momento si te cuesta ${goal}.`,
+    `¿Vuelves a notar molestias en cuanto intentas ${goal}?`,
+    `Vas a ${goal}. Mira qué pasa aquí.`,
+    `¿Qué parte te cuesta más al ${goal}?`,
+    `Mira esta comparación antes de ${goal}.`,
+  ];
+}
+
 function localPair(o: Picked, weekIndex: number, used: Set<string>) {
   const pair: string[] = [];
   const offer = (text: string) => {
     const key = normal(text);
-    if (pair.length < 2 && !used.has(key) && brief(text, 16)) {
+    if (pair.length < 2 && !used.has(key) && brief(text, 16) && (!o.lesson || text.length <= 90)) {
       used.add(key);
       pair.push(text);
     }
   };
-  if (!o.winner) {
+  const openers = localOpeners(o.card);
+  const offset = ((weekIndex + o.index) * 2) % openers.length;
+  if (o.lesson) {
+    // Probar una apertura inédita del mismo tipo y otra de un tipo distinto.
+    // Si se agotó ese patrón, aún se puede explorar el tema sin atribuirle el estilo.
+    const choices = [
+      ...o.card.hooks,
+      ...seriesOpeners(o.card),
+      ...openers.slice(offset),
+      ...openers.slice(0, offset),
+    ];
+    const preferred = o.style ?? (!o.card.firstPair && o.styles[0]);
+    if (preferred) {
+      for (const phrase of choices) {
+        if (patternOf(phrase) === preferred) offer(phrase);
+        if (pair.length) break;
+      }
+    }
+    if (!pair.length) {
+      for (const phrase of choices) {
+        offer(phrase);
+        if (pair.length) break;
+      }
+    }
+    if (pair.length) {
+      for (const phrase of choices) {
+        if (patternOf(phrase) !== patternOf(pair[0])) offer(phrase);
+        if (pair.length === 2) break;
+      }
+    }
+    if (pair.length < 2) choices.forEach(offer);
+    return pair;
+  } else if (!o.winner) {
     if (!o.card.firstPair) {
       for (const style of o.styles) {
         const own = o.card.hooks.find((h) => patternOf(h) === style);
@@ -665,8 +857,6 @@ function localPair(o: Picked, weekIndex: number, used: Set<string>) {
   } else if (o.card.objection === "historial") {
     o.card.hooks.forEach((h) => offer(o.card.theme + " · " + h));
   }
-  const openers = localOpeners(o.card);
-  const offset = ((weekIndex + o.index) * 2) % openers.length;
   // Procurar un contraste entre A y B aunque una apertura ya esté publicada.
   for (const alternate of [true, false]) {
     for (let i = 0; pair.length < 2 && i < openers.length; i++) {
@@ -690,7 +880,7 @@ const aiSchema = z.object({
       z.object({
         index: z.number().int(),
         hooks: z.array(z.string().trim().min(12).max(145)).length(2),
-        scenes: z.array(z.string().trim().min(1).max(110)).length(3),
+        scenes: z.array(z.string().trim().min(1).max(110)).length(3).default([]),
       }),
     )
     .max(15),
@@ -701,6 +891,9 @@ El desarrollo común cabe en 3 rótulos, hasta 28 palabras entre los tres. Un ej
 El atleta no te ha contado nada. No inventes conversaciones, testimonios, clientes, descansos ni horarios. Sin vídeos, grabaciones ni instrucciones para grabarse. Evita dar consejos clínicos, causas únicas del dolor, plazos, cargas, pautas de entrenamiento, diagnósticos y promesas. Sin nombres, enlaces, cifras, hashtags ni CTA.
 Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."],"scenes":["...","...","..."]}]} con los índices recibidos.`;
 
+const seriesSystem = `Escribe dos ganchos inéditos para cada animación de FisioFitCross. Español de España, de tú, como en el box. Nombra el movimiento y un momento concreto de la escena. El vídeo ya está montado. No añadas instrucciones, diagnósticos, promesas, testimonios, CTA ni cifras. Máximo 16 palabras y 90 caracteres por gancho. Si hay una pauta de apertura, úsala en el primer gancho. El segundo debe tener otra estructura. Si no hay pauta, contrapón una pregunta directa y un contraste. Evita rodeos y frases genéricas.
+Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."]}]} con los índices recibidos.`;
+
 function canRewrite(o: Picked, used: Set<string>) {
   return !o.winner && (!o.card.firstPair || o.card.hooks.every((h) => used.has(normal(h))));
 }
@@ -709,17 +902,21 @@ async function compose(pool: Picked[], used: Set<string>) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const briefs = pool
     .filter((p) => canRewrite(p, used))
-    .map(({ index, card, styles }) => ({
+    .map(({ index, card, styles, lesson }) => ({
       index,
       tema: card.theme,
-      ejemplo: card.scenes,
+      ejemplo: lesson ? [lesson.visual] : card.scenes,
       creencia: beliefs[card.belief],
-      aperturas: styles.map((s) => patterns[s]),
+      aperturas: [...new Set(styles)].map((s) => patterns[s]),
     }));
   if (!apiKey || !briefs.length) return [];
   try {
     const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 35000 });
-    const input = { model, system, messages: [{ role: "user" as const, content: JSON.stringify(briefs) }] };
+    const input = {
+      model,
+      system: pool[0].lesson ? seriesSystem : system,
+      messages: [{ role: "user" as const, content: JSON.stringify(briefs) }],
+    };
     const counted = await client.messages.countTokens(input, { timeout: 5000 });
     if (
       !Number.isSafeInteger(counted.input_tokens) ||
@@ -772,25 +969,25 @@ export async function planWeek(args: Args): Promise<Plan> {
   const proposals = pool
     .map((o) => {
       const ai = generated.find((p) => p.index === o.index);
+      if (ai && o.style && patternOf(ai.hooks[1]) === o.style) ai.hooks.reverse();
       const fresh =
         !!ai &&
         canRewrite(o, used) &&
         ai.hooks.every((s) => brief(s, 16) && !used.has(normal(s)) && related(o.card, normal(s))) &&
-        brief(ai.scenes.join(" "), 28) &&
-        !ai.hooks.some((h) => normal(ai.scenes.join(" ")).includes(normal(h))) &&
         new Set(ai.hooks.map(normal)).size === 2 &&
-        new Set(ai.scenes.map(normal)).size === 3 &&
-        !scripts.has(normal(ai.scenes.join(" "))) &&
-        [...ai.hooks, ...ai.scenes].every((s) => safe(s) && !/[#\d\r\n]/.test(s));
+        !ai.hooks.some((h) => normal((o.lesson?.scenes ?? ai.scenes).join(" ")).includes(normal(h))) &&
+        [...ai.hooks, ...ai.scenes].every((s) => safe(s) && !/[#\d\r\n]/.test(s)) &&
+        (o.lesson
+          ? ai.hooks.every((h) => h.length <= 90) &&
+            (!o.style || patternOf(ai.hooks[0]) === o.style) &&
+            patternOf(ai.hooks[0]) !== patternOf(ai.hooks[1])
+          : brief(ai.scenes.join(" "), 28) &&
+            new Set(ai.scenes.map(normal)).size === 3 &&
+            !scripts.has(normal(ai.scenes.join(" "))));
       const hooks = fresh ? ai.hooks : localPair(o, weekIndex, used);
       hooks.forEach((h) => used.add(normal(h)));
-      const scenes = args.series
-        ? o.card.scenes
-        : o.winner
-          ? [...o.winner.scenes]
-          : fresh
-            ? ai.scenes
-            : o.card.scenes;
+      const scenes =
+        o.lesson?.scenes ?? (o.winner ? [...o.winner.scenes] : fresh ? ai.scenes : o.card.scenes);
       scripts.add(normal(o.winner?.body ?? scenes.join(" ")));
       return { ...o, hooks, scenes, fresh };
     })
@@ -798,7 +995,7 @@ export async function planWeek(args: Args): Promise<Plan> {
   if (proposals.length * 2 < count)
     throw new Error("No quedan suficientes aperturas inéditas en el banco editorial.");
 
-  const quota = allocation(count, args.mix);
+  const quota = allocation(count, args.series ? [100, 0, 0, 0] : args.mix);
   const items: Item[] = [];
   const selected: typeof proposals = [];
   const scriptCount = Math.ceil(count / 2);
@@ -819,7 +1016,9 @@ export async function planWeek(args: Args): Promise<Plan> {
       (prioritize && missing.includes(p.card.zone) ? 100 : 0) -
       selected.filter((s) => s.card.zone === p.card.zone).length * 4 -
       selected.filter((s) => s.card.objection === p.card.objection).length * 6;
-    selected.push(proposals.filter((p) => !selected.includes(p)).sort((a, b) => value(b) - value(a))[0]);
+    const remaining = proposals.filter((p) => !selected.includes(p));
+    const next = remaining.filter((p) => p.learned).sort((a, b) => a.priority - b.priority)[0];
+    selected.push(next ?? remaining.sort((a, b) => value(b) - value(a))[0]);
   }
   for (const p of selected) {
     const { winner, card } = p;
@@ -874,28 +1073,34 @@ export async function planWeek(args: Args): Promise<Plan> {
         cta,
         scenes: p.scenes,
         visual:
+          p.lesson?.visual ??
           ((source === "animation" &&
             !winner &&
             !p.fresh &&
             trialExamples.find((e) => e.scenes === card.scenes)?.visual) ||
             direction[source]) +
-          "\nPlan: " +
-          plan.join(", "),
+            "\nPlan: " +
+            plan.join(", "),
         angle:
           (i === 0 ? "A" : "B") +
           " · " +
           (winner
             ? "Nuevo gancho sobre un guion probado"
             : (card.objection === "recaida" ? "recaída" : card.objection) + " · " + card.zone),
-        originalId: winner?.id ?? "",
+        originalId: p.learned?.winner.id ?? winner?.id ?? "",
         repeat: !!winner,
       });
       const reason = [
-        winner
-          ? `Repite el guion de ${winner.code} por sus ${winner.m.qualified} consultas y ${winner.m.visits} visitas a 7 días.`
-          : p.interest
-            ? "Coincide con un tema prioritario."
-            : "Rotación de " + card.zone + ".",
+        p.learned
+          ? p.learned.reason +
+            (p.style && p.style === patternOf(p.hooks[0])
+              ? ` A vuelve a probar ${styleNames[p.style]} y B ensaya otra apertura.`
+              : "Se vuelve a probar el tema con dos aperturas nuevas.")
+          : winner
+            ? `Repite el guion de ${winner.code} por sus ${winner.m.qualified} consultas y ${winner.m.visits} visitas a 7 días.`
+            : p.interest
+              ? "Coincide con un tema prioritario."
+              : "Rotación de " + card.zone + ".",
         p.focus ? `Señal del equipo · ${p.focus}.` : "",
         best ? `${best.format} acumuló ${best.leads} consultas.` : "",
         mixed
@@ -916,11 +1121,19 @@ export async function planWeek(args: Args): Promise<Plan> {
     }
   }
   const recovered = selected.filter((p) => p.winner).length;
+  const byFollows = selected.filter((p) => p.learned?.metric === "follows").length;
+  const byInteractions = selected.filter((p) => p.learned?.metric === "interactions").length;
   const usedAI = selected.some((p) => p.fresh);
   const ideas = proposals.length * 2;
   const summary = [
     `Selección de ${items.length} entre ${ideas} ganchos. Guiones distintos · ${selected.length}.`,
     args.series ? "Serie animada · Dos ganchos por movimiento." : "",
+    byFollows
+      ? `Parejas elegidas por seguidores por cada 1.000 cuentas alcanzadas a las 72 h · ${byFollows}.`
+      : "",
+    byInteractions
+      ? `Parejas elegidas por guardados y compartidos a las 72 h al faltar datos de seguidores · ${byInteractions}.`
+      : "",
     recovered
       ? `Guiones recuperados · ${recovered}, con visitas y al menos ${minimum} consultas a 7 días.`
       : "",

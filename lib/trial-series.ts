@@ -1,7 +1,8 @@
+import { seriesLessons } from "./trial-lessons";
 import { trialExamples } from "./trial-examples";
 import { blankTrial, type Variant } from "./trial-reels";
 
-// Cada entrada tiene su animación y su exposición visual, en el mismo orden que sus tres escenas.
+// Cada entrada tiene su animación y su exposición visual, en el mismo orden que sus cinco escenas.
 export const seriesMovements = {
   Dominadas: "kip",
   "Toes to bar": "toes",
@@ -26,18 +27,19 @@ export function launchSeries() {
     "Volver a la barra",
     "Volver a las anillas",
     "Recepción",
-    "El primer metro con molestias",
+    "La vuelta del mango",
   ];
   return trialExamples.flatMap((e, i) =>
     e.hooks.map((hook, k) => {
+      const lesson = seriesLessons[movementFor(e.title)!];
       const value: Variant = {
         ...blankTrial(),
         theme: e.title + " · " + subtitles[i],
         angle: (k ? "B" : "A") + " · " + e.angle,
         hook,
-        body: e.scenes.join(" "),
-        scenes: [...e.scenes],
-        visual: e.visual,
+        body: lesson.scenes.join(" "),
+        scenes: [...lesson.scenes],
+        visual: lesson.visual,
         kind: "Comparativa",
         problem: e.hooks[0],
       };

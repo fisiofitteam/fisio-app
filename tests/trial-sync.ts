@@ -35,6 +35,8 @@ async function test() {
   const reel = { id, permalink: link, timestamp: new Date(start).toISOString(), media_product_type: "REELS" };
   let owner = account;
   let received: unknown[] = [];
+  let followerData: unknown[] | null = null;
+  const requested: string[] = [];
   let latency = 0,
     lists = 0,
     queries = 0,
@@ -86,6 +88,13 @@ async function test() {
     assert.equal(url.pathname, "/v24.0/" + id + "/insights");
     insights++;
     now += latency;
+    const metric = url.searchParams.get("metric") ?? "";
+    requested.push(metric);
+    if (metric === "follows") {
+      if (followerData === null) return Response.json({ error: {} }, { status: 400 });
+      return Response.json({ data: followerData });
+    }
+    assert.ok(!metric.includes("follows"));
     return Response.json({ data: received });
   };
   const { prisma } = await import("@/lib/prisma");
@@ -137,12 +146,45 @@ async function test() {
   const partial = await syncTrial(row({ shares: null }));
   assert.deepEqual(JSON.parse(partial.row.payload).m, { shares: null, saves: 16 });
   assert.deepEqual(Object.keys(JSON.parse(partial.row.captures)), ["saves"]);
+  received.push({ name: "reach", values: [{ value: 1600 }] });
+  const unsupported = await syncTrial(row());
+  assert.deepEqual(requested.slice(-2), ["shares,saved,reach", "follows"]);
+  assert.deepEqual(JSON.parse(unsupported.row.payload).m, { shares: 40, saves: 16, reach72: 1600 });
+  assert.match(unsupported.message, /seguidores/);
+  followerData = [{ name: "follows", values: [{ value: 0 }] }];
+  const retried = await syncTrial(row(JSON.parse(unsupported.row.payload).m));
+  assert.equal(requested.at(-1), "follows");
+  assert.equal(JSON.parse(retried.row.payload).m.follows, 0);
+  assert.equal(JSON.parse(retried.row.captures).follows, new Date(now).toISOString());
+  followerData = [{ name: "follows", total_value: { value: 8 } }];
+  const full = await syncTrial(row());
+  assert.deepEqual(JSON.parse(full.row.payload).m, { shares: 40, saves: 16, reach72: 1600, follows: 8 });
+  assert.equal(JSON.parse(full.row.captures).reach72, new Date(now).toISOString());
+  for (const follows of [null, 0, 3]) {
+    const manual = await syncTrial(row({ follows, reach72: 2500 }));
+    assert.equal(requested.at(-1), "shares,saved");
+    assert.deepEqual(JSON.parse(manual.row.payload).m, { follows, shares: 40, saves: 16, reach72: 2500 });
+    assert.deepEqual(Object.keys(JSON.parse(manual.row.captures)), ["shares", "saves"]);
+  }
+  for (const data of [
+    [],
+    [{ name: "follows", values: [{ value: "9" }] }],
+    [{ name: "follows", period: "day", total_value: { value: 8 } }],
+  ]) {
+    followerData = data;
+    assert.equal(JSON.parse((await syncTrial(row())).row.payload).m.follows, undefined);
+  }
   now = start + 168 * hour;
   for (const value of [undefined, null, "8", -1, 0.1, 4, 1e11]) {
     received = [{ name: "reach", values: [{ value }] }];
     assert.equal((await syncTrial(row({ cold: 5 }))).row.version, 3);
   }
   received = [{ name: "reach", period: "lifetime", values: [{ value: 60 }] }];
+  assert.deepEqual(JSON.parse((await syncTrial(row({ reach72: 50, follows: 3 }))).row.payload).m, {
+    reach72: 50,
+    follows: 3,
+    reach: 60,
+  });
   assert.deepEqual(JSON.parse((await syncTrial(row({ cold: 5 }))).row.payload).m, { cold: 5, reach: 60 });
   conflict = true;
   await assert.rejects(syncTrial(row()), { code: "P2025" });
