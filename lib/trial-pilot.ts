@@ -200,7 +200,7 @@ export async function planIfDue(now = new Date()) {
 }
 export async function dashboard(requested?: string) {
   const now = new Date();
-  const [p, weeks, spent] = await Promise.all([
+  const [p, weeks, spent, zapp] = await Promise.all([
     pilot(),
     prisma.trialWeek.findMany({
       orderBy: { monday: "desc" },
@@ -211,6 +211,9 @@ export async function dashboard(requested?: string) {
       where: { chargeMonth: localDay(now).slice(0, 7) },
       _sum: { reserved: true },
     }),
+    prisma.skalexSyncState
+      .findUnique({ where: { id: "singleton" }, select: { lastSuccessAt: true, lastError: true } })
+      .catch(() => null),
   ]);
   const active =
     weeks.find((w) => w.monday === requested) ?? weeks.find((w) => w.monday === mondayAt(now)) ?? weeks[0];
@@ -219,6 +222,8 @@ export async function dashboard(requested?: string) {
     : [];
   const reels = await prisma.trialReel.findMany({ where: { id: { in: jobs.map((j) => j.trialId) } } });
   return {
+    zappAt: zapp?.lastSuccessAt?.toISOString() ?? null,
+    zappWarning: !!zapp?.lastError,
     avatarConnected: !!p.avatarKey,
     avatarTrial: p.avatarTrialId,
     enabled: p.config.enabled,

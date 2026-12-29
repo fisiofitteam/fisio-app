@@ -790,6 +790,13 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
             </div>
             <details className="card p-4 text-sm">
               <summary className="cursor-pointer font-semibold">Cómo se miden las consultas</summary>
+              <p className="mt-3 font-medium">
+                Zapp ·{" "}
+                {data.zappAt
+                  ? "Última actualización " + niceDate(data.zappAt, true)
+                  : "Pendiente de sincronización"}
+                {data.zappWarning ? " · Revisa la conexión" : ""}
+              </p>
               <p className="mt-3">
                 Cuando alguien te envíe el reel por privado, usa en Zapp su etiqueta de origen, por ejemplo{" "}
                 <b>TRIAL:{data.jobs[0].trial.code}</b>. El piloto cruza la conversación de Instagram con su
