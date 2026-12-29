@@ -1,3 +1,4 @@
+import { movementFor } from "./trial-series";
 import { trialExamples } from "./trial-examples";
 import type { TrialReference } from "./trial-references";
 import { availableClip } from "./trial-media";
@@ -13,6 +14,7 @@ type Args = {
   week: string;
   count: number;
   topics: string[];
+  series?: boolean;
   history: Trial[];
   references?: TrialReference[];
   signals: Record<string, number>;
@@ -524,11 +526,22 @@ function rank(args: Args, weekIndex: number) {
     .map(([k, n]) => ({ key: normal(k), n }));
   const past = args.history.map((t) => ({ t, theme: normal(t.theme) }));
   const winners = controls(args.history, proven);
-  const deck = [...new Set([...cards, ...winners.keys()])];
+  // En la serie animada, solo seleccionar guiones que coincidan con el dibujo.
+  // Los resultados y las referencias ordenan las pruebas y proponen ganchos.
+  const deck = args.series
+    ? cards.filter((c) => movementFor(c.theme))
+    : [...new Set([...cards, ...winners.keys()])];
   const options = deck
     .map((card, index) => {
       const seen = past.filter(({ theme }) => related(card, theme));
-      const winner = winners.get(card);
+      const control = winners.get(card);
+      const winner =
+        args.series &&
+        (control?.theme !== card.theme ||
+          control.body !== card.scenes.join(" ") ||
+          JSON.stringify(control.scenes) !== JSON.stringify(card.scenes))
+          ? undefined
+          : control;
       const interest = Math.max(0, ...topics.map((s) => match(card, s).weight));
       const inputs = signals
         .map(({ key, n }) => ({ n, tag: match(card, key) }))
@@ -771,7 +784,13 @@ export async function planWeek(args: Args): Promise<Plan> {
         [...ai.hooks, ...ai.scenes].every((s) => safe(s) && !/[#\d\r\n]/.test(s));
       const hooks = fresh ? ai.hooks : localPair(o, weekIndex, used);
       hooks.forEach((h) => used.add(normal(h)));
-      const scenes = o.winner ? [...o.winner.scenes] : fresh ? ai.scenes : o.card.scenes;
+      const scenes = args.series
+        ? o.card.scenes
+        : o.winner
+          ? [...o.winner.scenes]
+          : fresh
+            ? ai.scenes
+            : o.card.scenes;
       scripts.add(normal(o.winner?.body ?? scenes.join(" ")));
       return { ...o, hooks, scenes, fresh };
     })
@@ -837,8 +856,9 @@ export async function planWeek(args: Args): Promise<Plan> {
           ? f.format === winner.format
           : fromFormat(f.format) === source,
       );
-      const format =
-        winner && fromFormat(winner.format) === source
+      const format = args.series
+        ? "Animación IA"
+        : winner && fromFormat(winner.format) === source
           ? winner.format
           : (best?.format ?? defaultFormat[source]);
       const motif = format === "Cronómetro" ? "crono" : format === "Pizarra animada" ? "pizarra" : card.motif;
@@ -900,6 +920,7 @@ export async function planWeek(args: Args): Promise<Plan> {
   const ideas = proposals.length * 2;
   const summary = [
     `Selección de ${items.length} entre ${ideas} ganchos. Guiones distintos · ${selected.length}.`,
+    args.series ? "Serie animada · Dos ganchos por movimiento." : "",
     recovered
       ? `Guiones recuperados · ${recovered}, con visitas y al menos ${minimum} consultas a 7 días.`
       : "",

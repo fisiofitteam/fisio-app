@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pause, Play, Settings2, RefreshCw, Clapperboard } from "lucide-react";
 import type { Dashboard } from "@/lib/trial-pilot";
-import { sources, sourceLabels, shift } from "@/lib/trial-schedule";
+import { voiceDraft, sources, sourceLabels, shift } from "@/lib/trial-schedule";
 import { defaultCTA, niceDate, madridMinute } from "@/lib/trial-reels";
 import { followCaption } from "@/lib/trial-cta";
 import { sealAvatarKey } from "@/lib/trial-key";
@@ -33,7 +33,8 @@ const names: Record<string, string> = {
 };
 const ref = (item: Item) => ({ id: item.trialId, revision: item.revision });
 const span = (d: string) => niceDate(d) + " – " + niceDate(shift(d, 6));
-const canPick = (j: Item) => j.phase === "ready" && !!j.video && Date.parse(j.due) > Date.now() + 300000;
+const canPick = (j: Item) =>
+  j.phase === "ready" && j.error !== voiceDraft && !!j.video && Date.parse(j.due) > Date.now() + 300000;
 type Run = (body: Record<string, unknown>) => Promise<boolean>;
 function Setup({ data, run }: { data: Dashboard; run: Run }) {
   const [p, set] = useState(data.settings);
@@ -73,6 +74,16 @@ function Setup({ data, run }: { data: Dashboard; run: Run }) {
             />
           </label>
         ))}
+        <label className="col-span-full flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={!!p.series}
+            onChange={(e) =>
+              set({ ...p, series: e.target.checked, mix: e.target.checked ? [100, 0, 0, 0] : p.mix })
+            }
+          />
+          Serie animada de FisioFitCross · Atleta, subtítulos y cierre de seguimiento
+        </label>
         {sources.map((s, i) => (
           <label key={s} className={label}>
             {sourceLabels[s]} (%)
@@ -81,6 +92,7 @@ function Setup({ data, run }: { data: Dashboard; run: Run }) {
               type="number"
               min="0"
               max="100"
+              disabled={p.series}
               value={p.mix[i]}
               onChange={(e) => set({ ...p, mix: p.mix.map((x, n) => (i === n ? +e.target.value : x)) })}
             />
@@ -134,6 +146,87 @@ function Setup({ data, run }: { data: Dashboard; run: Run }) {
       >
         Guardar para próximos lotes
       </button>
+    </section>
+  );
+}
+function Voice({ data, run }: { data: Dashboard; run: Run }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [notice, setNotice] = useState("");
+  const [accept, confirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const connect = async () => {
+    const input = field.current;
+    if (!input || input.value.trim().length < 12) return setNotice("Introduce una clave de HeyGen válida.");
+    setPending(true);
+    try {
+      const key = await sealAvatarKey(input.value);
+      input.value = "";
+      await run({ op: "voice", version: data.version, key });
+    } catch {
+      setNotice("No se pudo cifrar la clave en este navegador.");
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <section id="voz" className="card space-y-3 p-4 text-sm">
+      <h2 className="font-semibold">Voz de Ales · Serie animada</h2>
+      <p>
+        El Mac genera solo la voz. Reutiliza el desarrollo en cada pareja y conserva el cierre. Los borradores
+        sin locución se completan al conectar la clave. Solo se programan los vídeos que apruebes.
+      </p>
+      <p>
+        En{" "}
+        <a
+          className="underline"
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://platform.heygen.com/api-keys"
+        >
+          HeyGen API
+        </a>{" "}
+        crea una clave con <code>account:read</code>, <code>voices:read</code> y <code>voices:write</code>.
+        Comprueba el{" "}
+        <a
+          className="underline"
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://platform.heygen.com/billing"
+        >
+          saldo de API
+        </a>{" "}
+        y desactiva la recarga automática. Tu navegador cifra la clave para el Mac.
+      </p>
+      {data.voiceConnected && (
+        <div className="flex flex-wrap gap-3 items-center">
+          <span>Clave cifrada guardada</span>
+          <button
+            type="button"
+            className={soft}
+            onClick={() => run({ op: "voice", version: data.version, key: null })}
+          >
+            Desconectar voz
+          </button>
+        </div>
+      )}
+      <input
+        type="password"
+        ref={field}
+        autoComplete="new-password"
+        maxLength={300}
+        aria-label="Clave de voz de HeyGen"
+        placeholder="Clave de voz de HeyGen"
+        className={input}
+      />
+      <label className="flex gap-2">
+        <input type="checkbox" checked={accept} onChange={(e) => confirm(e.target.checked)} />
+        Autorizo la locución de los lotes con saldo disponible, hasta 5.000 caracteres por semana. Sin
+        recargas automáticas.
+      </label>
+      <button className={main} disabled={!accept || pending} type="button" onClick={connect}>
+        {data.voiceConnected ? "Actualizar clave y completar voces" : "Conectar voz y completar vídeos"}
+      </button>
+      {notice && <p role="alert">{notice}</p>}
     </section>
   );
 }
@@ -405,7 +498,7 @@ function Card({
               className="aspect-[9/16] w-full rounded-lg bg-black"
               controls
               playsInline
-              preload="none"
+              preload="metadata"
               poster={job.cover ?? undefined}
               src={job.video}
             />
@@ -450,7 +543,7 @@ function Card({
         <p className={hint}>{job.reason}</p>
       </details>
       {job.error && <p className="text-sm text-amber-700">{job.error}</p>}
-      {p === "ready" && !canPick(job) && (
+      {p === "ready" && job.error !== voiceDraft && !canPick(job) && (
         <p className={hint}>Elige una hora futura para aprobar esta pieza.</p>
       )}
       {editing ? (
@@ -520,17 +613,20 @@ function Card({
 }
 export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
   const [data, setData] = useState(initial);
-  const [panel, setPanel] = useState<"settings" | "avatar" | null>(null);
+  const [panel, setPanel] = useState<"settings" | "voice" | "avatar" | null>(null);
   useEffect(() => {
+    if (window.location.hash === "#voz") setPanel("voice");
     if (window.location.hash === "#avatar") setPanel("avatar");
   }, []);
   useEffect(() => {
+    if (panel === "voice") document.getElementById("voz")?.scrollIntoView({ block: "start" });
     if (panel === "avatar") document.getElementById("avatar")?.scrollIntoView({ block: "start" });
   }, [panel]);
   const [busy, working] = useState(false);
   const [message, tell] = useState("");
   const [warning, warn] = useState("");
   const [meta, check] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pairs, groupPairs] = useState(true);
   const [selection, choose] = useState<string[]>([]);
   const [review, showReview] = useState(false);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
@@ -547,6 +643,13 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
       ? []
       : data.jobs.filter((j) => !editing(j) && followCaption(j, j.trial, data.avatarTrial, Date.now()));
   const selected = active.filter((j) => selection.includes(j.trialId + "#" + j.revision));
+  const displayJobs = pairs
+    ? [...data.jobs].sort(
+        (a, b) =>
+          (a.trial.batch || a.trialId).localeCompare(b.trial.batch || b.trialId, "es", { numeric: true }) ||
+          a.trial.angle.localeCompare(b.trial.angle, "es"),
+      )
+    : data.jobs;
   const queued = data.jobs.filter((j) => ["queued", "rendering"].includes(j.phase)).length;
   const scheduled = data.jobs.filter((j) =>
     ["approved", "processing", "creating", "sending"].includes(j.phase),
@@ -618,6 +721,15 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
           <h1 className="text-2xl font-bold tracking-tight">Piloto automático</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          {data.settings.series && (
+            <button
+              className={data.voiceConnected ? soft : main}
+              disabled={busy}
+              onClick={() => setPanel(panel === "voice" ? null : "voice")}
+            >
+              Voz de Ales · {data.voiceConnected ? "Ajustes" : "Conectar"}
+            </button>
+          )}
           <button
             className={soft}
             disabled={busy}
@@ -659,7 +771,7 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#ffdb37]">
-              {data.enabled ? "Activo" : "En pausa"} · @fisiofitcross
+              {data.enabled ? "Producción activa · Aprobación manual" : "En pausa"} · @fisiofitcross
             </p>
             <h2 className="text-lg font-semibold">
               {data.active ? span(data.active.monday) : "Tu primera semana"}
@@ -753,6 +865,16 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
         </p>
       )}
       <fieldset className="min-w-0 space-y-4" disabled={busy || review}>
+        {panel === "voice" && data.settings.series && <Voice key={data.version} data={data} run={run} />}
+        {data.jobs.some((j) => j.error === voiceDraft) && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            Los borradores visuales se pueden ver ahora y quedan fuera de la programación hasta tener la
+            locución.{" "}
+            <button className="font-semibold underline" onClick={() => setPanel("voice")}>
+              Revisar voz
+            </button>
+          </p>
+        )}
         {panel === "settings" && <Setup data={data} key={data.version} run={run} />}
         {panel === "avatar" && (
           <Avatar data={{ ...data, jobs: data.jobs.filter((j) => !editing(j)) }} run={run} />
@@ -797,8 +919,21 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
               </label>
               <span className={hint}>Hora de Madrid · Revisa imagen, texto y audio antes de programar</span>
             </div>
-            <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-              {data.jobs.map((j) => (
+            <div className="flex items-center justify-between gap-2 text-sm" id="lote">
+              <h2 className="font-semibold">{pairs ? "Comparar ganchos A y B" : "Orden de publicación"}</h2>
+              <button type="button" className={soft} onClick={() => groupPairs(!pairs)}>
+                {pairs ? "Ordenar por fecha" : "Agrupar por guion"}
+              </button>
+            </div>
+            <div
+              className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-2"
+              onPlayCapture={(event) => {
+                for (const media of event.currentTarget.querySelectorAll("video")) {
+                  if (media !== event.target && !media.paused) media.pause();
+                }
+              }}
+            >
+              {displayJobs.map((j) => (
                 <Card
                   key={id(j)}
                   job={j}

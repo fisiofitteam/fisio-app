@@ -2,8 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getActiveProfessional } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { dashboard, prepareWeek, changeSettings, ensure, PilotError, lockPilot } from "@/lib/trial-pilot";
-import { options, editable, nextWeek, shift, sources } from "@/lib/trial-schedule";
+import {
+  connectVoice,
+  dashboard,
+  prepareWeek,
+  changeSettings,
+  ensure,
+  PilotError,
+  lockPilot,
+} from "@/lib/trial-pilot";
+import { voiceDraft, options, editable, nextWeek, shift, sources } from "@/lib/trial-schedule";
 import { connectPublished, ref, increment, reset } from "@/lib/trial-dispatch";
 import { publishingCheck } from "@/lib/trial-publish";
 import { defaultCTA, fromMadrid, localDay } from "@/lib/trial-reels";
@@ -16,6 +24,14 @@ const rev = z.number().int().positive();
 const reference = z.object({ id: z.string().min(1).max(80), revision: rev });
 const one = reference.shape;
 const command = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("voice"),
+    version: rev,
+    key: z
+      .string()
+      .regex(/^[A-Za-z0-9+/]{512}$/)
+      .nullable(),
+  }),
   z.object({ op: z.literal("settings"), version: rev, value: options }),
   z.object({ op: z.literal("prepare") }),
   z.object({ op: z.literal("meta") }),
@@ -81,6 +97,16 @@ export async function POST(req: Request) {
   if (!parsed.success) return fail("Revisa los campos, horarios y porcentajes del lote.");
   const c = parsed.data;
   try {
+    if (c.op === "voice") {
+      ensure(process.env.VERCEL_ENV === "production", "Conecta la voz desde producción.");
+      const queued = await connectVoice(c.key, c.version);
+      return NextResponse.json({
+        message: c.key
+          ? "Clave cifrada guardada. El Mac comprobará saldo y permisos. Vídeos pendientes de locución · " +
+            queued
+          : "Clave de voz retirada. Las peticiones ya iniciadas pueden terminar.",
+      });
+    }
     if (c.op === "meta") return NextResponse.json(await publishingCheck());
     if (c.op === "prepare") {
       const monday = nextWeek(new Date());
@@ -205,6 +231,7 @@ export async function POST(req: Request) {
             );
             ensure(
               job.phase === "ready" &&
+                job.error !== voiceDraft &&
                 job.revision === c.items.find((item) => item.id === job.trialId)?.revision,
             );
             ensure(
@@ -255,7 +282,12 @@ export async function POST(req: Request) {
         ensure(release || ["queued", "failed", "ready", "blocked", "expired"].includes(job.phase));
         await tx.trialJob.update({
           where: ref(job),
-          data: { ...reset, phase: release ? "ready" : "cancelled", trialVersion: increment },
+          data: {
+            ...reset,
+            ...(job.error === voiceDraft ? { error: voiceDraft } : {}),
+            phase: release ? "ready" : "cancelled",
+            trialVersion: increment,
+          },
         });
         const status = release ? "Listo" : "Archivado";
         await tx.trialReel.update({
@@ -343,6 +375,7 @@ export async function POST(req: Request) {
         where: ref(job),
         data: {
           ...reset,
+          ...(job.error === voiceDraft ? { error: voiceDraft } : {}),
           due,
           trialVersion: increment,
           retries: 0,
