@@ -8,6 +8,7 @@ import { ensure, lockPilot, planIfDue, PilotError, notice } from "@/lib/trial-pi
 import { previewTicket, sampleKey } from "@/lib/trial-preview";
 import { validSignature } from "@/lib/trial-device";
 import { unpack } from "@/lib/trial-store";
+import { voiceDraft } from "@/lib/trial-schedule";
 import { localDay } from "@/lib/trial-reels";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export const maxDuration = 90;
 const ref = { at: z.number().int(), id: z.string().min(1).max(80), lease: z.string().uuid() };
 const command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("sample"), at: z.number().int(), key: sampleKey }).strict(),
-  z.object({ op: z.literal("claim"), at: z.number().int() }),
+  z.object({ op: z.literal("claim"), at: z.number().int(), series: z.literal(1).optional() }),
   z.object({ ...ref, op: z.literal("fail"), error: z.enum(["render", "upload"]) }),
   z.object({
     ...ref,
@@ -25,6 +26,7 @@ const command = z.discriminatedUnion("op", [
     seconds: z.number().min(3).max(75.1),
     produced: z.enum(["animation", "clip", "avatar", "camera"]),
     avatarError: z.boolean().optional(),
+    narration: z.enum(["draft", "full"]).optional(),
   }),
 ]);
 function reply(data: unknown, status = 200) {
@@ -53,11 +55,11 @@ async function check(url: string, lease: string, kind: "mp4" | "jpg") {
   const f = await head(url);
   ensure(f.size > 0 && f.url === url && f.contentType === (kind === "mp4" ? "video/mp4" : "image/jpeg"));
 }
-async function claim() {
+async function claim(supportsSeries: boolean) {
   const now = new Date();
   const job = await prisma.$transaction(async (tx) => {
     const p = await lockPilot(tx);
-    if (!p.config.enabled) return null;
+    if (!p.config.enabled || (p.config.series && !supportsSeries)) return null;
     const abandoned = { phase: "rendering", updatedAt: { lt: new Date(Date.now() - 12 * 60000) } };
     await tx.trialJob.updateMany({
       where: { ...abandoned, retries: { gte: 3 } },
@@ -89,6 +91,13 @@ async function claim() {
       lease,
       source: row.source,
       avatarKey,
+      ...(p.config.series && row.source === "animation"
+        ? {
+            series: true,
+            voiceKey: JSON.parse(p.settings).voiceKey || null,
+            replaceDraft: row.error === voiceDraft,
+          }
+        : {}),
       value: { theme, problem, angle, hook, body, cta, visual, scenes, format, kind },
     };
   });
@@ -117,7 +126,7 @@ export async function POST(req: Request) {
       if (JSON.parse(cfg.settings).enabled === false) return reply({ job: null });
       if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error();
       await planIfDue();
-      return await claim();
+      return await claim(c.series === 1);
     }
     const where = { trialId: c.id, lease: c.lease, phase: "rendering" };
     const job = await prisma.trialJob.findFirst({ where });
@@ -132,7 +141,7 @@ export async function POST(req: Request) {
         data: {
           phase: job.retries >= 3 ? "failed" : "queued",
           lease: null,
-          error,
+          error: job.error === voiceDraft ? voiceDraft : error,
           revision: { increment: 1 },
         },
       });
@@ -156,9 +165,13 @@ export async function POST(req: Request) {
         avatar: "Ilustración o avatar",
         camera: "A cámara",
       }[c.produced];
-      const error = c.avatarError
-        ? "HeyGen no confirmó el vídeo de pago. Se preparó una animación sin marca. Comprueba el saldo y la plantilla."
-        : "";
+      ensure(!p.config.series || job.source !== "animation" || !!c.narration, "Falta verificar la locución.");
+      const draft = c.narration === "draft";
+      const error = draft
+        ? voiceDraft
+        : c.avatarError
+          ? "HeyGen no confirmó el vídeo de pago. Se preparó una animación sin marca. Comprueba el saldo y la plantilla."
+          : "";
       const done = await tx.trialJob.updateMany({
         where,
         data: {
@@ -178,7 +191,25 @@ export async function POST(req: Request) {
         where: { id: c.id, version: row.version },
         data: { version: { increment: 1 }, status: v.status, payload: JSON.stringify(v) },
       });
-      await tx.trialPilot.update({ where: { id: "main" }, data: { lastProblem: "" } });
+      if (
+        draft &&
+        JSON.parse(p.settings).voiceKey &&
+        !job.video &&
+        !job.error &&
+        job.retries === 1 &&
+        p.updatedAt > job.updatedAt
+      ) {
+        // Una clave conectada durante un montaje no debe dejarlo varado.
+        await tx.trialJob.update({
+          where: { trialId: c.id },
+          data: { phase: "queued", revision: { increment: 1 } },
+        });
+      }
+      const problem =
+        draft && JSON.parse(p.settings).voiceKey
+          ? "No se pudo completar la voz. Comprueba los permisos, el saldo y la recarga automática de HeyGen."
+          : "";
+      await tx.trialPilot.update({ where: { id: "main" }, data: { lastProblem: problem } });
       if (c.produced === "avatar" || c.avatarError) {
         await tx.trialPilot.update({ where: { id: "main" }, data: { avatarKey: null } });
         await notice(

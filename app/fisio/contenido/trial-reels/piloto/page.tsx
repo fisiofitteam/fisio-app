@@ -42,9 +42,12 @@ export default async function Page({ searchParams }: { searchParams: { week?: st
   return (
     <main className="min-w-0">
       <ContentNav active="trials" role={who.role} />
-      <Suspense fallback={null}>
-        <Preview />
-      </Suspense>
+      <details className="mb-3">
+        <summary className="cursor-pointer text-sm text-neutral-500">Ver muestra de dominadas</summary>
+        <Suspense fallback={null}>
+          <Preview />
+        </Suspense>
+      </details>
       <div className="mb-4" id="referencias">
         <TrialExamples />
       </div>

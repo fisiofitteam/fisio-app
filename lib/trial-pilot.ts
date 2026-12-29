@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { autoUrl, config, mondayAt, nextWeek, shift, slot, type Options } from "./trial-schedule";
+import { voiceDraft, autoUrl, config, mondayAt, nextWeek, shift, slot, type Options } from "./trial-schedule";
 import { localDay, madridMinute } from "./trial-reels";
 import { storeVariant, trialInput, unpack } from "./trial-store";
 import { planWeek } from "./trial-plan";
@@ -124,6 +124,7 @@ export async function prepareWeek(monday: string, now = new Date()) {
       week: monday,
       count: settings.count,
       topics: settings.topics,
+      series: settings.series && settings.mix[0] === 100,
       mix: settings.mix,
       minLeads: settings.minLeads,
       history: history.map(unpack),
@@ -227,6 +228,7 @@ export async function dashboard(requested?: string) {
   return {
     zappAt: zapp?.lastSuccessAt?.toISOString() ?? null,
     zappWarning: !!zapp?.lastError,
+    voiceConnected: !!JSON.parse(p.settings).voiceKey,
     avatarConnected: !!p.avatarKey,
     avatarTrial: p.avatarTrialId,
     enabled: p.config.enabled,
@@ -258,7 +260,10 @@ export async function changeSettings(settings: Options, version: number) {
     ensure(p.version === version);
     await tx.trialPilot.update({
       where: { id: "main" },
-      data: { settings: JSON.stringify(settings), version: { increment: 1 } },
+      data: {
+        settings: JSON.stringify({ ...settings, voiceKey: JSON.parse(p.settings).voiceKey }),
+        version: { increment: 1 },
+      },
     });
     if (!settings.enabled) {
       await tx.trialJob.updateMany({
@@ -273,5 +278,36 @@ export async function changeSettings(settings: Options, version: number) {
         },
       });
     }
+  });
+}
+
+// Solo se guarda el texto cifrado para el equipo de montaje. El dashboard nunca lo devuelve.
+export async function connectVoice(key: string | null, version: number) {
+  return prisma.$transaction(async (tx) => {
+    const p = await lockPilot(tx);
+    ensure(p.version === version && p.config.series, "Actualiza el piloto y comprueba la serie animada.");
+    await tx.trialPilot.update({
+      where: { id: "main" },
+      data: {
+        settings: JSON.stringify({ ...p.config, voiceKey: key || undefined }),
+        version: { increment: 1 },
+      },
+    });
+    if (!key) return 0;
+    // Conserva los vídeos de revisión hasta que se entregue la versión con voz.
+    const queued = await tx.trialJob.updateMany({
+      where: {
+        phase: { in: ["ready", "failed"] },
+        error: voiceDraft,
+        source: "animation",
+        approvedAt: null,
+        approvedBy: null,
+        due: { gt: new Date() },
+        media: null,
+        container: null,
+      },
+      data: { phase: "queued", retries: 0, lease: null, revision: { increment: 1 } },
+    });
+    return queued.count;
   });
 }

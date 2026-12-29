@@ -1,3 +1,4 @@
+import { launchSeries, movementFor } from "../lib/trial-series";
 import { trialExamples } from "../lib/trial-examples";
 import assert from "node:assert/strict";
 import { planWeek } from "../lib/trial-plan";
@@ -162,6 +163,28 @@ async function run() {
   assert.ok(!repeated.items.some((t) => t.value.repeat));
   const next = await test({ week: "2027-01-11" });
   assert.notDeepEqual(next.items, first.items);
+  const launch = launchSeries();
+  assert.equal(launch.length, 10);
+  assert.equal(new Set(launch.map((e) => e.value.hook)).size, 10);
+  assert.equal(launch[0].value.hook, kipping);
+  const known = new Set<string>();
+  const seriesHistory: Trial[] = [];
+  for (let n = 0; n < 12; n++) {
+    const week = new Date(Date.parse(base.week) + 604800000 * n).toISOString().slice(0, 10);
+    const plan = await test({ week, mix: [100, 0, 0, 0], series: true, history: seriesHistory });
+    assert.equal(new Set(plan.items.map((e) => movementFor(e.value.theme))).size, 5);
+    for (const [k, item] of plan.items.entries()) {
+      const v = item.value;
+      assert.ok(movementFor(v.theme));
+      assert.ok(!known.has(v.hook));
+      assert.equal(item.source, "animation");
+      assert.equal(v.cta, defaultCTA);
+      assert.equal(v.body, plan.items[k - (k % 2)].value.body);
+      known.add(v.hook);
+      seriesHistory.push({ ...winner, ...v, id: week + "-" + k, planned: week });
+    }
+  }
+  console.log("Serie animada · 120 propuestas comprobadas.");
   const archive: Trial[] = [];
   const hooks = new Set<string>();
   for (let i = 0; i < 52; i++) {

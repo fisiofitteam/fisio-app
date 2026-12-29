@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fromMadrid, localDay, madridMinute } from "./trial-reels";
+export const voiceDraft = "Borrador visual · Falta completar la locución de Ales.";
 export const sources = ["animation", "clip", "avatar", "camera"] as const;
 export const sourceLabels: Record<string, string> = {
   animation: "Animación",
@@ -10,6 +11,7 @@ export const sourceLabels: Record<string, string> = {
 const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 export const options = z.object({
   enabled: z.boolean(),
+  series: z.boolean().optional(),
   count: z.number().int().min(1).max(14),
   topics: z.array(z.string().trim().min(2).max(48)).min(1).max(6),
   mix: z
