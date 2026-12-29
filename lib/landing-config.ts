@@ -34,6 +34,16 @@ export async function getContractLandingCopy(): Promise<ContractLandingCopy> {
 export async function getAgendaLandingCopy(): Promise<AgendaLandingCopy> {
   return normalizeAgendaCopy(await readContent("agenda"));
 }
+// Share only the public photo and credentials with the RECUPERA landing.
+export async function getAgendaTeam() {
+  try {
+    const { groupImageUrl, stats } = await getAgendaLandingCopy();
+    return { groupImageUrl, stats };
+  } catch {
+    // An unavailable agenda must never block registration.
+    return null;
+  }
+}
 export async function getAgendaGraciasCopy(): Promise<AgendaGraciasCopy> {
   return normalizeAgendaGraciasCopy(await readContent("agenda_gracias"));
 }

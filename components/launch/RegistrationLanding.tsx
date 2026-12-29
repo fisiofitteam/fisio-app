@@ -14,6 +14,7 @@ import {
   Target,
   CheckCircle2,
 } from "lucide-react";
+import type { AgendaLandingCopy } from "@/lib/landing-content";
 import teamLogo from "@/public/brand/fisiofitteam.png";
 import {
   AUDIENCE_END,
@@ -211,12 +212,65 @@ function Confirmation({
   );
 }
 
+type TeamInfo = Pick<AgendaLandingCopy, "groupImageUrl" | "stats">;
+
+function Team({ groupImageUrl, stats }: TeamInfo) {
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const showPhoto = groupImageUrl && !photoFailed;
+  return (
+    <section
+      className={`rr-wrap rr-section rr-team${showPhoto ? "" : " rr-team-text"}`}
+      aria-labelledby="equipo"
+    >
+      <h2 id="equipo">
+        Somos <em>FisioFit Team.</em>
+      </h2>
+      {showPhoto && (
+        <Image
+          className="rr-team-photo"
+          src={groupImageUrl}
+          alt="El equipo de FisioFit Team en el box"
+          width={1672}
+          height={941}
+          sizes="(max-width: 760px) 90vw, (max-width: 1280px) 45vw, 580px"
+          unoptimized={!groupImageUrl.includes(".public.blob.vercel-storage.com/")}
+          onError={() => setPhotoFailed(true)}
+        />
+      )}
+      <div className="rr-team-copy">
+        <p>
+          Entrenamos en el box y somos fisios especializados en CrossFit.
+          Cuando nos dices “quiero volver a hacer dominadas”, lo primero
+          que te preguntamos es…
+        </p>
+        <p>
+          <strong>
+            ¿Una estricta o diez seguidas con kipping en la última ronda del
+            WOD?
+          </strong>{" "}
+          Porque la vuelta no se prepara igual.
+        </p>
+        <ul className="rr-stats">
+          {stats.map(({ value, label }, i) => (
+            <li key={i}>
+              <strong>{value}</strong>
+              {label}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 export function RegistrationLanding({
   initial,
+  team,
   markSeen = false,
   preview = false,
 }: {
   initial: RegistrationState;
+  team: TeamInfo | null;
   markSeen?: boolean;
   preview?: boolean;
 }) {
@@ -384,44 +438,53 @@ export function RegistrationLanding({
                 {open && cta}
               </div>
             </section>
-            <section className="rr-wrap">
-              <div className="rr-live">
+            <section className="rr-wrap rr-live" id="clase">
+              <div className="rr-live-copy">
+                <h2>
+                  Vamos a coger el snatch <em>y a desmontarlo.</em>
+                </h2>
+                <p>
+                  Imagina que quieres volver a hacer squat snatch. ¿Qué pasa si
+                  recibes la barra más arriba? ¿Y si puedes hacer una repetición,
+                  pero en la tercera ronda el hombro te pasa factura?
+                </p>
+                <p>
+                  En la clase en directo te enseñaré a ajustar el peso, el
+                  recorrido y las repeticiones, y a aplicar ese mismo criterio
+                  al movimiento que tú hayas elegido.
+                </p>
+              </div>
+              <figure className="rr-presenter">
+                <Image
+                  src="/brand/ales-faus.webp"
+                  alt="Ales Faus"
+                  width={2048}
+                  height={2048}
+                  unoptimized
+                />
+                <figcaption>
+                  <strong>Ales Faus</strong>
+                  Fisioterapeuta y fundador de FisioFit Team
+                </figcaption>
+              </figure>
+              <div className="rr-live-info">
                 <div>
-                  <h2>
-                    Vamos a coger el snatch <em>y a desmontarlo.</em>
-                  </h2>
-                  <p>
-                    Imagina que tu objetivo es hacer squat snatch en un WOD.
-                    ¿Qué cambia si recibes la barra más arriba? ¿Y si puedes
-                    hacer una repetición, pero en la tercera ronda el hombro te
-                    pasa factura?
-                  </p>
-                  <p>
-                    En la clase en directo del jueves 14 de enero verás cómo
-                    ajustar el peso, el recorrido y las repeticiones en el
-                    snatch y cómo aplicar ese mismo criterio al movimiento que
-                    tú hayas elegido.
-                  </p>
-                  <p className="rr-byline">
-                    <strong>Ales Faus</strong> · Fisioterapeuta y fundador de
-                    FisioFit Team
-                  </p>
+                  <Video size={24} aria-hidden />
+                  <time dateTime="2027-01-14T19:30:00+01:00">
+                    Jueves 14 de enero · 19:30 h
+                  </time>
+                  <small>Hora peninsular española · Hasta 90 minutos</small>
                 </div>
-                <div className="rr-live-side">
-                  <Video size={28} aria-hidden />
-                  <strong>19:30 h</strong>
-                  <span>Hora peninsular española</span>
-                  <small>Jueves 14 de enero · Hasta 90 minutos</small>
-                  {open ? (
-                    cta
-                  ) : (
-                    <a href="#inscripcion" className="rr-plain">
-                      Ver inscripción <ArrowDown size={16} />
-                    </a>
-                  )}
-                </div>
+                {open ? (
+                  cta
+                ) : (
+                  <a href="#inscripcion" className="rr-plain">
+                    Ver inscripción <ArrowDown size={16} />
+                  </a>
+                )}
               </div>
             </section>
+            {team && <Team {...team} />}
             <section className="rr-wrap rr-section rr-faq">
               <div>
                 <h2>

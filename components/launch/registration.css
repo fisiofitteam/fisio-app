@@ -158,7 +158,7 @@
 }
 .rr-date svg,
 .rr-strip svg,
-.rr-live-side > svg,
+.rr-live-info > div > svg,
 .rr-signup li svg,
 .rr-faq summary svg {
   flex: none;
@@ -390,15 +390,18 @@
 }
 
 .rr-live {
+  --inset: clamp(26px, 4vw, 56px);
   position: relative;
   isolation: isolate;
-  grid-template-columns: 1.55fr 1fr;
-  align-items: center;
-  padding: clamp(28px, 4vw, 58px);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas: "copy portrait" "info portrait";
+  gap: 0;
+  padding: 0;
   border: 1px solid #fcd34d54;
-  background: linear-gradient(115deg, #161510 18%, #241f11 90%);
+  background: linear-gradient(115deg, #161510 35%, #241f11 90%);
   border-radius: 24px;
   overflow: hidden;
+  scroll-margin-top: calc(96px + env(safe-area-inset-top));
 }
 .rr-live::before {
   content: "";
@@ -412,31 +415,128 @@
   );
   mask-image: linear-gradient(90deg, transparent 28%, #000);
 }
-.rr-live p.rr-byline {
-  font-size: 15px;
-  margin: 26px 0 0;
+.rr-live-copy {
+  grid-area: copy;
+  padding: var(--inset) 0 0 var(--inset);
 }
-.rr-live-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  border-left: 1px solid #fcd34d55;
-  padding-left: clamp(28px, 4vw, 56px);
-  gap: 4px;
+.rr-live-info {
+  grid-area: info;
+  padding: 10px 0 var(--inset) var(--inset);
 }
-.rr-live-side strong {
-  font-size: clamp(46px, 4.7vw, 68px);
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 1.08;
-  margin-top: 12px;
+.rr-live-info > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 14px;
+  margin-bottom: 20px;
 }
-.rr-live-side small {
-  color: #bfc0c3;
+.rr-live-info > div > svg {
+  grid-row: span 2;
+}
+.rr-live-info time {
+  font-size: clamp(19px, 1.8vw, 24px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.rr-live-info small {
+  color: #ceccc4;
   font-size: 14px;
 }
-.rr-live-side a {
-  margin-top: 22px;
+.rr-presenter {
+  grid-area: portrait;
+  align-self: stretch;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 53% 55%, #c08c32a6, transparent 67%);
+}
+.rr-presenter img {
+  position: absolute;
+  z-index: -1;
+  max-width: none;
+  width: auto;
+  height: 141%;
+  left: 50%;
+  top: -25%;
+  transform: translateX(-50%);
+}
+.rr-presenter figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 86px 14px 30px;
+  background: linear-gradient(transparent, #11100ef5 75%);
+  mask-image: linear-gradient(90deg, transparent, #000 14%);
+  text-align: center;
+  color: #f0ede7;
+  font-size: 15px;
+  text-wrap: balance;
+}
+.rr-presenter strong {
+  display: block;
+  font-size: clamp(29px, 2.8vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  margin-bottom: 4px;
+  color: var(--yellow);
+}
+.rr-team {
+  grid-template-columns: 1.1fr 1fr;
+  grid-template-areas: "photo title" "photo bio";
+  align-items: center;
+  gap: 0 6%;
+  border-bottom: 1px solid var(--reto-border);
+}
+.rr-team h2 {
+  grid-area: title;
+  align-self: end;
+  margin: 0 0 20px;
+  scroll-margin-top: calc(96px + env(safe-area-inset-top));
+}
+.rr-team-photo {
+  grid-area: photo;
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
+  border: 1px solid var(--reto-border);
+}
+.rr-team-copy {
+  grid-area: bio;
+  align-self: start;
+}
+.rr-team-copy p:first-child {
+  margin-top: 0;
+}
+.rr-team-text {
+  grid-template-areas: "title bio";
+}
+.rr-team-text h2 {
+  align-self: center;
+}
+.rr-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 8px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--rr-copy);
+  text-align: center;
+  text-wrap: balance;
+}
+.rr-stats li {
+  padding: 0 6px;
+}
+.rr-stats li + li {
+  border-left: 1px solid var(--reto-border);
+}
+.rr-stats strong {
+  display: block;
+  font-size: clamp(32px, 3vw, 42px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  color: var(--yellow);
+  margin-bottom: 5px;
 }
 .rr-faq details {
   border-block-start: 1px solid var(--reto-border);
@@ -581,12 +681,16 @@
     font-size: 14px;
     gap: 9px;
   }
-  .rr-section,
-  .rr-live {
-    gap: 5%;
+  .rr-section {
+    column-gap: 5%;
   }
-  .rr-live-side {
-    padding-left: 22px;
+  .rr-presenter img {
+    height: min(141%, 90vw);
+    top: auto;
+    bottom: -7%;
+  }
+  .rr-team-copy p {
+    font-size: 16px;
   }
   .rr-live .rr-cta {
     font-size: 15px;
@@ -724,21 +828,78 @@
     margin: 0;
   }
   .rr-live {
-    padding: 28px 21px;
-    gap: 25px;
+    --inset: 21px;
+    grid-template-areas: "copy" "portrait" "info";
+    gap: 0;
     border-radius: 17px;
   }
-  .rr-live-side {
-    padding: 24px 0 0;
-    border-left: 0;
-    border-top: 1px solid #fcd34d55;
+  .rr-live-copy {
+    padding: 28px var(--inset) 0;
   }
-  .rr-live-side > svg {
+  .rr-presenter {
+    height: clamp(188px, 53vw, 265px);
+    background: radial-gradient(ellipse at 78% 72%, #c08c327d, transparent 63%);
+  }
+  .rr-presenter img {
+    left: 75%;
+    height: 168%;
+    top: -33%;
+    bottom: auto;
+  }
+  .rr-presenter figcaption {
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 54%;
+    padding: 0 0 0 var(--inset);
+    text-align: left;
+    background: none;
+    mask-image: none;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .rr-presenter strong {
+    font-size: clamp(26px, 7.4vw, 35px);
+    margin-bottom: 7px;
+  }
+  .rr-live-info {
+    border-top: 1px solid #fcd34d38;
+    padding: var(--inset);
+    background: #11100d99;
+    text-align: center;
+  }
+  .rr-live-info > div {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .rr-live-info > div > svg {
     display: none;
   }
-  .rr-live-side strong {
+  .rr-live-info time {
+    font-size: clamp(17px, 5vw, 22px);
+  }
+  .rr-live-info small {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    text-wrap: balance;
+  }
+  .rr-team {
+    grid-template-areas: "title" "photo" "bio";
+    gap: 20px;
+  }
+  .rr-team-text {
+    grid-template-areas: "title" "bio";
+  }
+  .rr-team h2 {
     margin: 0;
-    font-size: 46px;
+  }
+  .rr-team-photo {
+    border-radius: 14px;
+  }
+  .rr-stats {
+    font-size: 13px;
   }
   .rr-faq {
     gap: 7px;

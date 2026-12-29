@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getAgendaTeam } from "@/lib/landing-config";
 import { RegistrationLanding } from "@/components/launch/RegistrationLanding";
 import { countLandingView } from "@/lib/launch/visits";
 import { getState } from "@/lib/launch/server";
@@ -39,9 +40,13 @@ export const metadata: Metadata = {
 export default async function RegistrationPage() {
   const { identity, enrolled, registrationOpen, whatsappUrl } =
     await getState();
-  const markSeen = await countLandingView(registrationOpen, enrolled);
+  const [markSeen, team] = await Promise.all([
+    countLandingView(registrationOpen, enrolled),
+    enrolled ? null : getAgendaTeam(),
+  ]);
   return (
     <RegistrationLanding
+      team={team}
       markSeen={markSeen}
       initial={{ identity, enrolled, registrationOpen, whatsappUrl }}
     />
