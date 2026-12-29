@@ -101,6 +101,9 @@ export async function POST(req: Request) {
         !(await prisma.trialReel.findUnique({ where: { id: value.originalId }, select: { id: true } })))
     )
       return fail("Elige otro reel como original.");
+    const job=await prisma.trialJob.findUnique({where:{trialId:p.id}})
+    if(job && job.phase!=="posted")return fail("Esta pieza forma parte del piloto automático. Edita el guion, el horario o la aprobación en el lote semanal.",409)
+    if(job&&(value.instagram!==prev.instagram||value.published!==prev.published))return fail("La publicación ya está vinculada al lote semanal.")
     const data = storeVariant(value);
     if (
       ((data.mediaKey !== current.mediaKey && current.mediaKey) || value.published !== prev.published) &&

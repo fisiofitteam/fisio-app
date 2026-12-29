@@ -563,6 +563,7 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
           <p className={muted}>Contenido de prueba para no seguidores · Separado de las métricas del feed</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {ceo&&<a href="/fisio/contenido/trial-reels/piloto" className={primary}><Sparkles size={16}/>Piloto automático</a>}
           {view !== "list" && (
             <button className={soft} onClick={() => leave("list")}>
               <ArrowLeft size={15} />
@@ -1194,7 +1195,7 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
                                 </button>
                               </div>
                               {stamp && base.m[k] === val && (
-                                <span className={muted}>Instagram · {niceDate(stamp, true)}</span>
+                                <span className={muted}>{["dms","qualified"].includes(k)?"Zapp":["calls","sales","booked"].includes(k)?"CRM":"Instagram"} · {niceDate(stamp, true)}</span>
                               )}
                             </div>
                           );
