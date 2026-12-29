@@ -1,3 +1,4 @@
+import { trialExamples } from "../lib/trial-examples";
 import assert from "node:assert/strict";
 import { planWeek } from "../lib/trial-plan";
 import { motionPlan } from "../lib/trial-motion";
@@ -29,7 +30,7 @@ const winner: Trial = {
   status: "Publicado",
   published: new Date(Date.now() - 192 * 3600000).toISOString(),
   hook: "¿Y al bajar de la dominada?",
-  body: "¿Puedes ver la bajada en el vídeo de tu última dominada?",
+  body: "En las dominadas sueltas te bajas de la barra. El enlace queda pendiente.",
   cta: "Envíame el reel y dime qué parte quieres comentar.",
   scenes: ["La vuelta después de la dominada"],
   notes: "NOTAS_PRIVADAS",
@@ -41,6 +42,13 @@ const winner: Trial = {
 
 async function run() {
   const first = await test();
+  assert.equal(trialExamples.length, 5);
+  assert.equal(new Set(trialExamples.flatMap((e) => e.hooks)).size, 10);
+  for (const entry of trialExamples) {
+    assert.ok(entry.hooks.every((h) => h.split(/\s+/).length <= 16));
+    assert.ok(entry.scenes.every((s) => s.length <= 180));
+    assert.ok(entry.ref.startsWith("https://www.instagram.com/reel/"));
+  }
   assert.equal(first.ideas, 30);
   assert.equal(first.usedAI, false);
   assert.equal(first.items.length, 10);
@@ -85,7 +93,21 @@ async function run() {
     { hook: "Así se ve el hombro al enlazar dominadas", reach: 42000, saves: 1450, shares: 520 },
   ];
   const inspired = await test({ topics: ["dominadas"], references });
-  assert.match(inspired.items[0].value.hook, /^Así se ve/);
+  const kipping = "¿Puedes hacer dominadas sueltas, pero cuando las enlazas te duele el hombro?";
+  assert.equal(focused.items[0].value.hook, kipping);
+  assert.equal(inspired.items[0].value.hook, kipping);
+  assert.match(inspired.items[1].value.hook, /Enlazas dos/);
+  const workedExample = [
+    "Hoy tocan diez. Si las haces de una en una, practicas cero enlaces.",
+    "De dos en dos, cinco.",
+    "¿Y si de momento tu hombro solo tolera uno? Pues dos seguidas y las otras ocho sueltas. Siguen siendo diez.",
+  ];
+  assert.deepEqual(inspired.items[0].value.scenes, workedExample);
+  const withoutCopy = await test({
+    topics: ["dominadas"],
+    references: [{ ...references[0], hook: kipping }],
+  });
+  assert.ok(withoutCopy.items.every((i) => i.value.hook !== kipping));
   assert.match(inspired.summary, /últimos seis meses/);
   assert.ok(
     inspired.items.every((i) => i.value.hook !== references[0].hook && i.caption.endsWith(defaultCTA)),
@@ -127,6 +149,10 @@ async function run() {
     { m: { qualified: 6, visits: 0 } },
     { m: { qualified: null, visits: 7 } },
     { body: "Escríbeme a ejemplo@example.invalid" },
+    { body: "Siempre me mandas la parte en la que pasas la barbilla." },
+    { body: "¿Cómo bajas? ¿En qué momento te molesta?" },
+    { body: "Una frase larga. ".repeat(16) },
+    { scenes: ["Cuando me pasas un vídeo, veo el final."] },
   ]) {
     const p = await test({ history: [{ ...winner, ...partial }] });
     assert.ok(!p.items.some((t) => t.value.originalId));
@@ -143,6 +169,13 @@ async function run() {
     const p = await test({ week, history: archive });
     for (const { value } of p.items) {
       assert.ok(!hooks.has(value.hook));
+      assert.ok(value.hook.split(/\s+/).length <= 16, value.hook);
+      assert.ok(value.body === workedExample.join(" ") || value.body.split(/\s+/).length <= 28, value.body);
+      for (const text of [value.hook, value.body, value.scenes.join(" ")]) {
+        assert.doesNotMatch(text, /v[ií]deo|grab[aá]|me (mandas|pasas|dices|cuentas)|ens[eé]ñame|descanso/i);
+        assert.ok((text.match(/\?/g)?.length ?? 0) <= 1, text);
+      }
+      assert.equal(value.cta, defaultCTA);
       hooks.add(value.hook);
       archive.push({
         ...winner,
@@ -186,12 +219,26 @@ async function run() {
       tema: string;
       ejemplo: string[];
     }[];
+    assert.match(payload.system, /28 palabras/);
     const pairs = briefs.map(({ index, tema, ejemplo }) => {
       const title = tema.split(" · ")[0];
       return {
         index,
         hooks: [title + " en el box. ¿Cuándo dudas?", title + " al empezar el WOD."],
-        scenes: mode === "unsafe" ? ["Un diagnóstico sin garantías", ...ejemplo.slice(1)] : ejemplo,
+        scenes:
+          mode === "unsafe"
+            ? ["Un diagnóstico sin garantías", ...ejemplo.slice(1)]
+            : mode === "video"
+              ? ["Cuando me mandas un vídeo", ...ejemplo.slice(1)]
+              : mode === "long"
+                ? [
+                    "Lo que te quiero decir es que ".repeat(3),
+                    "Lo que te pasa es normal, hay varios ejemplos.",
+                    "Una frase más.",
+                  ]
+                : mode === "questions"
+                  ? ["¿Qué te duele?", "¿Qué notas?", "¿Es aquí?"]
+                  : ejemplo,
       };
     });
     return Response.json({
@@ -203,7 +250,10 @@ async function run() {
   assert.equal(attempts, 2);
   assert.equal(ai.usedAI, true);
   assert.equal(ai.items[0].value.body, winner.body);
-  for (mode of ["bad", "failure", "over", "unsafe"]) {
+  const fixed = await test({ useAI: true, topics: ["dominadas"], references });
+  assert.equal(fixed.items[0].value.hook, kipping);
+  assert.equal(fixed.items[1].value.body, workedExample.join(" "));
+  for (mode of ["bad", "failure", "over", "unsafe", "video", "long", "questions"]) {
     attempts = 0;
     assert.deepEqual(await test({ useAI: true }), first);
     assert.equal(attempts, mode === "over" ? 1 : 2);

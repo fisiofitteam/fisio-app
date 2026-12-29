@@ -77,4 +77,24 @@ assert.throws(() =>
   readTrialIdeas(angles, JSON.stringify({ ideas: ideas.map((i) => ({ ...i, body: "Igual" })) })),
 );
 assert.throws(() => readTrialIdeas(angles, JSON.stringify({ ideas: ideas.slice(1) })));
+for (const unsuitable of [
+  "Cuando me pasas un vídeo",
+  "Me mandas tu serie.",
+  "Grábate de perfil.",
+  "Otra vez ".repeat(15).trim(),
+  "¿Subes? ¿Bajas?",
+]) {
+  assert.throws(() => readTrialIdeas(first, JSON.stringify({ ...base, hooks, body: unsuitable })));
+  assert.throws(() =>
+    readTrialIdeas(
+      angles,
+      JSON.stringify({ ideas: [{ ...ideas[0], scenes: [unsuitable] }, ...ideas.slice(1)] }),
+    ),
+  );
+  assert.throws(() =>
+    readTrialIdeas(current, JSON.stringify({ hooks: [{ ...oneHook[0], hook: unsuitable }] })),
+  );
+  const manual = { ...current, body: unsuitable, scenes: [unsuitable] };
+  assert.equal(readTrialIdeas(manual, JSON.stringify({ hooks: oneHook }))[0].body, unsuitable);
+}
 console.log("Trial Reels · validación, conservación de guion, diez ganchos y tres enfoques correctos.");

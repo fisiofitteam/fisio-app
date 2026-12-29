@@ -1,3 +1,4 @@
+import { trialExamples } from "./trial-examples";
 import type { TrialReference } from "./trial-references";
 import { availableClip } from "./trial-media";
 import Anthropic from "@anthropic-ai/sdk";
@@ -22,34 +23,40 @@ type Args = {
 type Item = { value: Variant; caption: string; reason: string; source: Source; score: number };
 type Plan = { items: Item[]; summary: string; ideas: number; usedAI: boolean };
 type Motif = "barra" | "pizarra" | "crono" | "texto";
+// El interés comercial sirve para ordenar. El guion se centra en una sola
+// creencia del atleta y en algo que pueda reconocer en su WOD.
+const beliefs = {
+  adaptar: "Una adaptación permite participar hoy. ¿Qué gesto queda pendiente?",
+  reposo: "Distingue estar bien en reposo de volver al gesto que molestaba.",
+  confianza: "Ponle nombre a una duda del box, sin atribuirla a un caso real.",
+  progresar: "Muestra un paso intermedio entre dejar el movimiento y hacer el WOD entero.",
+} as const;
 type Card = {
   zone: string;
   objection: string;
   theme: string;
   aliases: string;
-  moment: string;
+  belief: keyof typeof beliefs;
+  familiar: string;
+  goal: string;
   hooks: [string, string];
   scenes: [string, string, string];
   motif: Motif;
+  // La primera prueba de esta pareja conserva las palabras elegidas por Ales.
+  firstPair?: boolean;
 };
 
-// Fichas propias. Cada escena se puede leer por separado con el sonido desactivado.
 const cards: Card[] = [
   {
     zone: "hombro",
     objection: "miedo",
     theme: "Snatch · Recepción",
     aliases: "snatch|arrancada",
-    moment: "al recibir el snatch",
-    hooks: [
-      "La barra sube. ¿Te cuesta meterte debajo en el snatch?",
-      "¿Dónde aparece la duda del snatch, arriba o al recibir?",
-    ],
-    scenes: [
-      "Para el vídeo donde la barra deja de subir.",
-      "Avanza hasta que la recibes y fíjate en la pausa.",
-      "¿Ya dudabas al tirar o justo al entrar debajo?",
-    ],
+    belief: "confianza",
+    familiar: "hacer un power snatch",
+    goal: "recibir el snatch abajo",
+    hooks: trialExamples[3].hooks,
+    scenes: trialExamples[3].scenes,
     motif: "barra",
   },
   {
@@ -57,50 +64,43 @@ const cards: Card[] = [
     objection: "adaptar",
     theme: "Peso muerto · Segunda ronda",
     aliases: "peso muerto|deadlift",
-    moment: "al volver al peso muerto",
+    belief: "progresar",
+    familiar: "hacer peso muerto en fuerza",
+    goal: "repetir el peso muerto en cada ronda",
     hooks: [
-      "¿El peso muerto cambia al bajarte del remo?",
-      "Misma barra. ¿Por qué la segunda ronda se te hace tan distinta?",
+      "¿Te molesta la lumbar en el peso muerto solo cuando toca WOD?",
+      "La barra pesa menos en el WOD y la lumbar se queja más.",
     ],
     scenes: [
-      "En fuerza, entre dos series de peso muerto, descansas.",
-      "En el WOD, igual acabas de dejar el remo.",
-      "Cuando compares las dos series, incluye esos segundos de antes.",
+      "Cinco pesos muertos en fuerza.",
+      "Cinco por ronda durante seis rondas.",
+      "Ahí ya llevas treinta. También cuenta cuántas veces levantas la barra.",
     ],
     motif: "barra",
   },
   {
     zone: "hombro",
-    objection: "online",
+    objection: "adaptar",
     theme: "Dominadas · Enlace de kipping",
     aliases: "dominada|dominadas|kipping|pull up|pull ups",
-    moment: "al enlazar dominadas",
-    hooks: [
-      "Una dominada, de lujo. Enlazo dos y me pega un pinchazo en el hombro.",
-      "Así se ve el momento que te pierdes si solo grabas una dominada con kipping.",
-    ],
-    scenes: [
-      "En una dominada suelta pasas la barbilla y sueltas la barra.",
-      "Al enlazar dos te separas, bajas, pasas por debajo y vuelves a tirar.",
-      "Si tienes una serie grabada de perfil, ¿en qué momento notas el pinchazo?",
-    ],
+    belief: "adaptar",
+    familiar: "hacer una dominada suelta",
+    goal: "enlazar dos dominadas",
+    firstPair: true,
+    hooks: trialExamples[0].hooks,
+    scenes: trialExamples[0].scenes,
     motif: "texto",
   },
   {
     zone: "lumbar",
     objection: "tiempo",
-    theme: "Remo · El último minuto",
+    theme: "Remo · El primer metro con molestias",
     aliases: "remo|rowing|ergometro",
-    moment: "al terminar el remo",
-    hooks: [
-      "¿Tu lumbar se hace notar al final del remo?",
-      "¿Qué falta en un vídeo de tus primeras cinco paladas?",
-    ],
-    scenes: [
-      "Busca dos trozos cortos del mismo bloque de remo.",
-      "Uno cuando arrancas y otro del último minuto.",
-      "¿En cuál empiezas a pensar más en la espalda que en el ritmo?",
-    ],
+    belief: "progresar",
+    familiar: "remar en el calentamiento",
+    goal: "aguantar toda la serie de remo",
+    hooks: trialExamples[4].hooks,
+    scenes: trialExamples[4].scenes,
     motif: "crono",
   },
   {
@@ -108,32 +108,36 @@ const cards: Card[] = [
     objection: "confianza",
     theme: "Handstand · La salida",
     aliases: "handstand|pino|hspu",
-    moment: "al salir del pino",
+    belief: "confianza",
+    familiar: "aguantar el pino en la pared",
+    goal: "bajar del pino",
     hooks: [
       "¿Subes al pino pensando ya en cómo vas a bajar?",
-      "Aguantas en la pared. ¿Y cuando toca salir del pino?",
+      "Aguantas el pino. Lo que te da miedo es salir.",
     ],
     scenes: [
-      "En la pizarra solo pone aguantar el pino.",
-      "En el vídeo hay tres momentos. Entrada, apoyo y salida.",
-      "¿Cuál te quita las ganas de ponerte boca abajo?",
+      "Puedes pasar medio minuto boca abajo.",
+      "Y seguir sin fiarte del hombro al salir.",
+      "Igual te importa más bajar tranquilo que aguantar otro minuto.",
     ],
     motif: "pizarra",
   },
   {
     zone: "lumbar",
     objection: "recaida",
-    theme: "Kettlebell swing · El reinicio",
+    theme: "Kettlebell swing · La vuelta",
     aliases: "swing|kettlebell|pesa rusa",
-    moment: "al retomar el swing",
+    belief: "reposo",
+    familiar: "levantar la kettlebell",
+    goal: "encadenar swings",
     hooks: [
-      "¿Te lo piensas antes de volver a coger la kettlebell?",
-      "El swing que te preocupa, ¿es el primero después de parar?",
+      "¿Vuelve a dolerte la lumbar en cuanto vuelven los swings?",
+      "Quitas los swings y se calma la espalda. Vuelven a la pizarra y te preocupas.",
     ],
     scenes: [
-      "Separa el último swing de la serie y el primero tras descansar.",
-      "Entre los dos también dejas la pesa y la recoges.",
-      "¿En qué parte de esa secuencia te acuerdas de la lumbar?",
+      "Si llevas un mes sin tocar la kettlebell,",
+      "sabes cómo estás sin hacer swings.",
+      "Lo que falta por saber es cuántos toleras hoy.",
     ],
     motif: "crono",
   },
@@ -142,15 +146,17 @@ const cards: Card[] = [
     objection: "miedo",
     theme: "Cajón · Subir y bajar",
     aliases: "cajon|box jump",
-    moment: "al bajar del cajón",
+    belief: "confianza",
+    familiar: "saltar al cajón",
+    goal: "saltar desde el cajón al suelo",
     hooks: [
       "¿Saltas al cajón pensando en cómo vas a bajar?",
-      "La repetición cuenta arriba. ¿En qué momento dudas tú?",
+      "Subes al cajón de un salto. Para bajar, buscas un disco.",
     ],
     scenes: [
-      "Arriba del cajón el juez ya cuenta la repetición.",
-      "Para ti queda la bajada y preparar el siguiente salto.",
-      "Si ahí aparece la duda, incluye esa parte en el vídeo.",
+      "Imagina que subes al cajón más alto del box.",
+      "Pero en cuanto toca bajar, dudas.",
+      "Volver a fiarte de la rodilla al caer también cuenta.",
     ],
     motif: "texto",
   },
@@ -159,33 +165,30 @@ const cards: Card[] = [
     objection: "adaptar",
     theme: "Butterfly · El regreso",
     aliases: "butterfly|mariposa",
-    moment: "al encadenar butterfly",
+    belief: "adaptar",
+    familiar: "hacer dominadas estrictas",
+    goal: "enlazar varias butterfly",
     hooks: [
-      "¿Te quedas en una sola butterfly cuando querías enlazar varias?",
-      "¿Qué pasa después de la primera butterfly?",
+      "¿Haces dominadas estrictas porque las butterfly te molestan en el hombro?",
+      "Cada vez haces más estrictas. Las butterfly siguen fuera del WOD.",
     ],
     scenes: [
-      "Una repetición suelta termina en cuanto sueltas la barra.",
-      "Si quieres enlazarlas, queda la vuelta al siguiente balanceo.",
-      "Señala dónde se rompe el ritmo en tu vídeo.",
+      "En la estricta bajas y te quedas colgado.",
+      "En la butterfly ya estás entrando en la siguiente.",
+      "Ese cambio de dirección también forma parte de tu vuelta.",
     ],
     motif: "pizarra",
   },
   {
-    zone: "lumbar",
-    objection: "online",
-    theme: "Toes to bar · El balanceo",
+    zone: "hombro",
+    objection: "adaptar",
+    theme: "Toes to bar · Volver a la barra",
     aliases: "toes to bar|t2b|pies a barra",
-    moment: "al bajar de un toes to bar",
-    hooks: [
-      "¿Consigues tocar la barra y ahí se acabó la serie?",
-      "En tus toes to bar, ¿puedo ver también la bajada?",
-    ],
-    scenes: [
-      "Al recortar el vídeo solemos quedarnos con el toque de pies.",
-      "Déjame ver la bajada y el inicio del siguiente balanceo.",
-      "¿Ahí cambia algo en cómo notas la espalda?",
-    ],
+    belief: "adaptar",
+    familiar: "hacer sit-ups",
+    goal: "volver a los toes to bar",
+    hooks: trialExamples[1].hooks,
+    scenes: trialExamples[1].scenes,
     motif: "texto",
   },
   {
@@ -193,15 +196,17 @@ const cards: Card[] = [
     objection: "tiempo",
     theme: "Wall balls · La vuelta del balón",
     aliases: "wall ball|wallball|balon",
-    moment: "al recoger el balón del wall ball",
+    belief: "progresar",
+    familiar: "lanzar el balón a la diana",
+    goal: "recoger el balón en los wall balls",
     hooks: [
-      "El balón toca la diana. ¿Qué pasa cuando vuelve?",
-      "¿Piensas más en lanzar el wall ball o en recibirlo?",
+      "¿Te duele el hombro al recoger el balón en los wall balls?",
+      "Lanzar el balón va bien. El pinchazo llega cuando vuelve.",
     ],
     scenes: [
-      "Busca el instante en que el balón vuelve a tus manos.",
-      "Mira ese mismo momento en la última repetición de la serie.",
-      "¿Desde cuál empiezas a anticipar la recepción?",
+      "Imagina que dejas caer el balón al suelo en cada repetición.",
+      "Puedes acertar en la diana diez veces",
+      "sin haber practicado una sola recepción.",
     ],
     motif: "crono",
   },
@@ -210,15 +215,17 @@ const cards: Card[] = [
     objection: "confianza",
     theme: "Clean · Suelo y hang",
     aliases: "clean|cargada",
-    moment: "al despegar la barra del clean",
+    belief: "confianza",
+    familiar: "hacer hang clean",
+    goal: "hacer el clean desde el suelo",
     hooks: [
-      "¿El clean desde hang te da menos respeto que desde el suelo?",
-      "En el clean, ¿te frena despegar o recibir la barra?",
+      "¿Te da más respeto el clean desde el suelo que desde el hang?",
+      "En el hang clean te fías de la espalda. Desde el suelo dudas.",
     ],
     scenes: [
-      "En el hang clean empiezas con la barra ya en las manos.",
-      "Desde el suelo también tienes que despegarla.",
-      "¿En qué punto aparece la diferencia para ti?",
+      "En el hang clean empiezas con la barra en las manos.",
+      "Si el miedo aparece al despegarla del suelo,",
+      "ahí tienes un objetivo muy concreto para recuperar confianza.",
     ],
     motif: "barra",
   },
@@ -227,32 +234,36 @@ const cards: Card[] = [
     objection: "adaptar",
     theme: "Zancadas · El giro",
     aliases: "zancada|lunge",
-    moment: "al girar entre zancadas",
+    belief: "adaptar",
+    familiar: "hacer zancadas en línea recta",
+    goal: "girar entre zancadas",
     hooks: [
-      "¿Las zancadas van bien hasta que llegas a la pared?",
-      "¿En qué pierna apoyas al girar entre zancadas?",
+      "¿Te molesta la rodilla al girar entre zancadas?",
+      "Las zancadas van bien hasta que llegas al cono.",
     ],
     scenes: [
-      "En la ida las zancadas van en línea recta.",
-      "Al llegar al cono frenas, giras y vuelves a arrancar.",
-      "¿Qué parte te gustaría enseñarme en el vídeo?",
+      "En las zancadas en el sitio te ahorras el giro.",
+      "Para cruzar el box de ida y vuelta",
+      "también necesitas poder frenar y cambiar de dirección.",
     ],
     motif: "pizarra",
   },
   {
     zone: "hombro",
     objection: "precio",
-    theme: "Push press · Qué revisar",
+    theme: "Push press · Volver a la barra",
     aliases: "push press|press|overhead",
-    moment: "al terminar el push press",
+    belief: "progresar",
+    familiar: "hacer un push press",
+    goal: "encadenar varios push press",
     hooks: [
-      "¿Qué miraríamos en un vídeo de tu push press?",
-      "En tu push press, ¿qué ocurre al devolver la barra a los hombros?",
+      "¿Te duele el hombro al encadenar varios push press?",
+      "El primer push press va bien. A mitad de serie te molesta el hombro.",
     ],
     scenes: [
-      "Antes de elegir ayuda, pregunta qué van a mirar contigo.",
-      "En el push press podemos separar la subida, la pausa y la vuelta.",
-      "¿En cuál de las tres partes notas el cambio?",
+      "Igual el primer día te basta con levantar la barra.",
+      "En un WOD también vas a bajarla y volver a empujar.",
+      "¿Cuántas seguidas toleras hoy?",
     ],
     motif: "barra",
   },
@@ -260,34 +271,31 @@ const cards: Card[] = [
     zone: "lumbar",
     objection: "tiempo",
     theme: "Burpees · La transición",
-    aliases: "burpee",
-    moment: "al levantarte del burpee",
+    aliases: "burpee|burpees",
+    belief: "progresar",
+    familiar: "hacer burpees paso a paso",
+    goal: "levantarte de un salto en los burpees",
     hooks: [
-      "¿Lo que más te cuesta del burpee es volver a ponerte de pie?",
-      "¿Qué segundo de un burpee enseñarías si solo pudieras elegir uno?",
+      "¿Te molesta la espalda al levantarte del burpee de un salto?",
+      "Burpees paso a paso, bien. Juntas los pies de un salto y aparece el pinchazo.",
     ],
     scenes: [
-      "Separa la bajada, el apoyo en el suelo y la vuelta arriba.",
-      "Piensa en el primer burpee y en el último del mismo minuto.",
-      "¿Qué parte cambia más cuando vas con prisa?",
+      "Puedes acabar la ronda entrando con un pie y luego el otro.",
+      "Si quieres levantarte de un salto,",
+      "ese es el gesto que queda pendiente.",
     ],
     motif: "crono",
   },
   {
     zone: "hombro",
     objection: "recaida",
-    theme: "Fondos · Soltar las anillas",
+    theme: "Fondos · Volver a las anillas",
     aliases: "fondos|anillas|ring dip",
-    moment: "al salir de las anillas",
-    hooks: [
-      "¿Vuelves a los fondos pendiente de cómo vas a soltar las anillas?",
-      "¿Tus fondos terminan arriba o cuando tocas el suelo?",
-    ],
-    scenes: [
-      "La última repetición acaba con los brazos extendidos.",
-      "Para salir aún tienes que apoyar los pies y soltar las anillas.",
-      "Cuando cuentes qué te preocupa, incluye también esa salida.",
-    ],
+    belief: "reposo",
+    familiar: "hacer flexiones",
+    goal: "hacer fondos en anillas",
+    hooks: trialExamples[2].hooks,
+    scenes: trialExamples[2].scenes,
     motif: "texto",
   },
   {
@@ -295,15 +303,17 @@ const cards: Card[] = [
     objection: "precio",
     theme: "Sentadilla · El inicio de la serie",
     aliases: "sentadilla|squat",
-    moment: "al sacar la barra de la sentadilla",
+    belief: "progresar",
+    familiar: "hacer una sentadilla pesada",
+    goal: "encadenar sentadillas",
     hooks: [
-      "¿Qué incluye revisar una sentadilla de principio a fin?",
-      "¿La lumbar te preocupa antes de la primera sentadilla?",
+      "¿Te molesta la lumbar en las sentadillas del WOD, pero en fuerza vas bien?",
+      "Tu sentadilla más pesada va bien. Las de la última ronda te cuestan.",
     ],
     scenes: [
-      "Cuando preguntes por una revisión en vídeo, concreta qué quieres ver.",
-      "¿Incluye sacar la barra, dar los pasos y colocar los pies?",
-      "También ahí puede estar el momento que te interesa comentar.",
+      "Una sentadilla pesada te dice cuánto puedes levantar una vez.",
+      "Si tu objetivo son cinco rondas de diez,",
+      "también te interesa cuántas puedes repetir.",
     ],
     motif: "barra",
   },
@@ -312,15 +322,17 @@ const cards: Card[] = [
     objection: "confianza",
     theme: "Comba · Volver a empezar",
     aliases: "comba|dobles|double under",
-    moment: "al reiniciar los dobles de comba",
+    belief: "confianza",
+    familiar: "hacer saltos simples",
+    goal: "enlazar dobles de comba",
     hooks: [
-      "¿Los dobles te salen hasta que tropiezas con la comba?",
-      "¿Qué cambia en el primer salto después de fallar un doble?",
+      "¿Te da miedo volver a los dobles por el tobillo?",
+      "Ya saltas a la comba. En cuanto tocan dobles, dudas.",
     ],
     scenes: [
-      "En un vídeo de dobles seguidos todo parece ir a ritmo.",
-      "Busca dónde tropiezas y vuelves a preparar la comba.",
-      "¿Qué piensas justo antes de ese primer salto?",
+      "Puede que ya confíes en el tobillo para caminar.",
+      "Pero en el box quieres saltar, caer y volver a saltar.",
+      "Esa es la confianza que buscas.",
     ],
     motif: "crono",
   },
@@ -328,16 +340,18 @@ const cards: Card[] = [
     zone: "lumbar",
     objection: "miedo",
     theme: "Fran · Transición al thruster",
-    aliases: "fran|thruster",
-    moment: "al volver al thruster en Fran",
+    aliases: "fran|thruster|thrusters",
+    belief: "progresar",
+    familiar: "hacer thrusters en el calentamiento",
+    goal: "enlazar los thrusters de Fran",
     hooks: [
-      "En Fran, ¿cuál es el thruster que más te preocupa?",
-      "¿Qué ha pasado antes del primer thruster de la ronda de quince?",
+      "¿La lumbar te da guerra en los thrusters de Fran?",
+      "En el calentamiento, ni una molestia. En la ronda de quince ya piensas en la espalda.",
     ],
     scenes: [
-      "El primer thruster de Fran te pilla al empezar el WOD.",
-      "Al llegar a la ronda de quince vienes de las dominadas.",
-      "¿En qué vuelta a la barra cambia cómo notas la espalda?",
+      "Cuando empiezas la ronda de quince,",
+      "ya llevas veintiún thrusters y veintiuna dominadas.",
+      "Ese primer thruster es el número veintidós.",
     ],
     motif: "pizarra",
   },
@@ -395,6 +409,15 @@ const safe = (s: string) =>
     normal(s),
   ) && !/(https?:|@|www\.|\+\d|(?:\d[\s.-]?){7})/i.test(s);
 
+// La revisión humana sigue siendo el último filtro. Evitamos también rescatar
+// una conversación ficticia o un encargo de filmación de un guion anterior.
+const editorial = (s: string) =>
+  !/\b(?:videos?|grab\w*|film\w*|camara|mandame|pasame|enviame|cuentame|dime|ensen[a-z]*me|dejame ver|me (?:pasas|mandas|envias|cuentas|dices|ensenas)|nos (?:pasas|mandas|envias|cuentas|dices|ensenas)|sigueme|comenta|escribeme|privado|descansos?|descansar|descansas|en consulta|clientes?|testimonios?)\b/.test(
+    normal(s),
+  );
+const brief = (text: string, limit: number) =>
+  text.trim().split(/\s+/).length <= limit && (text.match(/\?/g)?.length ?? 0) <= 1 && editorial(text);
+
 function controls(history: Trial[], proven: Trial[]) {
   const repeated = new Set(
     history.filter((t) => t.repeat && t.status !== "Archivado").map((t) => t.originalId),
@@ -408,6 +431,9 @@ function controls(history: Trial[], proven: Trial[]) {
       !t.body.trim() ||
       !t.hook.trim() ||
       t.body.length > 1400 ||
+      !brief(t.body, 40) ||
+      !brief(t.scenes.join(" "), 40) ||
+      !editorial(t.theme) ||
       // Solo reutilizamos el desarrollo. Los dos ganchos llevan el cierre fijo del piloto.
       !safe([t.theme, t.body, ...t.scenes].join(" "))
     )
@@ -426,10 +452,12 @@ function controls(history: Trial[], proven: Trial[]) {
           zone: ["hombro", "lumbar", "rodilla", "tobillo"].find((z) => mentions(topic, z)) ?? "otros",
           objection: "historial",
           aliases: topic,
-          moment: "en el WOD",
+          belief: "progresar",
+          familiar: "volver al box",
+          goal: "volver a tu ritmo en el WOD",
           motif: "texto",
           scenes: ["", "", ""],
-          hooks: ["¿Qué instante te gustaría revisar?", "Hay un momento del vídeo que merece una pausa."],
+          hooks: ["¿Qué te falta para volver a tu ritmo?", "Volver al box es el primer paso."],
         },
         t,
       );
@@ -442,8 +470,8 @@ function controls(history: Trial[], proven: Trial[]) {
 // Del histórico solo salen patrones cerrados. No se envían a la IA textos
 // originales, métricas individuales, nombres ni identificadores.
 const patterns = {
-  visual: "Empieza enseñando el movimiento y señala el instante que se suele pasar por alto.",
-  contrast: "Abre con dos frases cortas de un atleta que contrasta lo que tolera y lo que le molesta.",
+  visual: "Señala un contraste que se vea en el gesto desde el primer segundo.",
+  contrast: "Contrasta en segunda persona lo que sale bien con lo que molesta, sin diálogo.",
   specific: "Sitúa al atleta en una fase exacta del gesto y nombra la sensación que reconoce.",
   question: "Pregunta por una situación concreta que ocurra durante la serie.",
 } as const;
@@ -544,64 +572,95 @@ function rank(args: Args, weekIndex: number) {
   return { pool, formats, minimum };
 }
 type Picked = ReturnType<typeof rank>["pool"][number];
-const localOpeners = [
-  "¿Dónde aparece la duda *?",
-  "Si te graban *, que se vea también lo que pasa después.",
-  "¿Qué cambia * en la última ronda?",
-  "Un segundo del vídeo que me interesa ver *.",
-  "¿En qué piensas justo *?",
-  "Lo que pasa * también cuenta, aunque no salga en la pizarra.",
-  "¿Qué te preocupa *? ¿Lo de antes o lo de después?",
-  "Cuando te grabes *, deja unos segundos de margen.",
-  "¿Qué te gustaría aclarar *?",
-  "La primera y la última repetición. Mira qué pasa *.",
-  "¿Qué parte te da más respeto *?",
-  "Si aparece la duda *, dime en qué ronda estás.",
-  "¿Notas lo mismo * al principio y al final del WOD?",
-  "Pausa el vídeo *. ¿Qué acaba de pasar?",
-  "¿Desde qué repetición vas pendiente de lo que pasa *?",
-  "Hay un instante * que se pierde si recortas el vídeo.",
-  "¿Qué segundo señalarías *?",
-  "Volver al WOD también es recuperar confianza *.",
-  "¿Cuándo fue la última vez que dudaste *?",
-  "Para un segundo el vídeo *. ¿Qué ha cambiado?",
-];
+// Cuando se agotan las frases de autor, cambiar la pregunta o el contraste
+// sobre el gesto de la propia ficha. Cada entrada funciona por sí sola.
+function localOpeners({ familiar, goal, zone }: Card) {
+  const part =
+    zone === "lumbar"
+      ? "la espalda"
+      : zone === "rodilla"
+        ? "la rodilla"
+        : zone === "otros"
+          ? "el dolor"
+          : "el " + zone;
+  const start = (s: string) => s[0].toUpperCase() + s.slice(1);
+  return [
+    `¿Qué te frena a la hora de ${goal}?`,
+    `Ya puedes ${familiar}. Ahora quieres ${goal}.`,
+    `¿Te molesta ${part} al ${goal}?`,
+    `Una cosa es ${familiar}. Otra es ${goal}.`,
+    `¿Te fías ${part.startsWith("el ") ? "del " + part.slice(3) : "de " + part} para ${goal}?`,
+    `A ti lo que te importa es ${goal}.`,
+    `¿Te lo piensas dos veces antes de ${goal}?`,
+    `${start(familiar)} te sale. Lo que te cuesta es ${goal}.`,
+    `¿Te sigue dando respeto ${goal}?`,
+    `Hay un paso entre ${familiar} y ${goal}.`,
+    `¿Te ves capaz de ${goal} en la última ronda?`,
+    `Hoy puedes ${familiar}. Tu objetivo es ${goal}.`,
+    `¿Vas pendiente de ${part} cada vez que intentas ${goal}?`,
+    `Ya has vuelto al box y sigues sin atreverte a ${goal}.`,
+    `¿Te resulta más fácil ${familiar} que ${goal}?`,
+    `${start(goal)} es lo que más echas de menos del box.`,
+    `¿Te preocupa que vuelva el dolor al ${goal}?`,
+    `En el box sigues entrenando. Te queda ${goal}.`,
+    `¿Puedes ${familiar} pero te cuesta ${goal}?`,
+    `Te toca ${goal} y ya estás pensando en ${part}.`,
+    `¿Qué te cuesta más, ${familiar} o ${goal}?`,
+    `En el calentamiento ya estás pensando en ${goal}.`,
+    `¿Sigues evitando ${goal} por miedo a que te duela?`,
+    `${start(familiar)} ya te sale. ¿Y ${goal}?`,
+    `¿Hace cuánto que no te atreves a ${goal}?`,
+    `Empieza el WOD y lo único que te preocupa es ${goal}.`,
+    `¿Te cuesta ${goal} cuando ya estás cansado?`,
+    `De ${familiar} a ${goal} hay diferencia.`,
+    `¿Sigues pensando en ${part} antes de ${goal}?`,
+    `Tú quieres ${goal} con la misma confianza de antes.`,
+    `¿Cómo sabes si ya puedes ${goal}?`,
+    `Te sale ${familiar}, pero dudas al ${goal}.`,
+    `¿Puedes ${goal} sin pensar todo el rato en ${part}?`,
+    `Hay días en los que hasta pensar en ${goal} te da respeto.`,
+    `¿Lo que te frena en el WOD es ${goal}?`,
+    `Poder ${familiar} es un avance. Aún quieres ${goal}.`,
+    `¿Ya puedes ${familiar} y te falta ${goal}?`,
+    `En cuanto toca ${goal}, vuelves a dudar.`,
+    `¿Te da más miedo ${goal} que ${familiar}?`,
+    `Lo que te impone del WOD es ${goal}.`,
+    `¿Te frena el dolor al ${goal}?`,
+    `Vas bien hasta que toca ${goal}.`,
+    `¿Evitas ${goal} incluso los días que vas bien?`,
+    `El WOD cambia para ti en cuanto toca ${goal}.`,
+  ];
+}
 
 function localPair(o: Picked, weekIndex: number, used: Set<string>) {
   const pair: string[] = [];
   const offer = (text: string) => {
     const key = normal(text);
-    if (pair.length < 2 && !used.has(key)) {
+    if (pair.length < 2 && !used.has(key) && brief(text, 16)) {
       used.add(key);
       pair.push(text);
     }
   };
   if (!o.winner) {
-    // Mismo desarrollo en A y B. Priorizar una frase escrita a medida si ya
-    // utiliza el recurso del histórico, en vez de añadirle un prefijo.
-    for (const style of o.styles) {
-      const own = o.card.hooks.find((h) => patternOf(h) === style);
-      if (own) offer(own);
-      else if (style === "visual")
-        offer("Mira lo que pasa " + o.card.moment + ". ¿En qué momento lo notas tú?");
-      else if (style === "question") offer("¿Qué notas " + o.card.moment + " cuando llevas varias rondas?");
+    if (!o.card.firstPair) {
+      for (const style of o.styles) {
+        const own = o.card.hooks.find((h) => patternOf(h) === style);
+        if (own) offer(own);
+      }
     }
     o.card.hooks.forEach(offer);
-  } else if (o.card.objection === "historial") o.card.hooks.forEach((h) => offer(o.card.theme + " · " + h));
-  const offset = ((weekIndex + o.index) * 2) % localOpeners.length;
-  for (let i = 0; pair.length < 2 && i < localOpeners.length; i++)
-    offer(localOpeners[(offset + i) % localOpeners.length].replace("*", o.card.moment));
-  // Si el archivo ya incluye todas las aperturas anteriores, combinar dos
-  // preguntas complementarias en vez de numerar o reciclar una ya publicada.
-  for (const first of localOpeners.filter((s) => s.startsWith("¿"))) {
-    if (pair.length === 2) break;
-    for (const end of [
-      "¿Al empezar o al acabar?",
-      "¿Cambia entre rondas?",
-      "¿Y si miras los segundos anteriores?",
-      "¿Qué se ve en tu vídeo?",
-    ])
-      offer(first.replace("*", o.card.moment) + " " + end);
+  } else if (o.card.objection === "historial") {
+    o.card.hooks.forEach((h) => offer(o.card.theme + " · " + h));
+  }
+  const openers = localOpeners(o.card);
+  const offset = ((weekIndex + o.index) * 2) % openers.length;
+  // Procurar un contraste entre A y B aunque una apertura ya esté publicada.
+  for (const alternate of [true, false]) {
+    for (let i = 0; pair.length < 2 && i < openers.length; i++) {
+      const phrase = openers[(offset + i) % openers.length];
+      if (alternate && pair.length && pair[0].includes("?") === phrase.includes("?")) continue;
+      offer(phrase);
+    }
   }
   return pair;
 }
@@ -618,22 +677,30 @@ const aiSchema = z.object({
       z.object({
         index: z.number().int(),
         hooks: z.array(z.string().trim().min(12).max(145)).length(2),
-        scenes: z.array(z.string().trim().min(12).max(110)).length(3),
+        scenes: z.array(z.string().trim().min(1).max(110)).length(3),
       }),
     )
     .max(15),
 });
-const system = `Escribe Trial Reels para Ales de FisioFitCross en español de España, para quien entrena crosstraining y aún no conoce la cuenta. Cada ficha necesita DOS aperturas contrastadas de hasta 16 palabras y un único desarrollo que funcione con ambas. Si hay pautas de apertura, usa una para cada versión. Si no las hay, plantea una pregunta concreta y una observación que se entienda sola. Evita inventar horarios, descansos o pausas entre series y atribuir el dolor a una única causa. Conserva el nombre del movimiento en cada apertura. Las tres escenas juntas forman un guion hablado de 30 a 45 palabras, legible sin voz. Usa el gesto y el momento de la ficha y cambia el enfoque del texto de ejemplo. Escribe como en el box. Nunca des consejos clínicos, pautas de entrenamiento, cargas, diagnósticos, plazos ni promesas. No inventes casos, clientes ni testimonios. Sin nombres, enlaces, cifras, hashtags ni CTA. No escribas instrucciones técnicas de grabación. Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."],"scenes":["...","...","..."]}]} con los índices recibidos.`;
+const system = `Escribe Trial Reels para Ales de FisioFitCross. Habla de tú, en español de España, como en el box. Quien lo ve entrena crosstraining y aún no conoce a Ales.
+Una sola idea por ficha. Usa la creencia y el ejemplo. Abre con el movimiento y una situación concreta. Dos ganchos distintos de hasta 16 palabras. Uno pregunta por lo que duele o da miedo y otro muestra un contraste. Aprovecha las pautas de apertura si las hay.
+El desarrollo común cabe en 3 rótulos, hasta 28 palabras entre los tres. Un ejemplo que se entienda a la primera y una conclusión útil. Evita repetir el gancho, narrar el movimiento paso a paso o encadenar preguntas. Máximo una pregunta en el desarrollo. Puedes resolverlo en menos palabras.
+El atleta no te ha contado nada. No inventes conversaciones, testimonios, clientes, descansos ni horarios. Sin vídeos, grabaciones ni instrucciones para grabarse. Evita dar consejos clínicos, causas únicas del dolor, plazos, cargas, pautas de entrenamiento, diagnósticos y promesas. Sin nombres, enlaces, cifras, hashtags ni CTA.
+Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."],"scenes":["...","...","..."]}]} con los índices recibidos.`;
 
-async function compose(pool: Picked[]) {
+function canRewrite(o: Picked, used: Set<string>) {
+  return !o.winner && (!o.card.firstPair || o.card.hooks.every((h) => used.has(normal(h))));
+}
+
+async function compose(pool: Picked[], used: Set<string>) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const briefs = pool
-    .filter((p) => !p.winner)
+    .filter((p) => canRewrite(p, used))
     .map(({ index, card, styles }) => ({
       index,
       tema: card.theme,
       ejemplo: card.scenes,
-      interes: card.objection,
+      creencia: beliefs[card.belief],
       aperturas: styles.map((s) => patterns[s]),
     }));
   if (!apiKey || !briefs.length) return [];
@@ -673,8 +740,7 @@ const defaultFormat: Record<Source, Format> = {
   camera: "A cámara",
 };
 const direction: Record<Source, string> = {
-  animation:
-    "Muestra el gesto desde el primer segundo. Anima cada fase del movimiento con el guion y cierra con la invitación a seguir la cuenta.",
+  animation: "Enseña el gesto al abrir. Ilustra el ejemplo del guion y termina invitando a seguir la cuenta.",
   clip: "Usa un plano propio del gesto y congela la imagen al cambiar de escena.",
   avatar: "Presenta el guion con el avatar autorizado. Deja libres los rótulos.",
   camera: "Cuenta la idea a cámara. Mantén el mismo encuadre y deja una pausa tras el gancho.",
@@ -689,14 +755,16 @@ export async function planWeek(args: Args): Promise<Plan> {
   const { pool, formats, minimum } = rank(args, weekIndex);
   const used = new Set([...args.history, ...(args.references ?? [])].map((t) => normal(t.hook)));
   const scripts = new Set<string>();
-  const generated = args.useAI ? await compose(pool) : [];
+  const generated = args.useAI ? await compose(pool, used) : [];
   const proposals = pool
     .map((o) => {
       const ai = generated.find((p) => p.index === o.index);
       const fresh =
         !!ai &&
-        !o.winner &&
-        ai.hooks.every((s) => !used.has(normal(s)) && related(o.card, normal(s))) &&
+        canRewrite(o, used) &&
+        ai.hooks.every((s) => brief(s, 16) && !used.has(normal(s)) && related(o.card, normal(s))) &&
+        brief(ai.scenes.join(" "), 28) &&
+        !ai.hooks.some((h) => normal(ai.scenes.join(" ")).includes(normal(h))) &&
         new Set(ai.hooks.map(normal)).size === 2 &&
         new Set(ai.scenes.map(normal)).size === 3 &&
         !scripts.has(normal(ai.scenes.join(" "))) &&
@@ -785,7 +853,14 @@ export async function planWeek(args: Args): Promise<Plan> {
         body,
         cta,
         scenes: p.scenes,
-        visual: direction[source] + "\nPlan: " + plan.join(", "),
+        visual:
+          ((source === "animation" &&
+            !winner &&
+            !p.fresh &&
+            trialExamples.find((e) => e.scenes === card.scenes)?.visual) ||
+            direction[source]) +
+          "\nPlan: " +
+          plan.join(", "),
         angle:
           (i === 0 ? "A" : "B") +
           " · " +
