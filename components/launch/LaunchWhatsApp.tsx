@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Pencil, Plus } from "lucide-react";
+import { Check, Copy, ExternalLink, Pencil, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { launchRequest } from "./request";
 import { WhatsAppEditor, messagesUrl } from "./WhatsAppEditor";
@@ -17,14 +17,17 @@ const secondary = "btn btn-ghost";
 function CopyButton({
   text,
   label,
+  groupUrl,
   compact = false,
 }: {
   text: string;
   label: string;
+  groupUrl?: string;
   compact?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
   const copied = status === "copied";
+  const action = groupUrl ? "Copiar y abrir grupo" : "Copiar";
 
   useEffect(() => {
     if (!copied) return;
@@ -38,6 +41,14 @@ function CopyButton({
       setStatus("copied");
     } catch {
       setStatus("manual");
+      return;
+    }
+    if (groupUrl) {
+      try {
+        window.open(groupUrl, "_blank", "noopener,noreferrer");
+      } catch {
+        // The text is still copied. The direct link remains available.
+      }
     }
   }
 
@@ -50,14 +61,16 @@ function CopyButton({
           (compact ? secondary : primary) +
           " inline-flex min-h-10 shrink-0 items-center justify-center gap-2"
         }
-        aria-label={copied ? "Copiado" : "Copiar " + label}
+        aria-label={
+          copied ? "Copiado" : action + (groupUrl ? " · " : " ") + label
+        }
       >
         {copied ? (
           <Check size={16} aria-hidden />
         ) : (
           <Copy size={16} aria-hidden />
         )}
-        <span aria-live="polite">{copied ? "Copiado" : "Copiar"}</span>
+        <span aria-live="polite">{copied ? "Copiado" : action}</span>
       </button>
       {status === "manual" && (
         <label className="basis-full text-sm font-normal">
@@ -77,7 +90,7 @@ function CopyButton({
   );
 }
 
-export function LaunchWhatsApp() {
+export function LaunchWhatsApp({ groupUrl }: { groupUrl?: string }) {
   const [filter, setFilter] = useState("all");
   const [overrides, setOverrides] = useState<Record<
     string,
@@ -151,13 +164,27 @@ export function LaunchWhatsApp() {
               manual.
             </p>
           </div>
-          <button
-            type="button"
-            className={primary + " inline-flex min-h-10 items-center gap-2"}
-            onClick={newMessage}
-          >
-            <Plus size={16} aria-hidden /> Nuevo mensaje
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {groupUrl && (
+              <a
+                href={groupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={
+                  secondary + " inline-flex min-h-10 items-center gap-2"
+                }
+              >
+                <ExternalLink size={16} aria-hidden /> Abrir grupo
+              </a>
+            )}
+            <button
+              type="button"
+              className={primary + " inline-flex min-h-10 items-center gap-2"}
+              onClick={newMessage}
+            >
+              <Plus size={16} aria-hidden /> Nuevo mensaje
+            </button>
+          </div>
         </div>
         <div
           className="mt-4 flex flex-wrap gap-2"
@@ -219,6 +246,7 @@ export function LaunchWhatsApp() {
                       key={overrides[id]?.revision}
                       text={text}
                       label={title}
+                      groupUrl={groupUrl}
                     />
                   </div>
                 </div>

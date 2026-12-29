@@ -35,7 +35,9 @@ const tabs = [
 ];
 export function LaunchAdmin({ initialView }: { initialView?: string }) {
   const [config, setConfig] = useState<LaunchConfig | null>(null);
-  const [publishedOpen, setPublishedOpen] = useState(false);
+  // The group must always come from the saved settings, never the editable draft.
+  const [published, setPublished] = useState<LaunchConfig | null>(null);
+  const publishedOpen = published?.registrationOpen;
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [tab, setTab] = useState(
     tabs.find((t) => t.id === initialView)?.label || "Métricas",
@@ -69,7 +71,7 @@ export function LaunchAdmin({ initialView }: { initialView?: string }) {
         );
         if (!current) return;
         setConfig((c) => c || data.config);
-        setPublishedOpen(data.config.registrationOpen);
+        setPublished(data.config);
         if (showParticipants) {
           setParticipants(data.participants);
           setTotal(data.total);
@@ -91,7 +93,7 @@ export function LaunchAdmin({ initialView }: { initialView?: string }) {
     try {
       const data = await launchRequest("/api/launch-admin", config, "PUT");
       setConfig(data.config);
-      setPublishedOpen(data.config.registrationOpen);
+      setPublished(data.config);
       setMessage("Configuración guardada.");
     } catch (e) {
       setError((e as Error).message);
@@ -198,7 +200,14 @@ export function LaunchAdmin({ initialView }: { initialView?: string }) {
           onClass={() => selectTab("Preparar la clase")}
         />
       )}
-      {tab === "WhatsApp" && <LaunchWhatsApp />}
+      {tab === "WhatsApp" &&
+        (published || error ? (
+          <LaunchWhatsApp
+            groupUrl={whatsAppInvite.safeParse(published?.whatsappUrl).data}
+          />
+        ) : (
+          <p role="status">Cargando mensajes de WhatsApp…</p>
+        ))}
       {tab === "Configuración" && (
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <form
