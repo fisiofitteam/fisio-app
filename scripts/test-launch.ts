@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { NextRequest } from "next/server";
 import { createHash, scryptSync } from "node:crypto";
+import { calendarDays } from "../components/launch/whatsappMessages";
 import {
   ACTIVITIES,
   type Answers,
@@ -193,7 +194,9 @@ db.landingConfig = {
       ? { content: JSON.stringify(config) }
       : (messageRows.get(where.id) ?? null),
   findMany: async ({ where }: any) =>
-    [...messageRows.values()].filter((row) => where.id.in.includes(row.id)),
+    [...messageRows.values()].filter((row) =>
+      row.id.startsWith(where.id.startsWith),
+    ),
   create: async ({ data }: any) => {
     assert(data.id.includes(":whatsapp:"));
     if (messageRows.has(data.id))
@@ -659,6 +662,14 @@ async function main() {
     options: ["Peso", "Recorrido", "Repeticiones", "Movimiento"],
   };
   const coach = { ...welcome, id: "coach", title: "Encuesta", poll };
+  const schedule = { date: "2027-01-15", time: "13:45" };
+  const custom = {
+    id: "custom-6ca26b74-c838-44e1-aa94-e73342beb1f3",
+    title: "Después de la clase",
+    text: "¿Qué os lleváis de la clase de ayer?",
+    revision: 0,
+    schedule,
+  };
   for (const invalid of [
     { ...welcome, id: "launch-recupera-2027" },
     { ...welcome, title: "" },
@@ -669,6 +680,17 @@ async function main() {
     { ...coach, poll: { ...poll, question: " " } },
     { ...coach, poll: { ...poll, options: poll.options.slice(1) } },
     { ...coach, poll: { ...poll, options: ["A", "B", "C", ""] } },
+    { ...coach, schedule: null },
+    { ...custom, id: "custom-invalid" },
+    { ...custom, poll },
+    { ...custom, schedule: undefined },
+    { ...custom, schedule: null },
+    { ...custom, schedule: { time: schedule.time } },
+    { ...custom, schedule: { date: schedule.date } },
+    { ...custom, schedule: { ...schedule, date: "2027-02-29" } },
+    { ...custom, schedule: { ...schedule, date: "2027-13-01" } },
+    { ...custom, schedule: { ...schedule, time: "24:00" } },
+    { ...custom, schedule: { ...schedule, time: "13:60" } },
   ])
     assert.equal((await putMessage(invalid)).status, 400);
   assert.deepEqual(await (await whatsapp.GET()).json(), { overrides: {} });
@@ -702,10 +724,78 @@ async function main() {
     overrides: { welcome: winner, coach: savedPoll },
   });
   assert.equal(messageRows.size, 2);
+  // A new message can coexist with older edits that have no schedule.
+  const creates = await Promise.all([putMessage(custom), putMessage(custom)]);
+  assert.equal(creates.filter((r) => r.ok).length, 1);
+  assert.equal(creates.find((r) => !r.ok)!.status, 409);
+  const created = (await creates.find((r) => r.ok)!.json()).message;
+  assert.deepEqual(created, {
+    title: custom.title,
+    text: custom.text,
+    revision: 1,
+    schedule,
+  });
+  assert.deepEqual(await (await whatsapp.GET()).json(), {
+    overrides: { welcome: winner, coach: savedPoll, [custom.id]: created },
+  });
+  const pinned = { ...winner, schedule: null };
+  const scheduledPoll = { ...savedPoll, schedule };
+  const moved = {
+    ...created,
+    text: "¿Qué habéis podido aplicar ya en el box?",
+    schedule: { date: "2027-01-16", time: "09:30" },
+  };
+  const rescheduled = await Promise.all([
+    putMessage({ id: "welcome", ...pinned }),
+    putMessage({ id: "coach", ...scheduledPoll }),
+    putMessage({ id: custom.id, ...moved }),
+  ]);
+  assert(rescheduled.every((r) => r.ok));
+  assert.equal((await putMessage({ id: custom.id, ...created })).status, 409);
+  assert.deepEqual(await (await whatsapp.GET()).json(), {
+    overrides: {
+      welcome: { ...pinned, revision: 3 },
+      coach: { ...scheduledPoll, revision: 2 },
+      [custom.id]: { ...moved, revision: 2 },
+    },
+  });
+  assert.equal(messageRows.size, 3);
+  // The calendar follows the new dates and retains the template time on old edits.
+  const calendar = calendarDays({
+    welcome: pinned,
+    coach: scheduledPoll,
+    "starting-point": first,
+    [custom.id]: {
+      ...created,
+      schedule: { date: "2027-01-14", time: "15:30" },
+    },
+  });
+  assert.deepEqual(
+    calendar.map((d) => d.key),
+    [
+      "welcome",
+      "2027-01-10",
+      "2027-01-11",
+      "2027-01-12",
+      "2027-01-13",
+      "2027-01-14",
+      "2027-01-15",
+    ],
+  );
+  assert.equal(calendar[2].messages[0].schedule?.time, "08:30");
+  assert.equal(calendar[2].messages[0].text, first.text);
+  assert.deepEqual(
+    calendar[5].messages.map((m) => m.id),
+    ["class-preview", custom.id, "summary", "live"],
+  );
+  assert.deepEqual(calendar[6].messages[0].poll, poll);
+  const legacyEdit = await putMessage({ ...coach, revision: 2 });
+  assert.deepEqual((await legacyEdit.json()).message.schedule, schedule);
   const publicState = await (await session.GET()).json();
   assert.equal(publicState.whatsappUrl, invitation);
   assert(!JSON.stringify(publicState).includes(winner.text));
   assert(!JSON.stringify(publicState).includes(poll.question));
+  assert(!JSON.stringify(publicState).includes(moved.text));
   const subset = await (
     await admin.GET(req("/api/launch-admin?config=1", undefined, "GET"))
   ).json();

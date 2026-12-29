@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Copy, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Copy, Pencil, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { launchRequest } from "./request";
 import { WhatsAppEditor, messagesUrl } from "./WhatsAppEditor";
 import {
-  messageDays,
+  calendarDays,
+  welcomeKey,
   type SavedMessage,
   type ScheduledMessage,
 } from "./whatsappMessages";
@@ -77,18 +78,20 @@ function CopyButton({
 }
 
 export function LaunchWhatsApp() {
-  const [filter, setFilter] = useState("Todos");
+  const [filter, setFilter] = useState("all");
   const [overrides, setOverrides] = useState<Record<
     string,
     SavedMessage
   > | null>(null);
-  const [editing, setEditing] = useState<{
-    day: string;
-    template: ScheduledMessage;
-  } | null>(null);
+  const [editing, setEditing] = useState<ScheduledMessage | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const [savedId, setSavedId] = useState("");
+  const savedCard = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    savedCard.current?.scrollIntoView({ block: "nearest" });
+  }, [savedId]);
 
   useEffect(() => {
     let active = true;
@@ -120,122 +123,153 @@ export function LaunchWhatsApp() {
     );
   if (!overrides) return <p role="status">Cargando mensajes de WhatsApp…</p>;
 
+  const days = calendarDays(overrides);
+  const selected = days.find(({ key }) => key === filter);
+  const filters = [{ key: "all", label: "Todos" }, ...days];
+
+  function newMessage() {
+    setSavedId("");
+    setEditing({
+      id: "custom-" + crypto.randomUUID(),
+      title: "",
+      text: "",
+      schedule: {
+        date: selected && selected.key !== welcomeKey ? selected.key : "",
+        time: "",
+      },
+    });
+  }
+
   return (
     <section className="min-w-0 space-y-6" aria-label="Mensajes de WhatsApp">
       <div>
-        <h2 className="text-lg font-semibold">Mensajes de WhatsApp</h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Enero de 2027 · Hora peninsular española. Copia cada mensaje y pégalo
-          en el grupo. El envío es manual.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Mensajes de WhatsApp</h2>
+            <p className="mt-1 text-sm text-neutral-600">
+              RECUPERA · Enero de 2027 · Hora peninsular española. El envío es
+              manual.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={primary + " inline-flex min-h-10 items-center gap-2"}
+            onClick={newMessage}
+          >
+            <Plus size={16} aria-hidden /> Nuevo mensaje
+          </button>
+        </div>
         <div
           className="mt-4 flex flex-wrap gap-2"
           role="group"
           aria-label="Filtrar por día"
         >
-          {["Todos", ...messageDays.map((day) => day.label)].map((label) => (
+          {filters.map(({ key, label }) => (
             <button
-              key={label}
+              key={key}
               type="button"
-              aria-pressed={filter === label}
-              onClick={() => setFilter(label)}
-              className={(filter === label ? primary : secondary) + " px-3"}
+              aria-pressed={key === (selected?.key ?? "all")}
+              onClick={() => setFilter(key)}
+              className={
+                (key === (selected?.key ?? "all") ? primary : secondary) +
+                " px-3"
+              }
             >
               {label}
             </button>
           ))}
         </div>
       </div>
-      {messageDays
-        .filter(({ label }) => filter === "Todos" || label === filter)
-        .map(({ day, messages }) => (
-          <section key={day} className="min-w-0 space-y-3">
-            <h3 className="font-semibold">{day}</h3>
-            {messages.map((template) => {
-              const { id, time } = template;
-              const { title, text, poll } = overrides[id] ?? template;
-              return (
-                <article key={id} className="card min-w-0 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h4 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">
-                      <span className="rounded-md bg-neutral-100 px-2 py-1 text-sm tabular-nums">
-                        {time}
+      {(selected ? [selected] : days).map(({ key, day, messages }) => (
+        <section key={key} className="min-w-0 space-y-3">
+          <h3 className="font-semibold">{day}</h3>
+          {messages.map((message) => {
+            const { id, schedule, title, text, poll } = message;
+            return (
+              <article
+                key={id}
+                ref={savedId === id ? savedCard : null}
+                className="card min-w-0 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h4 className="flex min-w-0 flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">
+                    <span className="rounded-md bg-neutral-100 px-2 py-1 text-sm tabular-nums">
+                      {schedule?.time ?? "Para fijar"}
+                    </span>
+                    {title}
+                  </h4>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {savedId === id && (
+                      <span className="pill-ok" role="status">
+                        Guardado
                       </span>
-                      {title}
-                    </h4>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      {savedId === id && (
-                        <span className="pill-ok" role="status">
-                          Guardado
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost inline-flex min-h-10 items-center gap-2"
-                        aria-label={"Editar " + title}
-                        onClick={() => {
-                          setSavedId("");
-                          setEditing({ day, template });
-                        }}
-                      >
-                        <Pencil size={16} aria-hidden /> Editar
-                      </button>
-                      <CopyButton
-                        key={overrides[id]?.revision}
-                        text={text}
-                        label={title}
-                      />
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost inline-flex min-h-10 items-center gap-2"
+                      aria-label={"Editar " + title}
+                      onClick={() => {
+                        setSavedId("");
+                        setEditing(message);
+                      }}
+                    >
+                      <Pencil size={16} aria-hidden /> Editar
+                    </button>
+                    <CopyButton
+                      key={overrides[id]?.revision}
+                      text={text}
+                      label={title}
+                    />
                   </div>
-                  <p className="max-w-prose select-text whitespace-pre-wrap text-sm leading-relaxed text-neutral-700 [overflow-wrap:anywhere]">
-                    {text}
-                  </p>
-                  {poll && (
-                    <section className="space-y-3 border-t border-neutral-200 pt-4 text-sm">
-                      <h5 className="font-semibold">Encuesta de WhatsApp</h5>
-                      <p className="text-neutral-600">
-                        Crea la encuesta justo después de enviar el mensaje y
-                        desactiva las respuestas múltiples.
-                      </p>
-                      <ul
-                        key={overrides[id]?.revision}
-                        className="divide-y divide-neutral-200 [overflow-wrap:anywhere]"
-                      >
-                        {[poll.question, ...poll.options].map((part, index) => {
-                          const field =
-                            index === 0 ? "Pregunta" : "Opción " + index;
-                          return (
-                            <li
-                              key={field}
-                              className="flex flex-wrap items-center justify-between gap-2 py-2"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-medium text-neutral-600">
-                                  {field}
-                                </p>
-                                <p className="mt-1 select-text">{part}</p>
-                              </div>
-                              <CopyButton
-                                text={part}
-                                label={field.toLowerCase()}
-                                compact
-                              />
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  )}
-                </article>
-              );
-            })}
-          </section>
-        ))}
+                </div>
+                <p className="max-w-prose select-text whitespace-pre-wrap text-sm leading-relaxed text-neutral-700 [overflow-wrap:anywhere]">
+                  {text}
+                </p>
+                {poll && (
+                  <section className="space-y-3 border-t border-neutral-200 pt-4 text-sm">
+                    <h5 className="font-semibold">Encuesta de WhatsApp</h5>
+                    <p className="text-neutral-600">
+                      Crea la encuesta justo después de enviar el mensaje y
+                      desactiva las respuestas múltiples.
+                    </p>
+                    <ul
+                      key={overrides[id]?.revision}
+                      className="divide-y divide-neutral-200 [overflow-wrap:anywhere]"
+                    >
+                      {[poll.question, ...poll.options].map((part, index) => {
+                        const field =
+                          index === 0 ? "Pregunta" : "Opción " + index;
+                        return (
+                          <li
+                            key={field}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-medium text-neutral-600">
+                                {field}
+                              </p>
+                              <p className="mt-1 select-text">{part}</p>
+                            </div>
+                            <CopyButton
+                              text={part}
+                              label={field.toLowerCase()}
+                              compact
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      ))}
       {editing && (
         <WhatsAppEditor
-          day={editing.day}
-          template={editing.template}
-          current={overrides[editing.template.id]}
+          initial={editing}
+          revision={overrides[editing.id]?.revision ?? 0}
           onCancel={(refresh) => {
             setEditing(null);
             if (refresh) {
@@ -244,8 +278,9 @@ export function LaunchWhatsApp() {
             }
           }}
           onSave={(message) => {
-            const id = editing.template.id;
+            const id = editing.id;
             setOverrides({ ...overrides, [id]: message });
+            if (selected) setFilter(message.schedule?.date ?? welcomeKey);
             setSavedId(id);
             setEditing(null);
           }}

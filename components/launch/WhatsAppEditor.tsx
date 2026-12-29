@@ -2,42 +2,44 @@
 
 import { useEffect, useRef, useState } from "react";
 import { launchRequest } from "./request";
-import type {
-  MessageContent,
-  SavedMessage,
-  ScheduledMessage,
+import {
+  templates,
+  welcomeKey,
+  type SavedMessage,
+  type ScheduledMessage,
 } from "./whatsappMessages";
 
 export const messagesUrl = "/api/launch-admin/whatsapp";
 
 export function WhatsAppEditor({
-  day,
-  template,
-  current,
+  initial,
+  revision,
   onSave,
   onCancel,
 }: {
-  day: string;
-  template: ScheduledMessage;
-  current?: SavedMessage;
+  initial: ScheduledMessage;
+  revision: number;
   onSave: (message: SavedMessage) => void;
   onCancel: (reload: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const initial = current ?? template;
-  const [draft, setDraft] = useState<MessageContent>(initial);
+  const template = templates.find((item) => item.id === initial.id);
+  const creating = !template && revision === 0;
+  const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  const { title, text, poll } = draft;
-  const valid = [
-    title,
-    text,
-    ...(poll ? [poll.question, ...poll.options] : []),
-  ].every((value) => value.trim());
+  const { title, text, poll, schedule } = draft;
+  const valid =
+    (schedule === null || !!(schedule.date && schedule.time)) &&
+    [title, text, ...(poll ? [poll.question, ...poll.options] : [])].every(
+      (value) => value.trim(),
+    );
   const changed =
     title !== initial.title ||
     text !== initial.text ||
+    schedule?.date !== initial.schedule?.date ||
+    schedule?.time !== initial.schedule?.time ||
     JSON.stringify(poll) !== JSON.stringify(initial.poll);
 
   useEffect(() => {
@@ -65,8 +67,9 @@ export function WhatsAppEditor({
       const result = await launchRequest(
         messagesUrl,
         {
-          id: template.id,
-          revision: current?.revision ?? 0,
+          id: initial.id,
+          revision,
+          schedule,
           title,
           text,
           poll,
@@ -94,10 +97,10 @@ export function WhatsAppEditor({
       <form className="flex max-h-[85dvh] flex-col text-sm" onSubmit={save}>
         <div className="border-b border-neutral-200 px-5 py-4">
           <h2 className="text-lg font-semibold" id="edit-whatsapp-title">
-            Editar mensaje
+            {creating ? "Nuevo mensaje" : "Editar mensaje"}
           </h2>
           <p className="text-neutral-600">
-            {day} · {template.time}
+            Hora peninsular española · Envío manual por WhatsApp
           </p>
         </div>
         <fieldset
@@ -114,6 +117,60 @@ export function WhatsAppEditor({
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             />
           </label>
+          {initial.id === welcomeKey && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-amber-400"
+                checked={schedule === null}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    schedule: e.target.checked
+                      ? null
+                      : (initial.schedule ?? { date: "", time: "" }),
+                  })
+                }
+              />
+              Fijar al inscribirse, sin fecha ni hora
+            </label>
+          )}
+          {schedule && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="min-w-0 font-medium">
+                Día
+                <input
+                  type="date"
+                  className="input mt-1 min-h-10 min-w-0 font-normal"
+                  required
+                  min="0001-01-01"
+                  max="9999-12-31"
+                  value={schedule.date}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      schedule: { ...schedule, date: e.target.value },
+                    })
+                  }
+                />
+              </label>
+              <label className="min-w-0 font-medium">
+                Hora
+                <input
+                  type="time"
+                  className="input mt-1 min-h-10 min-w-0 font-normal"
+                  required
+                  value={schedule.time}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      schedule: { ...schedule, time: e.target.value },
+                    })
+                  }
+                />
+              </label>
+            </div>
+          )}
           <label className="block font-medium">
             Mensaje de WhatsApp
             <textarea
@@ -165,13 +222,16 @@ export function WhatsAppEditor({
               ))}
             </div>
           )}
-          <button
-            type="button"
-            className="text-neutral-600 underline underline-offset-2"
-            onClick={() => setDraft(template)}
-          >
-            Restaurar original
-          </button>
+          {template && (
+            <button
+              type="button"
+              className="text-neutral-600 underline underline-offset-2"
+              onClick={() => setDraft(template)}
+              title="Recupera el texto y el horario originales"
+            >
+              Restaurar original
+            </button>
+          )}
         </fieldset>
         <div className="space-y-2 border-t border-neutral-200 p-4">
           {error && (
@@ -181,7 +241,7 @@ export function WhatsAppEditor({
                 "Copia lo que quieras conservar y pulsa Cancelar para ver la última versión."}
             </p>
           )}
-          {!valid && (
+          {!creating && !valid && (
             <p role="alert" className="text-red-700">
               Completa los campos vacíos para poder guardar.
             </p>
@@ -200,7 +260,11 @@ export function WhatsAppEditor({
               className="btn btn-accent dark:!text-neutral-950 disabled:opacity-50"
               disabled={saving || !valid || !changed || conflict}
             >
-              {saving ? "Guardando…" : "Guardar cambios"}
+              {saving
+                ? "Guardando…"
+                : creating
+                  ? "Crear mensaje"
+                  : "Guardar cambios"}
             </button>
           </div>
         </div>
