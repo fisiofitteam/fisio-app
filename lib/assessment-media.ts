@@ -1,6 +1,11 @@
 // Keep open browser requests small enough to abandon cheaply on a seek. A normal
 // GET (and a resumed download) can stream the complete entity, without buffering.
 export const PLAYBACK_RANGE_BYTES = 4 * 1024 * 1024;
+// Native players often ask for bytes=N-. Stream directly to the player instead
+// of forcing a new app/session/database round trip every 4 MiB. Keep probes
+// and small seeks exact. Do not expand how much a broken origin may skip.
+export const ASSESSMENT_RANGE_BYTES = 32 * 1024 * 1024;
+const HEADER_TIMEOUT_MS = 4500;
 type RangeSpec = { start: number; end?: number } | { suffix: number };
 type Part = { start: number; end: number; total: number };
 const decimal = (s: string | null) => s !== null && /^\d+$/.test(s) && Number.isSafeInteger(Number(s)) ? Number(s) : null;
@@ -72,16 +77,39 @@ function slicePrefix(body:ReadableStream<Uint8Array>,start:number,length:number)
     cancel(){return reader.cancel();}
   });
 }
-export async function serveAssessmentMedia(req:Request,url:URL,token:string,headOnly:boolean,download:boolean,etag?:string):Promise<Response>{
-  const fetchOrigin=(method:"GET"|"HEAD",range?:string,fresh=false)=>{
-    const target=new URL(url);if(fresh)target.searchParams.set("cache","0");
-    return fetch(target,{method,headers:{Authorization:"Bearer "+token,"Accept-Encoding":"identity",...(range?{Range:range}:{})},
-      cache:"no-store",redirect:"error",signal:req.signal});
-  };
+export async function serveAssessmentMedia(req:Request,url:URL,token:string,headOnly:boolean,download:boolean,etag?:string,kind:"assessment"|"recording"="recording"):Promise<Response>{
+  const playback=kind==="assessment" && !download && !headOnly;
+  // Only retry a transient failure before streaming, never a partial body,
+  // a permissions error, a missing object or a cancelled browser request.
+  let retried=false;
+  async function fetchOrigin(method:"GET"|"HEAD",range?:string,fresh=false):Promise<Response>{
+    const target=new URL(url);
+    if(fresh)target.searchParams.set("cache","0");
+    const headers={Authorization:"Bearer "+token,"Accept-Encoding":"identity",...(range?{Range:range}:{})};
+    const request=(signal:AbortSignal)=>fetch(target,{method,headers,cache:"no-store",redirect:"error",signal});
+    if(!playback)return request(req.signal);
+    while(true){
+      req.signal.throwIfAborted();
+      const timeout=new AbortController();
+      const timer=setTimeout(()=>timeout.abort(),HEADER_TIMEOUT_MS);
+      try{
+        const r=await request(AbortSignal.any([req.signal,timeout.signal]));
+        if(retried || ![408,500,502,503,504].includes(r.status) || r.headers.has("retry-after"))return r;
+        abortBody(r);
+      }catch(e){
+        if(retried||req.signal.aborted)throw e;
+      }finally{
+        // Slow connections can still stream the rest of the response.
+        clearTimeout(timer);
+      }
+      retried=true;
+      target.searchParams.set("cache","0");
+    }
+  }
   const raw=req.headers.get("range"), ifRange=req.headers.get("if-range");
   const wantsRange=!headOnly && raw!==null && (!ifRange || ifRange===etag);
   const range=wantsRange?parseRange(raw!):null;
-  const cap=download?Number.MAX_SAFE_INTEGER:PLAYBACK_RANGE_BYTES;
+  const cap=download?Number.MAX_SAFE_INTEGER:playback&&range&&"start" in range?ASSESSMENT_RANGE_BYTES:PLAYBACK_RANGE_BYTES;
   try {
     // HEAD never starts the transfer. Only ask separately for the total when it is
     // required for an invalid or unusually large suffix range.
@@ -124,7 +152,12 @@ export async function serveAssessmentMedia(req:Request,url:URL,token:string,head
       const expected=total!==null?span(range!,total,cap):null;
       if(total!==null&&!expected){abortBody(r);return mediaFailure(416,total);}
       if(expected){
-        const {start,end}=expected, length=end-start+1;
+        const {start}=expected;
+        // A store may cap a large open-ended read itself. Keep its exact span,
+        // never advertise bytes the origin did not return.
+        const end=playback && p && p.start===start && range && "start" in range && range.end===undefined
+          ? Math.min(expected.end,p.end) : expected.end;
+        const length=end-start+1;
         const h=headersFor(r,url,download,etag);
         h.set("Content-Length",String(length));h.set("Content-Range","bytes "+start+"-"+end+"/"+total);
         if(p&&p.start===start&&p.end===end)return new Response(r.body,{status:206,headers:h});
@@ -132,6 +165,11 @@ export async function serveAssessmentMedia(req:Request,url:URL,token:string,head
         if(p&&p.start<=start&&p.end>=end&&start-p.start<=PLAYBACK_RANGE_BYTES)
           return new Response(slicePrefix(r.body,start-p.start,length),{status:206,headers:h});
         if(fresh&&r.status===200&&start<=PLAYBACK_RANGE_BYTES)return new Response(slicePrefix(r.body,start,length),{status:206,headers:h});
+        // MOV/MP4 metadata can live at the end. If the CDN ignored an offset,
+        // try the equivalent suffix for that last bounded part, then validate
+        // Content-Range as usual. Never download the prefix of a large file.
+        if(playback && !fresh && r.status===200 && start>PLAYBACK_RANGE_BYTES && end===expected.total-1)
+          header="bytes=-"+length;
       }
       abortBody(r);
     }
