@@ -5,6 +5,7 @@ import {
   blankTrial,
   defaultCTA,
   dueAt,
+  followsPerThousand,
   fromMadrid,
   igKey,
   legacyCTA,
@@ -61,6 +62,21 @@ const t: Trial = {
   m: { views: 0, retention: null, reach: 1000, qualified: 2, visits: 20 },
 };
 assert.equal(nextCut(t)?.h, 72);
+assert.equal(followsPerThousand({ ...t, m: { follows: 5, reach72: 400, reach: 3000 } }), 12.5);
+assert.equal(followsPerThousand({ ...t, m: { follows: 0, reach72: 640 } }), 0);
+assert.equal(followsPerThousand({ ...t, m: { follows: 2, reach: 3000 } }), null);
+assert.equal(followsPerThousand({ ...t, m: { reach72: 500 } }), null);
+assert.equal(followsPerThousand({ ...t, m: { follows: null, reach72: 500 } }), null);
+assert.equal(followsPerThousand({ ...t, m: { follows: 0, reach72: 0 } }), null);
+assert.equal(followsPerThousand({ ...t, m: { follows: 101, reach72: 100 } }), null);
+const atAge = (h: number) => ({
+  ...t,
+  published: new Date(Date.now() - h * 3600000).toISOString(),
+  m: { follows: 5, reach72: 400 },
+});
+assert.equal(trialInput.safeParse(atAge(71)).success, false);
+assert.equal(trialInput.safeParse(atAge(73)).success, true);
+assert.equal(trialInput.safeParse({ ...atAge(73), m: { reach: 400 } }).success, false);
 assert.equal(storeVariant(t).planned, "2020-01-02");
 assert.equal(suggestion(t, dueAt(t.published, 24)), "Esperar 7 días");
 assert.equal(suggestion(t, dueAt(t.published, 168)), "Probar otro gancho");

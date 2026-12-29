@@ -75,18 +75,17 @@ export const trialExamples: [Example, ...Example[]] = [
   },
   {
     title: "Remo",
-    angle: "Medir lo que ya toleras en el remo",
+    angle: "Ver si el mango tropieza con las rodillas al volver",
     hooks: [
-      "¿Te molesta la lumbar en el remo? Hay un dato que igual no apuntas.",
-      "¿Te molesta la espalda desde la primera palada o al final del remo?",
+      "¿Te molesta la lumbar al remar? Fíjate en cómo vuelves, justo después de tirar.",
+      "Si el mango del remo tiene que saltar tus rodillas, mira esto.",
     ],
     scenes: [
-      "Mismo ritmo. Ayer empezó en el metro cien. Hoy, en el cuatrocientos.",
-      "Si solo apuntas “dolor”, parecen dos días iguales.",
-      "Anota el metro en que empezó.",
+      "En la vuelta, mira la trayectoria del mango.",
+      "Primero brazos y tronco.",
+      "Cuando pasen las manos, dobla las rodillas.",
     ],
-    visual:
-      "Dos recorridos de 500 m al mismo ritmo. Un punto señala cuándo apareció la molestia en cada ejemplo, a los 100 y a los 400 m.",
+    visual: "Compara la trayectoria del mango al doblar las rodillas antes y después de que pasen las manos.",
     ref: "https://www.instagram.com/reel/DfDFGZyNNuW/",
   },
 ];

@@ -1,4 +1,6 @@
 import { launchSeries, movementFor } from "../lib/trial-series";
+import { seriesLessons } from "../lib/trial-lessons";
+import { trialComparisons } from "../lib/trial-learning";
 import { trialExamples } from "../lib/trial-examples";
 import assert from "node:assert/strict";
 import { planWeek } from "../lib/trial-plan";
@@ -40,6 +42,111 @@ const winner: Trial = {
   format: "Pizarra animada",
   m: { qualified: 3, visits: 20, reach: 2000 },
 };
+
+// Dos variantes de cada uno de los cinco movimientos de lanzamiento.
+// En la primera pareja gana la menor en cifras absolutas y en consultas.
+function observations() {
+  const rows = launchSeries().map(
+    ({ value }, i): Trial => ({
+      ...value,
+      id: "piece-" + i,
+      code: "F-" + i,
+      version: 1,
+      captures: {},
+      mediaId: "12345678901111" + i,
+      batch: "batch-" + Math.floor(i / 2),
+      status: "Publicado",
+      published: new Date(Date.now() - 76 * 3600000).toISOString(),
+      m: { reach72: 1000, shares: 12, saves: 8, follows: 0 },
+    }),
+  );
+  rows[0].m = { reach72: 5000, follows: 25, qualified: 25, visits: 800, views: 100000, reach: 20000 };
+  rows[1].m = { reach72: 1000, follows: 12 };
+  rows[2].m = { reach72: 1000, shares: 80, saves: 70 };
+  rows[3].m = { reach72: 1000, shares: 0, saves: 0, follows: 10 };
+  rows[4].m = { reach72: 500, follows: 4 };
+  rows[5].m = { reach72: 500, follows: 3 };
+  // Cero de verdad en ambos. Las interacciones no desempatan.
+  rows[6].m.saves = 5000;
+  // Diferencia insuficiente.
+  rows[8].m.follows = 11;
+  rows[9].m.follows = 10;
+  return rows;
+}
+
+async function checkLearning() {
+  const rows = observations();
+  const ab = rows.slice(0, 2);
+  const now = Date.parse(ab[0].published) + 72 * 3600000;
+  const signals = trialComparisons(rows, now);
+  assert.deepEqual(
+    signals.map((s) => [s.winner.code, s.metric, s.rate, s.otherRate]),
+    [
+      ["F-1", "follows", 12, 5],
+      ["F-4", "follows", 8, 6],
+      ["F-2", "interactions", 150, 0],
+    ],
+  );
+  assert.equal(trialComparisons(rows, now - 1).length, 0);
+  assert.equal(trialComparisons(ab.slice(1)).length, 0);
+  assert.equal(trialComparisons([...ab, ab[0]]).length, 0);
+  for (const change of [
+    { m: { reach72: 499, follows: 200 } },
+    { m: { reach: 2000, follows: 12 } },
+    { m: { reach72: 1000, follows: 5 } },
+    { m: { reach72: 1000, follows: 1001, shares: 30, saves: 20 } },
+    { body: "Otro guion" },
+    { scenes: ["Otra escena"] },
+    { visual: "Otra animación" },
+    { cta: "Otro cierre" },
+    { format: "A cámara" as const },
+    { repeat: true },
+    { decision: "Descartar" as const },
+    { status: "Archivado" as const },
+    { mediaId: ab[0].mediaId },
+    { hook: ab[0].hook },
+    { published: new Date().toISOString() },
+    { batch: "otro" },
+  ])
+    assert.equal(trialComparisons([ab[0], { ...ab[1], ...change }]).length, 0);
+  const low = { ...ab[0], m: { reach72: 1000, follows: 0, shares: 0, saves: 0 } };
+  for (const m of [
+    { reach72: 500, follows: 2, shares: 30, saves: 40 },
+    { reach72: 500, shares: 4, saves: 0 },
+    { reach72: 500, shares: 30 },
+    { reach72: 500, follows: 700, shares: 30, saves: 40 },
+  ])
+    assert.equal(trialComparisons([low, { ...ab[1], m }]).length, 0);
+
+  const plan = (history: Trial[]) => test({ series: true, history, minLeads: 100, topics: ["remo"] });
+  const learned = await plan(rows);
+  assert.deepEqual(
+    learned.items.map((i) => i.value.originalId),
+    ["piece-1", "piece-1", "piece-4", "piece-4", "", "", "", "", "", ""],
+  );
+  const [a, b] = learned.items;
+  assert.match(a.reason, /F-1.*12 seguidores por cada 1.000.*72 h.*5 de F-0/);
+  assert.doesNotMatch(learned.summary, /consultas/);
+  assert.ok(!a.value.repeat && !b.value.repeat);
+  assert.equal(a.value.body, ab[0].body);
+  assert.deepEqual(a.value.scenes, ab[0].scenes);
+  assert.ok(!a.value.hook.startsWith("¿") && b.value.hook.startsWith("¿"));
+  assert.ok(!rows.some((t) => t.hook === a.value.hook || t.hook === b.value.hook));
+  const swapped = await plan([ab[0], { ...ab[1], m: { reach72: 1000, follows: 1 } }]);
+  assert.equal(swapped.items[0].value.originalId, ab[0].id);
+  assert.ok(swapped.items[0].value.hook.startsWith("¿"));
+  const fallback = await plan(rows.slice(2, 4));
+  assert.match(fallback.items[0].reason, /Faltan datos de seguidores.*150 guardados y compartidos/);
+  const used = { ...ab[0], id: "new", batch: "next", originalId: ab[1].id };
+  assert.ok((await plan([...ab, used])).items.every((i) => !i.value.originalId));
+  const unapproved = ab.map((t) => ({
+    ...t,
+    body: "Texto ajeno al montaje",
+    scenes: ["No debe recuperarse"],
+  }));
+  assert.ok((await plan(unapproved)).items.every((i) => !i.value.originalId));
+  console.log("Trial A/B · tasas a 72 h, mínimos, evidencia secundaria, variedad y nuevas aperturas.");
+}
 
 async function run() {
   const first = await test();
@@ -167,15 +274,22 @@ async function run() {
   assert.equal(launch.length, 10);
   assert.equal(new Set(launch.map((e) => e.value.hook)).size, 10);
   assert.equal(launch[0].value.hook, kipping);
+  await checkLearning();
   const known = new Set<string>();
   const seriesHistory: Trial[] = [];
-  for (let n = 0; n < 12; n++) {
+  for (let n = 0; n < 52; n++) {
     const week = new Date(Date.parse(base.week) + 604800000 * n).toISOString().slice(0, 10);
     const plan = await test({ week, mix: [100, 0, 0, 0], series: true, history: seriesHistory });
     assert.equal(new Set(plan.items.map((e) => movementFor(e.value.theme))).size, 5);
     for (const [k, item] of plan.items.entries()) {
       const v = item.value;
       assert.ok(movementFor(v.theme));
+      const lesson = seriesLessons[movementFor(v.theme)!];
+      assert.deepEqual(v.scenes, lesson.scenes);
+      assert.equal(v.visual, lesson.visual);
+      assert.equal(v.scenes.length, 5);
+      assert.equal(v.body, lesson.scenes.join(" "));
+      assert.ok(v.hook.length <= 90);
       assert.ok(!known.has(v.hook));
       assert.equal(item.source, "animation");
       assert.equal(v.cta, defaultCTA);
@@ -184,7 +298,8 @@ async function run() {
       seriesHistory.push({ ...winner, ...v, id: week + "-" + k, planned: week });
     }
   }
-  console.log("Serie animada · 120 propuestas comprobadas.");
+  assert.equal(known.size, 520);
+  console.log("Serie animada · 520 propuestas comprobadas.");
   const archive: Trial[] = [];
   const hooks = new Set<string>();
   for (let i = 0; i < 52; i++) {
@@ -241,7 +356,35 @@ async function run() {
       index: number;
       tema: string;
       ejemplo: string[];
+      aperturas: string[];
     }[];
+    if (mode === "serie" || mode === "gancho-largo") {
+      assert.match(payload.system, /90 caracteres/);
+      assert.doesNotMatch(JSON.stringify(payload), /F-1|UNA_NOTA_DEL_GANADOR|HOOK_PRIVADO|piece-1|reach72/);
+      const dominadas = briefs.find((b) => b.tema.startsWith("Dominadas"))!;
+      assert.match(dominadas.aperturas[0], /Contrasta/);
+      return Response.json({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              pairs: [
+                {
+                  index: dominadas.index,
+                  hooks: [
+                    "¿Cuántas dominadas puedes enlazar sin molestias al bajar?",
+                    mode === "serie"
+                      ? "Haces diez dominadas. Mira cuántas enlazas."
+                      : "Enlazas dominadas. Mira " + "diez".repeat(18),
+                  ],
+                },
+              ],
+            }),
+          },
+        ],
+        stop_reason: "end_turn",
+      });
+    }
     assert.match(payload.system, /28 palabras/);
     const pairs = briefs.map(({ index, tema, ejemplo }) => {
       const title = tema.split(" · ")[0];
@@ -281,6 +424,18 @@ async function run() {
     assert.deepEqual(await test({ useAI: true }), first);
     assert.equal(attempts, mode === "over" ? 1 : 2);
   }
+  const history = observations().slice(0, 2);
+  history[1].notes = "UNA_NOTA_DEL_GANADOR";
+  const seriesAI = () => test({ history, series: true, useAI: true });
+  mode = "serie";
+  const generated = await seriesAI();
+  assert.ok(generated.usedAI);
+  assert.equal(generated.items[0].value.hook, "Haces diez dominadas. Mira cuántas enlazas.");
+  assert.equal(generated.items[0].value.body, history[0].body);
+  assert.equal(generated.items[0].value.originalId, history[1].id);
+  assert.match(generated.items[1].value.hook, /^¿/);
+  mode = "gancho-largo";
+  assert.ok(!(await seriesAI()).usedAI);
   attempts = 0;
   assert.deepEqual(await test(), first);
   assert.equal(attempts, 0);

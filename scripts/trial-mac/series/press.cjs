@@ -165,7 +165,7 @@ function arrow(c, x, y, yy, p, col) {
   line(c, x, z, x + 18, z - 26 * Math.sign(dy), col, 6);
   c.restore();
 }
-function draw(c, { stage, p, t }) {
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -187,6 +187,51 @@ function draw(c, { stage, p, t }) {
     tag(c, "¿Y la", 770, 1024, 84);
     tag(c, "siguiente?", 772, 1107, 82);
     c.restore();
+  } else if (lesson && stage <= 5) {
+    const showPause = stage === 4,
+      review = stage === 5;
+    const end = stage === 2 ? 0.73 : stage === 3 ? 0.24 : showPause ? 0.36 : 0.31;
+    const start = stage === 3 ? 0.11 : showPause ? 0.12 : 0.03;
+    const down = ramp(p, start, end),
+      next = review ? 0.67 : showPause ? 0.62 : 0.54;
+    const up = sat((p - next) / (0.99 - next));
+    const a =
+      stage === 1
+        ? press(sat((p - 0.2) / 0.765))
+        : stage === 2 || p < next
+          ? pose(0, 0, 1 - down)
+          : press(up);
+    lifter(c, x, y, k, a, t);
+    const stop = p >= end && p < next;
+    const xx = x + k * (a.shoulder[0] - 35),
+      yy = y + k * (a.shoulder[1] + 5);
+    if (stage === 3) flare(c, xx, yy, sat((p - 0.22) / 0.34), t);
+    if (stage === 1) {
+      arrow(c, 804, 983, 673, ramp(p, 0.44, 0.74), sun);
+      tag(c, p < 0.46 ? "Flexiona" : "Empuja", 790, 1085, 80);
+    } else if (stage === 2 || stage === 3) {
+      const pushing = stage === 3 && p > next;
+      if (pushing) arrow(c, 776, 947, 678, up, sun);
+      else arrow(c, 776, 652, 926, down, stage === 3 ? "#ff8b67" : sun);
+      tag(c, pushing ? "Otra vez" : stage === 3 ? "De golpe" : "Vuelve a", 791, 1054, 76, white);
+      tag(c, pushing ? "arriba" : stage === 3 ? "¿Aquí?" : "los hombros", 791, 1134, 72);
+    } else if (review) {
+      const active = stop ? 1 : p >= next ? 2 : 0;
+      for (const [i, name] of ["Bajar", "Apoyar", "Empujar"].entries()) {
+        const col = active === i ? sun : off;
+        tag(c, String(i + 1), 713, 815 + i * 155, 87, col, 0, "Cond");
+        tag(c, name, 854, 818 + i * 155, 61, col);
+      }
+    } else if (stop) {
+      line(c, 765, 781, 765, 897, sun, 30);
+      line(c, 821, 781, 821, 897, sun, 30);
+      tag(c, "Pausa", 792, 1035, 89, sun);
+      oval(c, xx, yy, 57, 57, null, sun, 4);
+    } else {
+      const lifting = p >= next;
+      arrow(c, 792, lifting ? 954 : 688, lifting ? 688 : 954, lifting ? up : down, sun);
+      tag(c, lifting ? "Empuja" : "Apoya", 792, 1063, 82);
+    }
   } else if (stage === 1) {
     const a = press(sat((p - 0.06) / 0.76));
     lifter(c, x, y, k, a, t);

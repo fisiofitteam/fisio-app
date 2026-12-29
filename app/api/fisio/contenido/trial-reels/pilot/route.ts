@@ -341,6 +341,12 @@ export async function POST(req: Request) {
           data: { avatarTrialId: c.id, avatarKey: c.key, version: increment },
         });
       }
+      if (c.op === "edit" && p.config.series && c.source === "animation" && v.scenes.length === 5) {
+        ensure(
+          c.scenes.length === 5,
+          "La animación tiene cinco escenas. Mantén una por línea para que el dibujo y la voz coincidan.",
+        );
+      }
       const edit = c.op === "edit";
       const again =
         c.op === "render" ||

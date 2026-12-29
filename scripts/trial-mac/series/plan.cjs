@@ -80,9 +80,56 @@ function platesFor(text, start) {
   }
   return out;
 }
+// Equilibra los subtítulos por frase, evitando dejar artículos o preposiciones al final.
+function lines(w) {
+  const cost = [0],
+    prev = [-1];
+  const weak =
+    /^(?:a|al|la|las|los|el|y|o|si|su|sus|de|del|en|que|un|una|por|para|me|te|se|con|tu|tus|pero|ese|esas|esa)$/i;
+  for (let j = 1; j <= w.length; j++) {
+    cost[j] = Infinity;
+    for (let i = j - 1; i >= 0; i--) {
+      const s = w.slice(i, j).join(" ");
+      if (s.length > 23 && j > i + 1) break;
+      const bad = j < w.length && weak.test(w[j - 1]) ? 50 : 0;
+      const score =
+        cost[i] +
+        18 +
+        bad +
+        (s.length - 17) ** 2 * 0.24 +
+        (s.length < 7 ? 40 : 0) -
+        (/[,;]$/.test(w[j - 1]) ? 18 : 0);
+      if (score < cost[j]) {
+        cost[j] = score;
+        prev[j] = i;
+      }
+    }
+  }
+  const out = [];
+  for (let j = w.length; j > 0; j = prev[j]) out.unshift(j);
+  return out;
+}
+function phrasePlates(text, start) {
+  const w = split(text),
+    out = [];
+  for (let i = 0; i < w.length; ) {
+    let j = i + 1;
+    while (j < w.length && !/[.?!]$/.test(w[j - 1])) j++;
+    const ends = lines(w.slice(i, j));
+    let a = i + start;
+    while (ends.length) {
+      const b = ends.splice(0, 2).map((n) => n + i + start);
+      out.push([a, ...b]);
+      a = b.at(-1);
+    }
+    i = j;
+  }
+  return out;
+}
 async function plan(item, key, getVoice) {
   const { hook, body, cta, scenes } = item;
-  if (!key || scenes.length !== 3 || scenes.join(" ") !== body || !hook || !cta)
+  const lesson = scenes.length === 5;
+  if (!key || (!lesson && scenes.length !== 3) || scenes.join(" ") !== body || !hook || !cta)
     throw Error("Guion sin correspondencia");
   const original = [sample.slice(0, 12), sample.slice(12, 50), sample.slice(50)].map((w) => w.join(" "));
   const parts = [],
@@ -90,18 +137,19 @@ async function plan(item, key, getVoice) {
     starts = [0],
     plates = [];
   let time = 0;
-  for (const [i, text] of [hook, body, cta].entries()) {
+  const blocks = lesson ? [hook, ...scenes, cta] : [hook, body, cta];
+  for (const [i, text] of blocks.entries()) {
+    const ref = i === 0 ? 0 : i === blocks.length - 1 ? 2 : lesson ? -1 : 1;
     const piece =
-      original[i] === text
-        ? [recorded(0, 12, 0, 3.96), recorded(12, 50, 3.96, 15.53), recorded(50, 62, 15.53, 19.68)][i]
+      original[ref] === text
+        ? [recorded(0, 12, 0, 3.96), recorded(12, 50, 3.96, 15.53), recorded(50, 62, 15.53, 19.68)][ref]
         : await getVoice(text, i);
     if (!piece?.words?.length || piece.words.map((z) => z.text).join(" ") !== text || !(piece.length > 0))
       throw Error("Falta locución o marcas de tiempo");
-    if (i === 2) starts.push(time);
-    if (i === 1) {
+    if (i > 0) starts.push(time);
+    if (!lesson && i === 1) {
       let a = split(scenes[0]).length;
       starts.push(
-        time,
         time + piece.words[a].start_time - 0.06,
         time + piece.words[a + split(scenes[1]).length].start_time - 0.06,
       );
@@ -113,17 +161,31 @@ async function plan(item, key, getVoice) {
   }
   let at = 0;
   for (const s of [hook, ...scenes, cta]) {
-    plates.push(...platesFor(s, at));
+    plates.push(...(layout[s] ? platesFor(s, at) : phrasePlates(s, at)));
     at += split(s).length;
   }
   if (
     !Number.isFinite(time) ||
-    time > 38 ||
+    time > 64 ||
     time < 4 ||
     starts.some((z, i) => !Number.isFinite(z) || (i && z <= starts[i - 1]))
   )
     throw Error("Duración no válida");
+  // Ajuste de tempo solo cuando la locución natural sale del intervalo. Se mantienen los tonos y se escalan las marcas.
+  const tempo = lesson ? time / Math.min(49.8, Math.max(35.2, time)) : 1;
+  if (lesson && (tempo < 0.82 || tempo > 1.3)) throw Error("Revisar el ritmo de la explicación");
+  if (tempo !== 1) {
+    for (const w of words) {
+      w.start_time /= tempo;
+      w.end_time /= tempo;
+    }
+    for (let i = 0; i < starts.length; i++) starts[i] /= tempo;
+    for (const p of parts) p.at /= tempo;
+    time /= tempo;
+  }
   return {
+    lesson,
+    tempo,
     key,
     title: item.theme.split(" · ")[0],
     hook,

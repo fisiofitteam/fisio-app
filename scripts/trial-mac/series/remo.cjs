@@ -357,12 +357,16 @@ const ease = (t, a, b) => {
   const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
   return u * u * (3 - 2 * u);
 };
-function strokeAt(t) {
+function strokeAt(t, recovery = null) {
   // Catch, leg drive, swing, arm draw, then the reverse on recovery.
   const u = (t / 2.34 + 0.055) % 1;
-  const legs = ease(u, 0, 0.305) - ease(u, 0.602, 1);
-  const tilt = 0.386 - 0.653 * (ease(u, 0.132, 0.366) - ease(u, 0.495, 0.775));
-  const arm = ease(u, 0.218, 0.4) - ease(u, 0.4, 0.65);
+  // For the slow-motion demonstration we animate each part of the
+  // recovery separately, while retaining the same lengths and rig.
+  const legs = recovery ? 1 - recovery.knees : ease(u, 0, 0.305) - ease(u, 0.602, 1);
+  const tilt = recovery
+    ? -0.267 + 0.653 * recovery.hips
+    : 0.386 - 0.653 * (ease(u, 0.132, 0.366) - ease(u, 0.495, 0.775));
+  const arm = recovery ? 1 - recovery.arms : ease(u, 0.218, 0.4) - ease(u, 0.4, 0.65);
   const heel = 1 - ease(legs, 0, 0.36);
   const ax = -2 - 7 * heel,
     ay = 116 - 12 * heel,
@@ -376,11 +380,25 @@ function strokeAt(t) {
   const ky = hy + ((ay - hy) * d - (ax - hx) * bend) / reach;
   const sx = hx + 278 * sin(tilt),
     sy = hy - 278 * cos(tilt);
-  const wy = -131 - 13 * arm + 26 * (ease(u, 0.412, 0.58) - ease(u, 0.64, 1));
+  const wy = recovery
+    ? -139 - 108 * recovery.lift
+    : -131 - 13 * arm + 26 * (ease(u, 0.412, 0.58) - ease(u, 0.64, 1));
   const wx = sx + (1 - arm) * Math.sqrt(315 ** 2 - (wy - sy) ** 2) + 75 * arm;
   return { sx, sy, hx, hy, kx, ky, ax, ay, wx, wy, heel, phase: t, tilt };
 }
-function draw(c, { stage, p, t }) {
+function returnPose(u, early) {
+  // If the seat goes first, bend the legs before the handle has cleared
+  // them. Raise the handle as it passes above the knees.
+  return early
+    ? {
+        knees: ease(u, 0.01, 0.49) * 0.58 + ease(u, 0.66, 0.97) * 0.42,
+        arms: ease(u, 0.25, 0.73),
+        hips: ease(u, 0.51, 0.86),
+        lift: ease(u, 0.26, 0.54) * (1 - ease(u, 0.65, 0.93)),
+      }
+    : { knees: ease(u, 0.59, 1), arms: ease(u, 0, 0.31), hips: ease(u, 0.285, 0.62), lift: 0 };
+}
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -429,10 +447,29 @@ function draw(c, { stage, p, t }) {
     c.fillText(msg, 0, 0);
     c.restore();
   }
-  const v = strokeAt(t);
+  const teaching = lesson && stage > 0 && stage < 6;
+  const early = teaching && stage < 3;
+  const u =
+    stage === 1
+      ? ease(p, 0.12, 0.92)
+      : stage === 2
+        ? ease(p, 0.05, 0.82)
+        : stage === 3
+          ? 0.3 * ease(p, 0.24, 0.46) + 0.29 * ease(p, 0.5, 0.92)
+          : stage === 4
+            ? 0.59 + 0.41 * ease(p, 0.19, 0.88)
+            : ease(p, 0.05, 0.79);
+  const v = strokeAt(t, teaching ? returnPose(u, early) : null);
   const { hx, ax, ay, wx, wy } = v;
-  const open =
-    stage === 0 ? 1 : stage === 1 ? 1 - ease(p, 0, 0.09) : stage === 4 ? 0.54 * ease(p, 0, 0.1) : 0;
+  const open = teaching
+    ? 0.57
+    : stage === 0
+      ? 1
+      : stage === 1
+        ? 1 - ease(p, 0, 0.09)
+        : stage === 4
+          ? 0.54 * ease(p, 0, 0.1)
+          : 0;
   const scale = 0.75 + 0.105 * open;
   c.save();
   c.translate(520 + scale * 112, 819 + 157 * open);
@@ -516,18 +553,104 @@ function draw(c, { stage, p, t }) {
   line(238, -129, 249, -129, white, 3);
   rower(c, {
     ...v,
-    highlight: stage === 0 ? 0.85 + 0.15 * sin(t * 8) : stage === 4 ? 0 : 0.46 + 0.14 * sin(t * 5),
+    highlight:
+      lesson && stage !== 0
+        ? 0
+        : stage === 0
+          ? 0.85 + 0.15 * sin(t * 8)
+          : stage === 4
+            ? 0
+            : 0.46 + 0.14 * sin(t * 5),
   });
   line(ax + 12, ay - 53, ax + 78, ay - 7, white, 20);
   line(ax + 12, ay - 53, ax + 78, ay - 7, ink, 15);
   line(ax + 20, ay - 48, ax + 38, ay - 36, sun, 5);
-  c.restore();
+  if (teaching) {
+    const accent = early ? "#ff8b67" : sun;
+    // The trail samples the actual handle position in this pose, so
+    // the small diagram below and the athlete agree at every instant.
+    const trace = (n, obstacle, col, w, trans, origin = 0, base = 0, gain = 1) => {
+      c.save();
+      c.globalAlpha *= trans;
+      c.beginPath();
+      for (let j = 0; j <= 60; j++) {
+        const f = strokeAt(t, returnPose((j * n) / 60, obstacle));
+        const x = origin + (f.wx + 12) * gain,
+          y = base + (f.wy + 4) * gain;
+        if (!j) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.stroke();
+      c.restore();
+    };
+    if (stage === 2 || stage === 5) {
+      c.save();
+      c.setLineDash([11, 12]);
+      trace(1, !early, "#fff", 3.3, 0.5);
+      c.restore();
+    }
+    trace(u, early, accent, 7, 0.98);
+    mark(wx + 12, wy + 4, 22 + 3 * sin(t * 4.5), null, accent, 4.7);
+    mark(wx + 12, wy + 4, 7, accent);
+    if (stage === 1 || stage === 4) {
+      const on = stage === 1 ? ease(p, 0.12, 0.29) * (1 - ease(p, 0.58, 0.82)) : ease(p, 0.12, 0.36);
+      c.save();
+      c.globalAlpha = on;
+      mark(v.kx, v.ky, 56 + 4 * sin(5 * t), null, sun, 4);
+      c.restore();
+    }
+    if (stage === 3 && p > 0.43) {
+      c.save();
+      c.globalAlpha *= ease(p, 0.43, 0.57);
+      mark(hx, 0, 20, black, sun, 5);
+      mark(hx, 0, 9, sun);
+      c.beginPath();
+      c.arc(hx, 0, 164, -Math.PI / 2 - 0.267, -Math.PI / 2 + v.tilt);
+      c.strokeStyle = sun;
+      c.lineWidth = 7;
+      c.stroke();
+      c.restore();
+    }
+    if (stage === 4) {
+      const end = hx + 106;
+      line(-490, 169, end, 169, sun, 6);
+      line(end - 25, 158, end, 169, sun, 6);
+      line(end - 25, 180, end, 169, sun, 6);
+    }
+    c.restore();
+    if (stage === 2 || stage === 5) {
+      label(early ? "Rodeas las rodillas" : "Trayecto más recto", 514, 1228, 78, "Chalk", accent, -0.021);
+      const ox = 644,
+        oy = 1588;
+      trace(1, !early, "#989ca3", 5, 0.42, ox, oy, 1.15);
+      trace(1, early, accent, 7, 0.34, ox, oy, 1.15);
+      trace(u, early, accent, 8, 1, ox, oy, 1.15);
+      mark(ox + (wx + 12) * 1.15, oy + (wy + 4) * 1.15, 14, accent);
+    } else if (stage === 1) {
+      label("Las rodillas", 512, 1296, 81, "Chalk", edge, -0.026);
+      label("se adelantan", 512, 1391, 88, "Chalk", accent, -0.026);
+    } else {
+      const names = ["Brazos", "Cadera", "Rodillas"];
+      const idx = stage === 4 ? 2 : p < 0.48 ? 0 : 1;
+      for (let i = 0; i < 3; i++) {
+        const x = 199 + 306 * i,
+          tone = idx === i ? sun : i < idx ? edge : "#83888d";
+        label(String(i + 1), x, 1310, 116, "Cond", tone);
+        label(names[i], x, 1395, 74, "Chalk", tone, -0.055);
+        if (i === idx) line(x - 85, 1430, x + 85, 1422, sun, 5.5);
+      }
+    }
+  } else {
+    c.restore();
+  }
   if (stage === 0) {
     const x = 520 + scale * (112 + v.hx + 96 * sin(v.tilt) - 53),
       y = 976 + scale * (-94 * cos(v.tilt));
     c.save();
     c.globalAlpha *= ease(p, 0.04, 0.15) * (1 - ease(p, 0.88, 1));
-    label("¿Cuándo empieza?", 516, 1383, 86, "Chalk", sun, -0.035);
+    label(lesson ? "Mira el mango" : "¿Cuándo empieza?", 516, 1383, 86, "Chalk", sun, -0.035);
     c.beginPath();
     c.moveTo(286, 1407);
     c.quadraticCurveTo(531, 1386, 746, 1394);
@@ -536,7 +659,7 @@ function draw(c, { stage, p, t }) {
     c.stroke();
     mark(x, y, 55 + 10 * sin(t * 4), null, "#ff986e92", 3.3);
     c.restore();
-  } else if (stage < 4) {
+  } else if (!lesson && stage < 4) {
     const bars = stage === 1 ? ease(p, 0.025, 0.13) : 1;
     const dull = stage === 2 ? ease(p, 0.02, 0.22) : stage === 3 ? 1 - ease(p, 0.01, 0.17) : 0;
     c.save();

@@ -193,7 +193,37 @@ function pulse(c, x, y, u, r) {
   oval(c, x, y, ring, ring, null, sun, 4);
   c.restore();
 }
-function draw(c, { stage, p, t }) {
+function onBlocks(c, x, y, k, start, pull, t) {
+  const init = firstPull(start),
+    pose = firstPull(start + (1 - start) * pull);
+  c.save();
+  c.translate(x, y);
+  c.scale(k, k);
+  for (const side of [-1, 1]) {
+    const center = init.bx + side * 237;
+    const floor = -side * 28 - 29,
+      top = init.by - side * 28 + 105;
+    // The edge of the disc sits directly on its riser before the pull.
+    c.fillStyle = "#23282b";
+    c.strokeStyle = "#e2e5e8";
+    c.lineWidth = 3.5;
+    c.beginPath();
+    c.roundRect(center - 123, top, 246, floor - top, 5);
+    c.fill();
+    c.stroke();
+    line(c, center - 121, top, center + 121, top, sun, 7);
+    line(c, center - 107, top + 14, center + 109, top + 14, "#52595e", 4);
+    if (floor - top > 64) {
+      const f = lerp(top, floor, 0.6);
+      line(c, center - 52, f, center + 52, f, "#868c92", 17);
+      line(c, center - 52, f, center + 52, f, black, 11);
+    }
+    line(c, center - 149, floor, center + 149, floor, "#999fa4", 3);
+  }
+  c.restore();
+  lifter(c, x, y, k, pose, t);
+}
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -215,20 +245,45 @@ function draw(c, { stage, p, t }) {
     level(c, zy - 181, base + k * b.by, zy + 224, white);
     c.restore();
     lifter(c, zy, base, k, b, t);
+  } else if (lesson && stage === 4) {
+    const u = ramp(p, 0.29, 0.51) - ramp(p, 0.54, 0.67) + ramp(p, 0.73, 0.96);
+    onBlocks(c, 391, 1404, 0.904, 0.455, u, t);
+    tag(c, "Bajo las", 764, 682, 77, white);
+    tag(c, "rodillas", 771, 770, 84);
+    const y = 1404 + 0.904 * (firstPull(0.455).by + 77);
+    arrow(c, 835, 851, 747, y, ramp(p, 0.07, 0.29));
+    tag(c, "Desde bloques", 507, 1490, 71, white);
+  } else if (lesson && stage === 5) {
+    const levelA = 0.33,
+      levelB = 0.57;
+    const u = ramp(p, 0.13, 0.44) - ramp(p, 0.52, 0.86);
+    onBlocks(c, 247, 1302, 0.593, levelA, u, t);
+    onBlocks(c, 711, 1302, 0.593, levelB, u, t);
+    tag(c, "Mismos kilos", 502, 579, 84, sun);
+    tag(c, "Más bajo", 253, 1410, 71, white);
+    tag(c, "Más alto", 739, 1410, 71, white);
   } else if (stage === 1) {
     const x = 383,
       y = 1423,
-      k = 0.943;
-    const pose = longArm(body(blend(stand, hang, ramp(p, 0.16, 0.71))), 65);
+      k = lesson ? 0.858 : 0.943;
+    const pose =
+      lesson && p > 0.63
+        ? clean(0.43 + 0.57 * ramp(p, 0.63, 0.94))
+        : longArm(body(blend(stand, hang, ramp(p, 0.16, lesson ? 0.51 : 0.71))), 65);
     const height = y + k * pose.by;
     lifter(c, x, y, k, pose, t);
     let z = ramp(p, 0.1, 0.31);
-    tag(c, "Hang", 795, 748, 92);
-    arrow(c, 732, 792, x + k * (pose.bx + 78), height - 50, z);
-    pulse(c, x + k * (pose.bx - 62), height + 7, ramp(p, 0.43, 0.98), 88);
+    tag(c, "Hang", lesson ? 838 : 795, 748, lesson ? 85 : 92);
+    arrow(c, 732, 792, x + k * (pose.bx + 78), height - 50, lesson ? z * (1 - ramp(p, 0.57, 0.65)) : z);
+    pulse(c, x + k * (pose.bx - 62), height + 7, ramp(p, lesson ? 0.27 : 0.43, lesson ? 0.63 : 0.98), 88);
   } else if (stage === 2 || stage === 3) {
-    const u =
-      stage === 2 ? ramp(p, 0.43, 0.93) * 0.357 : 0.357 * (1 - ramp(p, 0, 0.31)) + ramp(p, 0.46, 0.95) * 0.89;
+    const u = lesson
+      ? stage === 2
+        ? ramp(p, 0.21, 0.92)
+        : ramp(p, 0.09, 0.43) - ramp(p, 0.55, 0.88)
+      : stage === 2
+        ? ramp(p, 0.43, 0.93) * 0.357
+        : 0.357 * (1 - ramp(p, 0, 0.31)) + ramp(p, 0.46, 0.95) * 0.89;
     const x = 395,
       y = 1434,
       k = 0.969;

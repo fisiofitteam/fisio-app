@@ -175,7 +175,73 @@ function level(c, x, y, xx, col = sun) {
   line(c, x, y, xx, y, col, 4);
   c.restore();
 }
-function draw(c, { stage, p, t }) {
+function lessonSnatch(c, stage, p, t) {
+  if (stage === 1) return draw(c, { stage: 1, p, t });
+  if (stage === 2 || stage === 3 || stage === 5) {
+    const y = 1330,
+      k = 0.59,
+      a = 263,
+      b = 742,
+      rewind = stage === 3 ? ramp(p, 0.05, 0.38) : 0;
+    let left = movement(1, stage === 3 ? 1 - rewind : ramp(p, 0.15, 0.57));
+    let right = movement(
+      stage === 2
+        ? 0.06 + 0.94 * ramp(p, 0.01, 0.46)
+        : stage === 3
+          ? 1 - 0.13 * rewind + 0.13 * ramp(p, 0.47, 0.77)
+          : 0.06 + 0.94 * ramp(p, 0.07, 0.45),
+      1,
+    );
+    const target = y + k * movement(1, 1).by;
+    level(c, 73, target, 950, off);
+    lifter(c, a, y, k, left, t);
+    lifter(c, b, y, k, right, t);
+    tag(c, stage === 5 ? "Estar abajo" : "Power + bajada", a, 1420, 55, white);
+    tag(c, stage === 5 ? "Llegar abajo" : "Squat snatch", b, 1420, 56);
+    if (stage === 3) {
+      for (const [x, pose] of [
+        [a, left],
+        [b, right],
+      ]) {
+        const Y = y + k * pose.by;
+        oval(c, x + k * (pose.bx - 127), Y + 29, 37, 37, null, sun, 4);
+        level(c, x - 176, Y, x + 178, sun);
+      }
+      tag(c, "Bloqueo", 500, 583, 70);
+    } else if (p > 0.6) {
+      c.save();
+      c.globalAlpha = ramp(p, 0.6, 0.74);
+      tag(c, stage === 5 ? "¿En qué momento?" : "Misma posición", 503, 664, 72);
+      c.restore();
+    }
+    return;
+  }
+  const y = 1448,
+    x = 370,
+    k = 0.785,
+    deep = 0.07 + 0.5 * ramp(p, 0.42, 0.67);
+  const pose = movement(0.05 + 0.95 * ramp(p % 0.5, 0, 0.32), deep);
+  const stick = (ctx, bx, by, side) => {
+    if (!side) {
+      line(ctx, bx - 310, by + 37, bx + 310, by - 37, "#e1ba7a", 17);
+      line(ctx, bx - 310, by + 33, bx + 310, by - 41, "#ffe9b0", 3);
+    }
+  };
+  c.save();
+  c.translate(x, y);
+  c.scale(k, k);
+  line(c, -336, 1, 338, 1, off, 3);
+  drawSnatch(c, { pose, phase: t, plate: stick });
+  c.restore();
+  for (const [n, h] of [0, 0.57, 1].entries()) {
+    const Y = y + k * movement(1, h).by;
+    level(c, 108, Y, 661, n === 1 ? sun : off);
+    tag(c, ["Power", "Intermedia", "Abajo"][n], 795, Y, 60, n === 1 ? sun : white);
+  }
+}
+function draw(c, { stage, p, t, lesson = false }) {
+  if (lesson && stage > 0 && stage < 6) return lessonSnatch(c, stage, p, t);
+  if (lesson && stage === 6) stage = 4;
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";

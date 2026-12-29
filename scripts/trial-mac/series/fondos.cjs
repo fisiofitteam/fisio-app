@@ -21,18 +21,30 @@ const cloth = "#17191b",
 const { sin, cos, atan2, hypot } = Math;
 // A side view, in local units. The wrists are fixed on the lower arcs,
 // with a slight offset between the two shoulders to give the rings depth.
-function athlete(c, { depth, phase, highlight, top, ghost = false, empty = false }) {
+function athlete(c, { depth, phase, highlight, top, ghost = false, empty = false, assisted = false }) {
   const pitch = 0.115 + 0.415 * depth;
   const sx = 30 + 116 * depth,
     sy = -313 + 173 * depth;
   const hx = sx - 278 * sin(pitch),
     hy = sy + 278 * cos(pitch);
   const thighAngle = 0.16 + 0.07 * depth;
-  const kx = hx + 238 * sin(thighAngle),
+  let kx = hx + 238 * sin(thighAngle),
     ky = hy + 238 * cos(thighAngle);
   const calf = 1.13 + 0.2 * depth;
-  const ax = kx - 228 * sin(calf),
+  let ax = kx - 228 * sin(calf),
     ay = ky + 228 * cos(calf);
+  if (assisted) {
+    // Solve the bent knee between the moving hip and a fixed shoe.
+    ax = 76;
+    ay = 400;
+    const dx = ax - hx,
+      dy = ay - hy,
+      d = hypot(dx, dy);
+    const along = (238 ** 2 - 228 ** 2 + d * d) / (2 * d),
+      across = Math.sqrt(Math.max(0, 238 ** 2 - along ** 2));
+    kx = hx + (along * dx + across * dy) / d;
+    ky = hy + (along * dy - across * dx) / d;
+  }
   const landed = 0,
     flex = depth,
     tilt = pitch,
@@ -168,7 +180,7 @@ function athlete(c, { depth, phase, highlight, top, ghost = false, empty = false
       hip = hy - 7 * side;
     const knee = ky - 7 * side,
       foot = atan2(kx - ax, ay - ky);
-    at(x, y, foot + 0.73 - 0.1 * flex, back ? 0.93 : 0.98, 1, () => shoe(back));
+    at(x, y, assisted ? 0 : foot + 0.73 - 0.1 * flex, back ? 0.93 : 0.98, 1, () => shoe(back));
     along(k, knee, x, y, 228, back ? 0.93 : 1, () => shin(back));
     along(hx + side * 25, hip, k, knee, 238, back ? 0.93 : 1, () => thigh(back));
   }
@@ -427,7 +439,7 @@ function athlete(c, { depth, phase, highlight, top, ghost = false, empty = false
 const clamp = (x) => Math.max(0, Math.min(x, 1));
 const ease = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 const ramp = (t, a, b) => ease((t - a) / (b - a));
-function draw(c, { stage, p, t }) {
+function draw(c, { stage, p, t, lesson = false }) {
   c.save();
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -498,6 +510,33 @@ function draw(c, { stage, p, t }) {
       at(0, 253, 1, -0.052, 1, () => text("Sin fondos", 0, 0, 76, sun));
     });
   }
+  function support(x, y, s, d, force = 0) {
+    const floor = y + s * 462;
+    line(x - 199 * s, floor, x + 342 * s, floor, "#989fa5", 3);
+    line(x + 23 * s, floor, x + 201 * s, floor, sun, 6);
+    at(x, y, s, 0, 1, () =>
+      athlete(c, { depth: d, phase: t, highlight: 0, assisted: true, top: (501 - y) / s }),
+    );
+    if (force) {
+      const X = x + 251 * s;
+      arrow(X, floor - 16, X, floor - 84 * s, X, floor - (118 + 103 * force) * s, 1);
+    }
+  }
+  function title(msg, x, y, color = sun, sz = 77) {
+    at(x, y, 1, -0.047, 1, () => text(msg, 0, 0, sz, color));
+  }
+  function depthGuide(x, y, s, d) {
+    const a = y - 313 * s,
+      b = a + 173 * s;
+    line(x, a, x, b, "#697078", 6);
+    line(x - 19, a, x + 19, a, edge, 5);
+    line(x - 19, b, x + 19, b, edge, 5);
+    line(x, a, x, a + 173 * d * s, sun, 8);
+    c.beginPath();
+    c.arc(x, a + 173 * d * s, 13, 0, Math.PI * 2);
+    c.fillStyle = sun;
+    c.fill();
+  }
   if (stage === 0) {
     const swap = ramp(p, 0.51, 0.65),
       d = 0.23 + 0.77 * ramp(p, 0, 0.29) - ramp(p, 0.33, 0.62);
@@ -519,6 +558,49 @@ function draw(c, { stage, p, t }) {
       ),
     );
     calendar(ramp(p, 0.52, 0.946), swap, 760 + 34 * (1 - swap), 952, 0.99);
+  } else if (lesson && stage === 1) {
+    bars(299, 1034, 0.8, 0, 0, true);
+    calendar(ramp(p, 0.02, 0.56), 1, 760, 952, 0.99);
+    const q = ramp(p, 0.49, 0.68);
+    at(294, 1184, 0.75 + 0.25 * q + 0.12 * sin(Math.PI * q), -0.06, q, () => {
+      text("Sin dolor", 0, 0, 77, edge);
+      line(-125, 29, 116, 29, sun, 6);
+    });
+  } else if (lesson && stage === 2) {
+    const d = 0.94 * ramp(p, 0.24, 0.49) * (1 - ramp(p, 0.74, 0.98));
+    bars(269, 985, 0.737, 0.012 + 0.008 * sin(t * 3));
+    bars(752, 985, 0.737, d);
+    title("Apoyo", 265, 1434, edge);
+    title("Bajada", 745, 1434);
+    depthGuide(552, 985, 0.737, d);
+  } else if (lesson && stage === 3) {
+    const d = 0.62 * (0.5 - 0.5 * cos(4 * Math.PI * p));
+    support(364, 970, 0.863, d, 0.42 + d * 0.57);
+    title("Anillas", 780, 703, edge, 75);
+    title("bajas", 780, 784, sun, 77);
+    arrow(762, 826, 739, 980, 503, 997, ramp(p, 0.08, 0.28));
+    at(746, 1265, 1, -0.05, ramp(p, 0.34, 0.52), () => {
+      text("Ayuda de", 0, 0, 66, edge);
+      text("los pies", 0, 70, 71, sun);
+    });
+  } else if (lesson && stage === 4) {
+    const swing = 0.5 - 0.5 * cos(4 * Math.PI * p),
+      deep = ramp(p, 0.425, 0.55);
+    const d = (0.34 + 0.31 * deep) * swing;
+    support(325, 972, 0.856, d, 0.65);
+    depthGuide(591, 972, 0.856, d);
+    title(deep < 0.5 ? "Menos" : "Más", 793, 773, edge, 76);
+    title("recorrido", 793, 854, sun, 75);
+    title("Misma ayuda", 722, 1316, edge, 67);
+  } else if (lesson && stage === 5) {
+    const d = 0.73 * (0.5 - 0.5 * cos(4 * Math.PI * p));
+    const a = ramp(p, 0.41, 0.62);
+    support(342, 975, 0.85, d, 0.66);
+    depthGuide(604, 975, 0.85, d);
+    title("¿Cuánto", 795, 758, a > 0.5 ? sun : edge, 71);
+    title("bajas?", 795, 835, a > 0.5 ? sun : edge, 73);
+    title("¿Cuánto", 761, 1226, a > 0.5 ? edge : sun, 71);
+    title("te ayudas?", 761, 1304, a > 0.5 ? edge : sun, 73);
   } else if (stage === 1) {
     bars(299, 1034, 0.8, 0, 0, true);
     calendar(1, 1, 760, 952, 0.99);
