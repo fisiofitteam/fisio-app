@@ -1,7 +1,7 @@
 "use strict";
 const { strict: assert } = require("node:assert");
 const { plan, pace } = require("./plan.cjs");
-const { permit, marks, narrator } = require("./voice.cjs");
+const { permit, marks } = require("./voice.cjs");
 const { launchSeries, movementFor, seriesMovements } = require("../../../lib/trial-series.ts");
 const { createFrames } = require("./frames.cjs");
 const sample = JSON.parse(require("node:fs").readFileSync("media/serie/voice.json"));
@@ -36,7 +36,7 @@ assert.equal(
 (async () => {
   const items = launchSeries();
   for (const [i, { value: v }] of items.entries()) {
-    const cfg = await plan(v, movementFor(v.theme), narrator("TR-270104-01", null));
+    const cfg = await plan(v, movementFor(v.theme), pace);
     assert.equal(cfg.full, i === 0);
     assert.equal(cfg.words.map((w) => w.text).join(" "), [v.hook, v.body, v.cta].join(" "));
     assert.equal(cfg.plates.at(-1).at(-1), cfg.words.length);

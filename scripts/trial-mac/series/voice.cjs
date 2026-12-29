@@ -109,7 +109,6 @@ function narrator(code, wrapped) {
     blocked = false;
   const week = code.slice(0, 9);
   return async (text) => {
-    if (!wrapped || blocked) return pace(text);
     try {
       check(
         /^TR-\d{6}-\d{2}$/.test(code) &&
@@ -121,6 +120,7 @@ function narrator(code, wrapped) {
       const file = path.join(root, ref + ".wav"),
         meta = file + ".json";
       if (fs.existsSync(file) && fs.existsSync(meta)) return { ...JSON.parse(fs.readFileSync(meta)), file };
+      if (!wrapped || blocked) return pace(text);
       const keyRef = fingerprint(wrapped);
       const block = path.join(root, week + "-" + keyRef + ".blocked");
       if (fs.existsSync(block)) return pace(text);
@@ -150,10 +150,13 @@ function narrator(code, wrapped) {
           { voice_id: voice, text, language: "es", speed: 0.98, with_timestamps: true },
           id,
         );
+        const pending = file + ".pending";
+        fs.writeFileSync(pending, JSON.stringify(r), { mode: 0o600 });
         const url = new URL(r.audio_url);
         check(
           url.protocol === "https:" &&
-            /^(?:resource|files|cdn|assets)[0-9]*\.heygen\.(?:ai|com)$/.test(url.hostname) &&
+            (url.hostname === "heygen-resources-prod.s3.amazonaws.com" ||
+              /^(?:resource|files|cdn|assets)[0-9]*\.heygen\.(?:ai|com)$/.test(url.hostname)) &&
             !url.username &&
             !url.password &&
             !url.port,
@@ -166,6 +169,7 @@ function narrator(code, wrapped) {
         const timing = marks(text, r);
         fs.writeFileSync(file, wav, { mode: 0o600 });
         fs.writeFileSync(meta, JSON.stringify(timing), { mode: 0o600 });
+        fs.unlinkSync(pending);
         return { ...timing, file };
       } catch (e) {
         // Nunca generar a ciegas después de una respuesta sin confirmar.
