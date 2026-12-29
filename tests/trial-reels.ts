@@ -3,9 +3,11 @@ import {
   aggregate,
   alternative,
   blankTrial,
+  defaultCTA,
   dueAt,
   fromMadrid,
   igKey,
+  legacyCTA,
   localDay,
   madridMinute,
   nextCut,
@@ -17,9 +19,12 @@ import {
 import { trialInput, storeVariant } from "../lib/trial-store";
 import { timeline, motionPlan } from "../lib/trial-motion";
 assert.equal(pilot.length, 8);
+assert.equal(defaultCTA, "Sígueme para aprender a gestionar el dolor y las lesiones en CrossFit.");
+assert.equal(blankTrial().cta, defaultCTA);
 assert.equal(new Set(pilot.map((r) => r.code)).size, 8);
 assert.equal(pilot.filter((r) => r.v.repeat).length, 2);
 for (const { v, code } of pilot) {
+  assert.equal(v.cta, defaultCTA);
   assert.deepEqual(trialInput.parse(v), v);
   assert.equal(storeVariant(v).planned, v.planned);
   if (!v.repeat) {
@@ -72,6 +77,15 @@ assert.equal(aggregate([t, empty]).leads, null);
 assert.equal(aggregate([t, { ...t, m: { qualified: 0, reach: 3000 } }]).leads, 0.5);
 assert.deepEqual(alternative(t, {}).m, {});
 assert.equal(alternative(t, {}).published, "");
+const old = { ...t, cta: legacyCTA };
+assert.equal(alternative(old, {}, true).cta, defaultCTA);
+assert.equal(alternative(old, { cta: " " }).cta, defaultCTA);
+assert.equal(
+  alternative(old, { cta: "Sígueme para aprender a adaptar tu WOD." }).cta,
+  "Sígueme para aprender a adaptar tu WOD.",
+);
+assert.equal(alternative({ ...old, cta: "Cierre propio" }, {}).cta, "Cierre propio");
+assert.equal(old.cta, legacyCTA);
 assert.equal(trialInput.safeParse(t).success, true);
 for (const bad of [
   { m: { dms: 0, qualified: 1 } },

@@ -344,17 +344,32 @@ export function drawMotion(ctx: Pen, plan: Timeline, sec: number, image?: HTMLIm
     circle(ctx, 230, "#ffffff44", 8);
     circle(ctx, 230, yellow, 8, Math.max(0.1, ease(progress * 2)) * tau);
     ctx.translate(0, 10 * Math.sin(age * 5));
-    ctx.beginPath();
-    ctx.moveTo(-143, -25);
-    ctx.lineTo(129, -122);
-    ctx.lineTo(46, 141);
-    ctx.lineTo(-29, 46);
-    ctx.closePath();
     ctx.strokeStyle = chalk;
     ctx.lineWidth = 15;
     ctx.lineJoin = "round";
-    ctx.stroke();
-    stroke(ctx, -29, 46, 129, -122, chalk, 15);
+    if (/\bs[íi]gueme\b/i.test(shot.text)) {
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(-42, -65, 62, 0, tau);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-151, 110);
+      ctx.bezierCurveTo(-151, -3, 67, -3, 67, 110);
+      ctx.stroke();
+      ctx.translate(111, -21);
+      const size = 40 * ease(age / 0.3);
+      stroke(ctx, -size, 0, size, 0, yellow, 18);
+      stroke(ctx, 0, -size, 0, size, yellow, 18);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-143, -25);
+      ctx.lineTo(129, -122);
+      ctx.lineTo(46, 141);
+      ctx.lineTo(-29, 46);
+      ctx.closePath();
+      ctx.stroke();
+      stroke(ctx, -29, 46, 129, -122, chalk, 15);
+    }
   } else if (style === "timer") timer(ctx, sec, sec / duration);
   else if (style === "plates") plates(ctx, sec);
   else if (style === "board") board(ctx, index, progress, plan.fran);

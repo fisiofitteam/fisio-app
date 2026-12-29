@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readTrialIdeas, trialGeneration, trialPrompt } from "../lib/trial-hooks";
+import { defaultCTA, legacyCTA } from "../lib/trial-reels";
 
 const topic = { mode: "hooks", problem: "Me cuesta volver a las dominadas" };
 const base = {
@@ -56,6 +57,18 @@ assert.equal(JSON.parse(prompt.user).encargo.cta, cta);
 
 const angles = trialGeneration.parse({ ...topic, mode: "angles", cta });
 const ideas = hooks.slice(0, 3).map((h, i) => ({ ...base, ...h, body: `Desarrollo ${i}` }));
+for (const previous of ["", legacyCTA]) {
+  assert.ok(
+    readTrialIdeas({ ...first, cta: previous }, JSON.stringify({ ...base, hooks })).every(
+      (i) => i.cta === defaultCTA,
+    ),
+  );
+  assert.ok(
+    readTrialIdeas({ ...angles, cta: previous }, JSON.stringify({ ideas })).every(
+      (i) => i.cta === defaultCTA,
+    ),
+  );
+}
 assert.deepEqual(
   readTrialIdeas(angles, JSON.stringify({ ideas })),
   ideas.map((i) => ({ ...i, cta })),

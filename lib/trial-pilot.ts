@@ -6,6 +6,7 @@ import { localDay, madridMinute } from "./trial-reels";
 import { storeVariant, trialInput, unpack } from "./trial-store";
 import { planWeek } from "./trial-plan";
 import { trialSignals } from "./trial-signals";
+import { trialReferences } from "./trial-references";
 
 export class PilotError extends Error {}
 export function ensure(
@@ -114,9 +115,10 @@ export async function prepareWeek(monday: string, now = new Date()) {
   if (!r) return false;
   const { settings, lease, useAI } = r;
   try {
-    const [history, signals] = await Promise.all([
+    const [history, signals, references] = await Promise.all([
       prisma.trialReel.findMany({ orderBy: { createdAt: "desc" }, take: 600 }),
       trialSignals().catch(() => ({})),
+      trialReferences(prisma, now),
     ]);
     const plan = await planWeek({
       week: monday,
@@ -126,6 +128,7 @@ export async function prepareWeek(monday: string, now = new Date()) {
       minLeads: settings.minLeads,
       history: history.map(unpack),
       signals,
+      references,
       useAI,
     });
     ensure(plan.items.length === settings.count, "La selección semanal está incompleta.");

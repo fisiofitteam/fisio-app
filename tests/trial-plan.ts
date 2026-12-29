@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { planWeek } from "../lib/trial-plan";
 import { motionPlan } from "../lib/trial-motion";
-import { blankTrial, type Trial } from "../lib/trial-reels";
+import { blankTrial, defaultCTA, type Trial } from "../lib/trial-reels";
 import { trialInput } from "../lib/trial-store";
 
 // node --import tsx tests/trial-plan.ts
@@ -57,7 +57,7 @@ async function run() {
     for (const k of ["theme", "body", "cta", "scenes", "problem"] as const)
       assert.deepEqual(a.value[k], b.value[k]);
     assert.notEqual(a.value.hook, b.value.hook);
-    assert.ok(a.value.cta);
+    assert.equal(a.value.cta, defaultCTA);
   }
   for (let count = 1; count <= 14; count++) {
     const { items } = await test({ count, mix: [1, 0, 0, 0] });
@@ -66,6 +66,8 @@ async function run() {
       assert.equal(x.source, "animation");
       assert.ok(x.score >= 1 && x.score <= 100 && x.reason.length);
       assert.equal(x.caption.split("\n\n")[0], x.value.hook);
+      assert.equal(x.caption.split("\n\n").at(-1), defaultCTA);
+      assert.equal(x.caption.split(defaultCTA).length, 2);
       assert.equal(motionPlan(x.value.visual).length, x.value.scenes.length + 1);
       assert.equal(x.value.planned, "");
       assert.ok(trialInput.safeParse(x.value).success);
@@ -79,6 +81,15 @@ async function run() {
   await assert.rejects(test({ count: 15 }));
   const focused = await test({ topics: ["Cambios en dominadas"] });
   assert.ok(focused.items[0].value.theme.includes("Dominadas"));
+  const references = [
+    { hook: "Así se ve el hombro al enlazar dominadas", reach: 42000, saves: 1450, shares: 520 },
+  ];
+  const inspired = await test({ topics: ["dominadas"], references });
+  assert.match(inspired.items[0].value.hook, /^Así se ve/);
+  assert.match(inspired.summary, /últimos seis meses/);
+  assert.ok(
+    inspired.items.every((i) => i.value.hook !== references[0].hook && i.caption.endsWith(defaultCTA)),
+  );
   const objections = await test({ signals: { "objeción:precio": 40 } });
   assert.match(objections.items[0].value.angle, /precio/);
   assert.match(objections.items[0].reason, /precio/);
@@ -90,13 +101,19 @@ async function run() {
     assert.equal(v.format, winner.format);
     assert.equal(v.body, winner.body);
     assert.deepEqual(v.scenes, winner.scenes);
-    assert.equal(v.cta, winner.cta);
+    assert.equal(v.cta, defaultCTA);
     assert.notEqual(v.hook, winner.hook);
     assert.equal(v.status, "Borrador");
     assert.deepEqual(v.m, {});
     assert.ok(!v.instagram && !v.published && !v.notes && !v.asset);
   }
   assert.equal(control.items.filter((t) => t.value.repeat).length, 2);
+  for (const x of control.items) {
+    assert.ok(!x.caption.includes(winner.cta));
+    assert.ok(x.caption.endsWith(defaultCTA));
+  }
+  const updated = await test({ history: [{ ...winner, cta: defaultCTA }] });
+  assert.equal(updated.items.filter((x) => x.value.originalId === winner.id).length, 2);
   assert.match(control.summary, /Pizarra animada/);
   const custom = await test({ history: [{ ...winner, theme: "Vuelta al box después de vacaciones" }] });
   assert.equal(custom.items[0].value.originalId, winner.id);
@@ -156,7 +173,7 @@ async function run() {
     assert.equal(payload.model, "claude-haiku-5-5");
     assert.doesNotMatch(
       JSON.stringify(payload),
-      /NOTAS_PRIVADAS|TEMA_PRIVADO|ejemplo\.invalid|123456789012345/,
+      /NOTAS_PRIVADAS|TEMA_PRIVADO|Así se ve el hombro al enlazar|ejemplo\.invalid|123456789012345/,
     );
     if (url.pathname.endsWith("/count_tokens"))
       return Response.json({ input_tokens: mode === "over" ? 10001 : 900 });
@@ -182,7 +199,7 @@ async function run() {
       stop_reason: "end_turn",
     });
   };
-  const ai = await test({ useAI: true, topics: ["TEMA_PRIVADO"], history: [winner] });
+  const ai = await test({ references, useAI: true, topics: ["TEMA_PRIVADO"], history: [winner] });
   assert.equal(attempts, 2);
   assert.equal(ai.usedAI, true);
   assert.equal(ai.items[0].value.body, winner.body);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AiBrief } from "@/lib/ai-content";
-import { defaultCTA } from "./trial-reels";
+import { nextTrialCTA } from "./trial-reels";
 
 const optionalText = (limit: number) => z.string().trim().max(limit).default("");
 const scene = z.string().trim().min(1).max(180);
@@ -71,7 +71,7 @@ Responde exclusivamente con JSON válido, sin comentarios ni bloques Markdown.`;
 
   return {
     system,
-    user: JSON.stringify({ marca: brand, encargo: { ...context, cta: input.cta || defaultCTA } }),
+    user: JSON.stringify({ marca: brand, encargo: { ...context, cta: nextTrialCTA(input.cta) } }),
   };
 }
 
@@ -90,7 +90,7 @@ export function readTrialIdeas(input: RequestData, text: string) {
       .replace(/^```(?:json)?\s*/i, "")
       .replace(/\s*```$/, ""),
   );
-  const cta = input.cta || defaultCTA;
+  const cta = nextTrialCTA(input.cta);
   const used = new Set([input.hook, ...input.excludeHooks, ""].map(key));
   const checkHook = (hook: string) => {
     const id = key(hook);

@@ -74,7 +74,12 @@ export type Trial = Variant & {
   mediaId: string | null;
 };
 export type Idea = Pick<Trial, "hook" | "body" | "cta" | "angle" | "scenes" | "visual">;
-export const defaultCTA = "Mándame este reel por privado y cuéntame qué movimiento quieres recuperar.";
+export const defaultCTA = "Sígueme para aprender a gestionar el dolor y las lesiones en CrossFit.";
+export const legacyCTA = "Mándame este reel por privado y cuéntame qué movimiento quieres recuperar.";
+// Al crear una versión, conserva los cierres escritos a mano y no alteres la ficha original.
+export function nextTrialCTA(cta: string) {
+  return !cta.trim() || cta.trim() === legacyCTA ? defaultCTA : cta;
+}
 export function blankTrial(planned = ""): Variant {
   return {
     theme: "",
@@ -211,9 +216,9 @@ export function alternative(r: Variant, idea: Partial<Idea>, repeat = false): Va
     angle: r.angle,
     visual: r.visual,
     scenes: [...r.scenes],
-    cta: r.cta,
     body: r.body,
     ...idea,
+    cta: nextTrialCTA(idea.cta ?? r.cta),
     repeat,
   };
 }

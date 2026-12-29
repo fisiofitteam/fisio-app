@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pause, Play, Settings2, RefreshCw, Clapperboard } from "lucide-react";
 import type { Dashboard } from "@/lib/trial-pilot";
 import { sources, sourceLabels, shift } from "@/lib/trial-schedule";
-import { niceDate, madridMinute } from "@/lib/trial-reels";
+import { defaultCTA, niceDate, madridMinute } from "@/lib/trial-reels";
+import { followCaption } from "@/lib/trial-cta";
 import { sealAvatarKey } from "@/lib/trial-key";
 type Item = Dashboard["jobs"][number];
 const api = "/api/fisio/contenido/trial-reels/pilot";
@@ -541,6 +542,10 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
   const [forms, setForms] = useState<string[]>([]);
   const editing = (j: Item) => forms.includes(j.trialId + "#" + j.revision);
   const active = data.jobs.filter((j) => canPick(j) && !editing(j));
+  const drafts =
+    data.enabled || data.active?.state !== "ready"
+      ? []
+      : data.jobs.filter((j) => !editing(j) && followCaption(j, j.trial, data.avatarTrial, Date.now()));
   const selected = active.filter((j) => selection.includes(j.trialId + "#" + j.revision));
   const queued = data.jobs.filter((j) => ["queued", "rendering"].includes(j.phase)).length;
   const scheduled = data.jobs.filter((j) =>
@@ -754,6 +759,28 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
         )}
         {data.active?.state === "planning" && (
           <p className="card p-5">Preparando los guiones. El lote se actualizará solo.</p>
+        )}
+        {drafts.length > 0 && (
+          <section className="card space-y-2 p-4 text-sm">
+            <p className="font-semibold">Nuevo cierre para el vídeo y el texto de Instagram</p>
+            <p>“{defaultCTA}”</p>
+            <p className={hint}>
+              Se retirarán los montajes de estas fichas sin borrar los archivos. Los borradores quedarán en
+              cola para volver a montarlos y revisarlos. El piloto seguirá en pausa.
+            </p>
+            <button
+              className={soft}
+              onClick={() =>
+                run({
+                  op: "follow",
+                  monday: week,
+                  items: drafts.map((j) => ({ ...ref(j), trialVersion: j.trialVersion })),
+                })
+              }
+            >
+              Aplicar «Sígueme» a {drafts.length} {drafts.length === 1 ? "borrador" : "borradores"}
+            </button>
+          </section>
         )}
         {data.jobs.length > 0 && (
           <>
