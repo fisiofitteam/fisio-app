@@ -201,12 +201,13 @@ function Avatar({ data, run }: { data: Dashboard; run: Run }) {
               className="underline"
               target="_blank"
               rel="noopener noreferrer"
-              href="https://platform.heygen.com/"
+              href="https://platform.heygen.com/api-keys"
             >
               HeyGen API
             </a>{" "}
-            comprueba el saldo y crea una clave. Se cifra en este navegador para el Mac y se retira de la app
-            al recibir el resultado. No la envíes por chat.
+            crea una clave limitada a <code>account:read</code>, <code>avatars:read</code>,{" "}
+            <code>videos:read</code> y <code>videos:write</code>. Se cifra en este navegador para el Mac y se
+            retira de la app al recibir el resultado. No la envíes por chat.
           </p>
           <input
             type="password"
@@ -522,12 +523,19 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
   useEffect(() => {
     if (window.location.hash === "#avatar") setPanel("avatar");
   }, []);
+  useEffect(() => {
+    if (panel === "avatar") document.getElementById("avatar")?.scrollIntoView({ block: "start" });
+  }, [panel]);
   const [busy, working] = useState(false);
   const [message, tell] = useState("");
   const [warning, warn] = useState("");
   const [meta, check] = useState<{ ok: boolean; message: string } | null>(null);
   const [selection, choose] = useState<string[]>([]);
   const [review, showReview] = useState(false);
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (review) reviewTitle.current?.focus({ preventScroll: true });
+  }, [review]);
   const serial = useRef(0);
   const week = data.active?.monday;
   const [forms, setForms] = useState<string[]>([]);
@@ -826,7 +834,7 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
               const nodes = e.currentTarget.querySelectorAll("button");
               const first = nodes[0],
                 last = nodes[nodes.length - 1];
-              if (e.shiftKey && e.target === first) {
+              if (e.shiftKey && (e.target === first || e.target === reviewTitle.current)) {
                 e.preventDefault();
                 last.focus();
               } else if (!e.shiftKey && e.target === last) {
@@ -837,7 +845,7 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
           }}
         >
           <div className="card max-h-[90vh] w-full max-w-xl space-y-3 overflow-y-auto p-5">
-            <h2 className="text-lg font-bold">
+            <h2 ref={reviewTitle} tabIndex={-1} className="text-lg font-bold">
               Programar {selected.length} Trial Reel{selected.length === 1 ? "" : "s"}
             </h2>
             <p className="text-sm">
@@ -860,7 +868,7 @@ export function TrialPilotPanel({ initial }: { initial: Dashboard }) {
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              <button autoFocus className={soft} disabled={busy} onClick={() => showReview(false)}>
+              <button className={soft} disabled={busy} onClick={() => showReview(false)}>
                 Volver
               </button>
               <button
