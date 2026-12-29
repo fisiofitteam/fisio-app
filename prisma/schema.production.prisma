@@ -4935,3 +4935,58 @@ model TrialReel {
   @@index([planned])
   @@index([status, published])
 }
+
+// Trial Reel weekly planning. A generated draft never grants permission to post.
+model TrialPilot {
+  avatarKey String?
+  avatarTrialId String?
+  id String @id
+  settings String @default("{}")
+  version Int @default(1)
+  heartbeat DateTime?
+  lastProblem String @default("")
+  updatedAt DateTime @updatedAt
+}
+
+model TrialWeek {
+  monday String @id
+  state String
+  summary String @default("")
+  candidates Int @default(0)
+  usedAI Boolean @default(false)
+  reserved Int @default(0)
+  chargeMonth String
+  lease String
+  notified Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TrialJob {
+  trialId String @id
+  monday String
+  position Int
+  due DateTime
+  source String
+  produced String @default("")
+  caption String
+  reason String
+  score Float
+  phase String @default("queued")
+  revision Int @default(1)
+  trialVersion Int @default(1)
+  lease String?
+  retries Int @default(0)
+  video String?
+  cover String?
+  seconds Float?
+  error String @default("")
+  approvedAt DateTime?
+  approvedBy String?
+  container String? @unique
+  media String? @unique
+  updatedAt DateTime @updatedAt
+
+  @@unique([monday, position])
+  @@index([phase,due])
+}
