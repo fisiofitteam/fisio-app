@@ -11,6 +11,7 @@ import { lstat, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { put } from "@vercel/blob/client";
 import { makeAvatar } from "./avatar";
+import { movementFor } from "../../lib/trial-series";
 import { renderTrial } from "./trial-render";
 import type { Variant } from "../../lib/trial-reels";
 
@@ -21,6 +22,8 @@ type Job = {
   id: string;
   lease: string;
   code: string;
+  series?: boolean;
+  voiceKey?: string;
   source: "animation" | "clip" | "avatar" | "camera";
   avatarKey?: string;
   value: Variant;
@@ -29,7 +32,7 @@ type Job = {
 };
 type Produced = "animation" | "clip" | "camera" | "avatar";
 type Operation =
-  | { op: "claim" }
+  | { op: "claim"; series: 1 }
   | {
       op: "done";
       id: string;
@@ -39,6 +42,7 @@ type Operation =
       seconds: number;
       produced: Produced;
       avatarError?: true;
+      narration?: "draft" | "full";
     }
   | { op: "fail"; id: string; lease: string; error: "render" | "upload" };
 
@@ -96,9 +100,18 @@ async function localClip(job: Job) {
 async function produce(job: Job): Promise<{
   result: Awaited<ReturnType<typeof renderTrial>>;
   produced: Produced;
+  narration?: "draft" | "full";
   avatarError?: true;
 }> {
   const item = { ...job.value, code: job.code };
+  if (job.series && job.source === "animation") {
+    const movement = movementFor(item.theme);
+    if (!movement) throw Error("Falta la animación del movimiento");
+    const { renderSeries } = require("./series/render.cjs");
+    const { narrator } = require("./series/voice.cjs");
+    const result = await renderSeries(item, movement, narrator(job.code, job.voiceKey));
+    return { result, produced: "animation", narration: result.full ? "full" : "draft" };
+  }
   let avatarError: true | undefined;
   if (job.source === "avatar" && typeof job.avatarKey === "string" && job.avatarKey.trim()) {
     try {
@@ -156,6 +169,7 @@ async function upload(target: Target, data: Buffer, contentType: "video/mp4" | "
 }
 
 async function main() {
+  process.umask(0o077);
   const key = createPrivateKey(await readFile("device.pem"));
   let failures = 0;
   for (let i = 0; i < 14 && failures < 2; i++) {
@@ -163,10 +177,10 @@ async function main() {
     let job: Job | null = null;
     let error: "render" | "upload" = "render";
     try {
-      job = await post(key, { op: "claim" });
+      job = await post(key, { op: "claim", series: 1 });
       if (!job) break;
       if (typeof job.code !== "string" || !safeCode.test(job.code)) throw new Error("Código no válido");
-      const { result, produced, avatarError } = await produce(job);
+      const { result, produced, avatarError, narration } = await produce(job);
       error = "upload";
       const videoUrl = await upload(job.video, result.mp4, "video/mp4");
       const coverUrl = await upload(job.cover, result.jpg, "image/jpeg");
@@ -179,6 +193,7 @@ async function main() {
         seconds: result.seconds,
         produced,
         avatarError,
+        narration,
       });
       console.log(
         job.code,
