@@ -112,7 +112,11 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Qué merece otra prueba</h2>
-          <p className={muted}>Compara las mismas ventanas desde la publicación de cada reel.</p>
+          <p className={muted}>
+            {metric === "follows"
+              ? "Nuevos seguidores atribuidos a cada reel. Anota el dato de Instagram a las 72 h. Un guion indica que falta la cifra."
+              : "Compara las mismas ventanas desde la publicación de cada reel."}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <label className={label}>
@@ -150,6 +154,7 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
               <option value="seconds">Tiempo medio · 72 h</option>
               <option value="shares">Compartidos · 72 h</option>
               <option value="saves">Guardados · 72 h</option>
+              <option value="follows">Nuevos seguidores · 72 h</option>
               <option value="reach">Alcance · 7 días</option>
               <option value="cold">No seguidores · 7 días</option>
             </select>
@@ -181,6 +186,7 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
                     "Segundos",
                     "Compartidos",
                     "Guardados",
+                    "Nuevos seguidores · 72 h",
                     "Alcance",
                     "No seguidores",
                     "Lectura a 7 días",
@@ -224,7 +230,16 @@ function Comparison({ rows, open }: { rows: Trial[]; open: (r: Trial) => void })
                     )}
                   </td>
                   {(early
-                    ? [r.m.views, r.m.retention, r.m.seconds, r.m.shares, r.m.saves, r.m.reach, r.m.cold]
+                    ? [
+                        r.m.views,
+                        r.m.retention,
+                        r.m.seconds,
+                        r.m.shares,
+                        r.m.saves,
+                        r.m.follows,
+                        r.m.reach,
+                        r.m.cold,
+                      ]
                     : [a.visits, a.leads, a.hourly, r.m.calls, r.m.sales]
                   ).map((n, i) => (
                     <td key={i} className="p-3">
@@ -563,7 +578,12 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
           <p className={muted}>Contenido de prueba para no seguidores · Separado de las métricas del feed</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {ceo&&<a href="/fisio/contenido/trial-reels/piloto" className={primary}><Sparkles size={16}/>Piloto automático</a>}
+          {ceo && (
+            <a href="/fisio/contenido/trial-reels/piloto" className={primary}>
+              <Sparkles size={16} />
+              Piloto automático
+            </a>
+          )}
           {view !== "list" && (
             <button className={soft} onClick={() => leave("list")}>
               <ArrowLeft size={15} />
@@ -1195,7 +1215,14 @@ export function TrialStudio({ initial, day, ceo, meta, ai }: Props) {
                                 </button>
                               </div>
                               {stamp && base.m[k] === val && (
-                                <span className={muted}>{["dms","qualified"].includes(k)?"Zapp":["calls","sales","booked"].includes(k)?"CRM":"Instagram"} · {niceDate(stamp, true)}</span>
+                                <span className={muted}>
+                                  {["dms", "qualified"].includes(k)
+                                    ? "Zapp"
+                                    : ["calls", "sales", "booked"].includes(k)
+                                      ? "CRM"
+                                      : "Instagram"}{" "}
+                                  · {niceDate(stamp, true)}
+                                </span>
                               )}
                             </div>
                           );

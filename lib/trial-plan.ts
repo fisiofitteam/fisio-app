@@ -1,7 +1,8 @@
+import type { TrialReference } from "./trial-references";
 import { availableClip } from "./trial-media";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { blankTrial, dueAt, trialFormats, type Trial, type Variant } from "./trial-reels";
+import { blankTrial, defaultCTA, dueAt, trialFormats, type Trial, type Variant } from "./trial-reels";
 import { trialInput } from "./trial-store";
 
 const sources = ["animation", "clip", "avatar", "camera"] as const;
@@ -12,6 +13,7 @@ type Args = {
   count: number;
   topics: string[];
   history: Trial[];
+  references?: TrialReference[];
   signals: Record<string, number>;
   useAI: boolean;
   mix: number[];
@@ -71,16 +73,16 @@ const cards: Card[] = [
     zone: "hombro",
     objection: "online",
     theme: "Dominadas · Enlace de kipping",
-    aliases: "dominada|kipping|pull up",
+    aliases: "dominada|dominadas|kipping|pull up|pull ups",
     moment: "al enlazar dominadas",
     hooks: [
-      "¿Tu vídeo de dominadas acaba justo al pasar la barbilla?",
-      "Para ver tu kipping me falta la segunda dominada.",
+      "Una dominada, de lujo. Enlazo dos y me pega un pinchazo en el hombro.",
+      "Así se ve el momento que te pierdes si solo grabas una dominada con kipping.",
     ],
     scenes: [
-      "Si cortas arriba, se pierde toda la bajada.",
-      "Deja que se vea el balanceo hasta la siguiente dominada.",
-      "¿En qué momento de esa vuelta te cuesta volver a tirar?",
+      "En una dominada suelta pasas la barbilla y sueltas la barra.",
+      "Al enlazar dos te separas, bajas, pasas por debajo y vuelves a tirar.",
+      "Si tienes una serie grabada de perfil, ¿en qué momento notas el pinchazo?",
     ],
     motif: "texto",
   },
@@ -405,9 +407,9 @@ function controls(history: Trial[], proven: Trial[]) {
       repeated.has(t.id) ||
       !t.body.trim() ||
       !t.hook.trim() ||
-      !t.cta.trim() ||
       t.body.length > 1400 ||
-      !safe([t.theme, t.body, t.cta, ...t.scenes].join(" "))
+      // Solo reutilizamos el desarrollo. Los dos ganchos llevan el cierre fijo del piloto.
+      !safe([t.theme, t.body, ...t.scenes].join(" "))
     )
       continue;
     const topic = normal(t.theme);
@@ -437,6 +439,28 @@ function controls(history: Trial[], proven: Trial[]) {
   return result;
 }
 
+// Del histórico solo salen patrones cerrados. No se envían a la IA textos
+// originales, métricas individuales, nombres ni identificadores.
+const patterns = {
+  visual: "Empieza enseñando el movimiento y señala el instante que se suele pasar por alto.",
+  contrast: "Abre con dos frases cortas de un atleta que contrasta lo que tolera y lo que le molesta.",
+  specific: "Sitúa al atleta en una fase exacta del gesto y nombra la sensación que reconoce.",
+  question: "Pregunta por una situación concreta que ocurra durante la serie.",
+} as const;
+type Pattern = keyof typeof patterns;
+function patternOf(hook: string): Pattern {
+  const clean = normal(hook);
+  if (/^(asi|mira|te enseno|te muestro)\b/.test(clean)) return "visual";
+  if (/\b(pero|en cambio|mientras|sin embargo)\b/.test(clean) || /[.!]\s+/.test(hook)) return "contrast";
+  if (hook.includes("?")) return "question";
+  return "specific";
+}
+function inspiration(card: Card, refs: TrialReference[]) {
+  // Primero un movimiento afín, luego la misma zona, por último un patrón general.
+  const relevant = refs.filter((r) => related(card, normal(r.hook)));
+  const zone = refs.filter((r) => mentions(normal(r.hook), card.zone));
+  return [...new Set([...relevant, ...zone, ...refs].map((r) => patternOf(r.hook)))].slice(0, 2);
+}
 function rank(args: Args, weekIndex: number) {
   const now = Date.now();
   const minimum = Number.isFinite(args.minLeads) ? Math.max(1, Math.ceil(args.minLeads)) : 2;
@@ -492,15 +516,19 @@ function rank(args: Args, weekIndex: number) {
       });
       const rotation = (index + weekIndex * 5) % cards.length;
       const history = winner ? 40 + Math.min(8, winner.m.qualified ?? 0) : 0;
+      const refs = args.references ?? [];
+      const matchIndex = refs.findIndex((r) => related(card, normal(r.hook)));
+      const styles = inspiration(card, refs);
       const score =
         36 +
+        (matchIndex < 0 ? 0 : Math.max(1, 8 - matchIndex)) +
         history +
         interest * 7 +
         Math.min(18, Math.round(demand)) +
         Math.round((10 * rotation) / cards.length) -
         Math.min(14, seen.length * 2) -
         (recent && !winner ? 12 : 0);
-      return { card, index, winner, interest, focus, score, rotation };
+      return { card, index, winner, interest, focus, score, rotation, styles };
     })
     .sort((a, b) => b.score - a.score || b.rotation - a.rotation);
   // Asegurar las dos zonas prioritarias en la preselección aunque haya mucho
@@ -548,8 +576,18 @@ function localPair(o: Picked, weekIndex: number, used: Set<string>) {
       pair.push(text);
     }
   };
-  if (!o.winner) o.card.hooks.forEach(offer);
-  else if (o.card.objection === "historial") o.card.hooks.forEach((h) => offer(o.card.theme + " · " + h));
+  if (!o.winner) {
+    // Mismo desarrollo en A y B. Priorizar una frase escrita a medida si ya
+    // utiliza el recurso del histórico, en vez de añadirle un prefijo.
+    for (const style of o.styles) {
+      const own = o.card.hooks.find((h) => patternOf(h) === style);
+      if (own) offer(own);
+      else if (style === "visual")
+        offer("Mira lo que pasa " + o.card.moment + ". ¿En qué momento lo notas tú?");
+      else if (style === "question") offer("¿Qué notas " + o.card.moment + " cuando llevas varias rondas?");
+    }
+    o.card.hooks.forEach(offer);
+  } else if (o.card.objection === "historial") o.card.hooks.forEach((h) => offer(o.card.theme + " · " + h));
   const offset = ((weekIndex + o.index) * 2) % localOpeners.length;
   for (let i = 0; pair.length < 2 && i < localOpeners.length; i++)
     offer(localOpeners[(offset + i) % localOpeners.length].replace("*", o.card.moment));
@@ -585,13 +623,19 @@ const aiSchema = z.object({
     )
     .max(15),
 });
-const system = `Escribe Trial Reels para Ales de FisioFitCross en español de España, para quien entrena crosstraining y aún no conoce la cuenta. Cada ficha necesita DOS aperturas contrastadas de hasta 16 palabras y un único desarrollo que funcione con ambas. Una pregunta concreta y una observación que se entienda sola. Conserva el nombre del movimiento en cada apertura. Las tres escenas juntas forman un guion hablado de 30 a 45 palabras, legible sin voz. Usa el gesto y el momento de la ficha y cambia el enfoque del texto de ejemplo. Escribe como en el box. Nunca des consejos clínicos, pautas de entrenamiento, cargas, diagnósticos, plazos ni promesas. No inventes casos, clientes ni testimonios. Sin nombres, enlaces, cifras, hashtags ni CTA. No escribas instrucciones técnicas de grabación. Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."],"scenes":["...","...","..."]}]} con los índices recibidos.`;
+const system = `Escribe Trial Reels para Ales de FisioFitCross en español de España, para quien entrena crosstraining y aún no conoce la cuenta. Cada ficha necesita DOS aperturas contrastadas de hasta 16 palabras y un único desarrollo que funcione con ambas. Si hay pautas de apertura, usa una para cada versión. Si no las hay, plantea una pregunta concreta y una observación que se entienda sola. Evita inventar horarios, descansos o pausas entre series y atribuir el dolor a una única causa. Conserva el nombre del movimiento en cada apertura. Las tres escenas juntas forman un guion hablado de 30 a 45 palabras, legible sin voz. Usa el gesto y el momento de la ficha y cambia el enfoque del texto de ejemplo. Escribe como en el box. Nunca des consejos clínicos, pautas de entrenamiento, cargas, diagnósticos, plazos ni promesas. No inventes casos, clientes ni testimonios. Sin nombres, enlaces, cifras, hashtags ni CTA. No escribas instrucciones técnicas de grabación. Devuelve solo JSON {"pairs":[{"index":0,"hooks":["...","..."],"scenes":["...","...","..."]}]} con los índices recibidos.`;
 
 async function compose(pool: Picked[]) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const briefs = pool
     .filter((p) => !p.winner)
-    .map(({ index, card }) => ({ index, tema: card.theme, ejemplo: card.scenes, interes: card.objection }));
+    .map(({ index, card, styles }) => ({
+      index,
+      tema: card.theme,
+      ejemplo: card.scenes,
+      interes: card.objection,
+      aperturas: styles.map((s) => patterns[s]),
+    }));
   if (!apiKey || !briefs.length) return [];
   try {
     const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 35000 });
@@ -629,7 +673,8 @@ const defaultFormat: Record<Source, Format> = {
   camera: "A cámara",
 };
 const direction: Record<Source, string> = {
-  animation: "Anima los rótulos en vertical. Deja el gancho solo en el primer plano.",
+  animation:
+    "Muestra el gesto desde el primer segundo. Anima cada fase del movimiento con el guion y cierra con la invitación a seguir la cuenta.",
   clip: "Usa un plano propio del gesto y congela la imagen al cambiar de escena.",
   avatar: "Presenta el guion con el avatar autorizado. Deja libres los rótulos.",
   camera: "Cuenta la idea a cámara. Mantén el mismo encuadre y deja una pausa tras el gancho.",
@@ -642,7 +687,7 @@ export async function planWeek(args: Args): Promise<Plan> {
   const count = z.number().int().min(1).max(14).parse(args.count);
   const weekIndex = Math.abs(Math.floor(start / 604800000));
   const { pool, formats, minimum } = rank(args, weekIndex);
-  const used = new Set(args.history.map((t) => normal(t.hook)));
+  const used = new Set([...args.history, ...(args.references ?? [])].map((t) => normal(t.hook)));
   const scripts = new Set<string>();
   const generated = args.useAI ? await compose(pool) : [];
   const proposals = pool
@@ -716,7 +761,7 @@ export async function planWeek(args: Args): Promise<Plan> {
     if (second === first) quota[sources.indexOf(first)]--;
     const mixed = second && second !== first;
     const body = winner?.body ?? p.scenes.join(" ");
-    const cta = winner?.cta ?? blankTrial().cta;
+    const cta = defaultCTA;
     for (let i = 0; i < size; i++) {
       const source = i === 0 ? first : second!;
       const best = formats.find((f) =>
@@ -784,6 +829,11 @@ export async function planWeek(args: Args): Promise<Plan> {
       ? `Guiones recuperados · ${recovered}, con visitas y al menos ${minimum} consultas a 7 días.`
       : "",
     formats[0] ? `Formato destacado por consultas según alcance: ${formats[0].format}.` : "",
+    args.references?.length
+      ? "Referencias de Instagram · " +
+        args.references.length +
+        " reels de los últimos seis meses por alcance, guardados y compartidos."
+      : "",
     usedAI ? "Incluye propuestas de IA." : "Selección del banco editorial.",
   ]
     .filter(Boolean)

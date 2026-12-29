@@ -6,8 +6,9 @@ import { dashboard, prepareWeek, changeSettings, ensure, PilotError, lockPilot }
 import { options, editable, nextWeek, shift, sources } from "@/lib/trial-schedule";
 import { connectPublished, ref, increment, reset } from "@/lib/trial-dispatch";
 import { publishingCheck } from "@/lib/trial-publish";
-import { fromMadrid, localDay } from "@/lib/trial-reels";
-import { trialInput, storeVariant } from "@/lib/trial-store";
+import { defaultCTA, fromMadrid, localDay } from "@/lib/trial-reels";
+import { trialInput, storeVariant, unpack } from "@/lib/trial-store";
+import { followCaption } from "@/lib/trial-cta";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -18,6 +19,14 @@ const command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("settings"), version: rev, value: options }),
   z.object({ op: z.literal("prepare") }),
   z.object({ op: z.literal("meta") }),
+  z.object({
+    op: z.literal("follow"),
+    monday: z.iso.date(),
+    items: z
+      .array(reference.extend({ trialVersion: rev }))
+      .min(1)
+      .max(14),
+  }),
   z.object({
     op: z.literal("approve"),
     monday: z.iso.date(),
@@ -89,6 +98,67 @@ export async function POST(req: Request) {
         message: c.value.enabled
           ? "Configuración guardada. Los cambios de producción se aplican al siguiente lote."
           : "Piloto en pausa. Las aprobaciones pendientes se han retirado.",
+      });
+    }
+    if (c.op === "follow") {
+      await prisma.$transaction(
+        async (tx) => {
+          const p = await lockPilot(tx);
+          ensure(!p.config.enabled, "Pon en pausa el piloto antes de cambiar los cierres.");
+          const week = await tx.trialWeek.findUnique({ where: { monday: c.monday } });
+          ensure(week?.state === "ready");
+          const ids = c.items.map((x) => x.id);
+          const jobs = await tx.trialJob.findMany({ where: { monday: c.monday, trialId: { in: ids } } });
+          ensure(jobs.length === ids.length);
+          const rows = await tx.trialReel.findMany({ where: { id: { in: ids } } });
+          for (const job of jobs) {
+            const item = c.items.find((x) => x.id === job.trialId);
+            const row = rows.find((r) => r.id === job.trialId);
+            ensure(
+              row &&
+                row.version === item?.trialVersion &&
+                item.revision === job.revision &&
+                !row.published &&
+                !row.mediaKey &&
+                !job.media &&
+                !job.lease &&
+                !job.container &&
+                !job.approvedBy,
+            );
+            const trial = unpack(row);
+            const caption = followCaption(job, trial, p.avatarTrialId, Date.now());
+            ensure(caption && row.status === trial.status);
+            const value = trialInput.parse({
+              ...trial,
+              cta: defaultCTA,
+              status: "En producción",
+              asset: "",
+            });
+            await tx.trialJob.update({
+              where: { ...ref(job), trialVersion: row.version, monday: c.monday },
+              data: {
+                ...reset,
+                phase: "queued",
+                caption,
+                video: null,
+                cover: null,
+                produced: "",
+                seconds: null,
+                retries: 0,
+                trialVersion: increment,
+              },
+            });
+            await tx.trialReel.update({
+              where: { id: row.id, version: row.version },
+              data: { payload: JSON.stringify(value), status: value.status, version: increment },
+            });
+          }
+        },
+        { timeout: 15000 },
+      );
+      return NextResponse.json({
+        message: "Cierres actualizados en " + c.items.length + " fichas. El piloto sigue en pausa.",
+        monday: c.monday,
       });
     }
     if (c.op === "approve") {
