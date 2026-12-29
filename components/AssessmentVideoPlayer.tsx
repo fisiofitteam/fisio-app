@@ -31,9 +31,9 @@ function failureReason(code?: number) {
 export function AssessmentVideoPlayer(props: Props) {
   return <Clip key={props.src} {...props} />;
 }
-// One active transfer per review tab. Swapping tests releases the old source,
-// not its review form, and keeps a local timestamp to resume that clip.
-let releaseCurrent: (() => void) | null = null;
+// Only the selected test may stream. Keep both members of a side-by-side
+// baseline/retest comparison available until the reviewer switches tests.
+const active = new Map<() => void, Element | null>();
 const STALL_MS = 10000;
 
 function Clip({ src, label, className, playerRef }: Props) {
@@ -52,6 +52,7 @@ function Clip({ src, label, className, playerRef }: Props) {
   const downloadUrl = src + (src.includes("?") ? "&" : "?") + "download=1";
 
   const release = useCallback(() => {
+    active.delete(release);
     const el = video.current;
     if (!el?.hasAttribute("src")) return;
     attempt.current++;
@@ -67,12 +68,12 @@ function Clip({ src, label, className, playerRef }: Props) {
     const el = video.current;
     const details = el?.closest("details");
     const onToggle = () => {
-      if (details && !details.open && releaseCurrent === release) release();
+      if (details && !details.open && active.has(release)) release();
     };
     details?.addEventListener("toggle", onToggle);
     return () => {
       details?.removeEventListener("toggle", onToggle);
-      if (releaseCurrent === release) releaseCurrent = null;
+      active.delete(release);
       attempt.current++;
       if (el?.hasAttribute("src")) {
         el.removeAttribute("src");
@@ -82,8 +83,11 @@ function Clip({ src, label, className, playerRef }: Props) {
   }, [release]);
 
   const claim = useCallback(() => {
-    if (releaseCurrent !== release) releaseCurrent?.();
-    releaseCurrent = release;
+    const pair = video.current?.closest("[data-assessment-comparison]") ?? null;
+    for (const [stop, group] of active) {
+      if (stop !== release && (!pair || pair !== group)) stop();
+    }
+    active.set(release, pair);
   }, [release]);
 
   const start = useCallback((seconds: number, paused: boolean, retry = false) => {
@@ -114,7 +118,7 @@ function Clip({ src, label, className, playerRef }: Props) {
 
   const restart = useCallback((automatic: boolean) => {
     const el = video.current;
-    if (el?.hasAttribute("src") && releaseCurrent === release) {
+    if (el?.hasAttribute("src") && active.has(release)) {
       start(pendingSeek.current ?? el.currentTime, pauseAfterSeek.current, automatic);
     }
   }, [release, start]);
@@ -127,7 +131,7 @@ function Clip({ src, label, className, playerRef }: Props) {
     const began = Date.now();
     const timer = window.setInterval(() => {
       const el = video.current;
-      if (!el || !el.hasAttribute("src") || releaseCurrent !== release) return;
+      if (!el || !el.hasAttribute("src") || !active.has(release)) return;
       if (Date.now() - began >= 7000) setSlow(true);
       if (Date.now() - lastProgress.current < STALL_MS || el.readyState >= 3 && !el.seeking) return;
       if (!recovered.current) restart(true);

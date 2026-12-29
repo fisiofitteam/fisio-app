@@ -30,7 +30,7 @@ export function ShoulderVideoProposal({source,initial,entry,disabled,conflict,ba
   const canIncorporate=!conflict&&!progress&&!entry?.applied&&hasProposal&&(!needsContactConfirmation||contactConfirmed);
   if(!source&&!initial)return <p className="text-xs text-neutral-500">Este test todavía no tiene vídeo entregado.</p>;
   return <div className="space-y-2">
-    <div className={initial?"grid sm:grid-cols-2 gap-3":""}>
+    <div data-assessment-comparison={initial ? "" : undefined} className={initial?"grid sm:grid-cols-2 gap-3":""}>
       {initial&&<figure className="max-w-lg"><figcaption className="text-xs text-neutral-500 mb-1">Vídeo inicial · semana 1</figcaption><AssessmentVideoPlayer label="Vídeo inicial de la semana 1" className="w-full max-h-64 bg-neutral-900 rounded-lg" src={initial.url}/></figure>}
       {source?<figure className="max-w-lg"><figcaption className="text-xs text-neutral-500 mb-1">{initial?"Vídeo del retest":"Vídeo del atleta"}</figcaption><AssessmentVideoPlayer playerRef={video} label={initial?"Vídeo del retest":"Vídeo del atleta"} className="w-full max-h-64 bg-neutral-900 rounded-lg" src={source.url}/></figure>:<p className="text-sm">Pendiente de vídeo en el retest.</p>}
     </div>
