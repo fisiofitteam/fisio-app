@@ -5,6 +5,7 @@ import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ensure, lockPilot, planIfDue, PilotError, notice } from "@/lib/trial-pilot";
+import { previewTicket, sampleKey } from "@/lib/trial-preview";
 import { validSignature } from "@/lib/trial-device";
 import { unpack } from "@/lib/trial-store";
 import { localDay } from "@/lib/trial-reels";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 const ref = { at: z.number().int(), id: z.string().min(1).max(80), lease: z.string().uuid() };
 const command = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("sample"), at: z.number().int(), key: sampleKey }).strict(),
   z.object({ op: z.literal("claim"), at: z.number().int() }),
   z.object({ ...ref, op: z.literal("fail"), error: z.enum(["render", "upload"]) }),
   z.object({
@@ -109,6 +111,7 @@ export async function POST(req: Request) {
       data: { heartbeat: new Date(c.at) },
     });
     if (!fresh.count) return reply({}, 409);
+    if (c.op === "sample") return reply(await previewTicket(c.key));
     if (c.op === "claim") {
       const cfg = await prisma.trialPilot.findUniqueOrThrow({ where: { id: "main" } });
       if (JSON.parse(cfg.settings).enabled === false) return reply({ job: null });
@@ -190,6 +193,7 @@ export async function POST(req: Request) {
     return reply({ ok: true });
   } catch (e) {
     if (e instanceof PilotError) return reply({}, 409);
+    if (c.op === "sample") return reply({}, 503);
     await prisma.trialPilot
       .updateMany({
         where: { id: "main" },
