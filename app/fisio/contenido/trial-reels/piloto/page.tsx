@@ -1,3 +1,4 @@
+import { TrialExamples } from "@/components/TrialExamples";
 import { Suspense } from "react";
 import { latestTrialPreview } from "@/lib/trial-preview";
 import { redirect } from "next/navigation";
@@ -44,6 +45,9 @@ export default async function Page({ searchParams }: { searchParams: { week?: st
       <Suspense fallback={null}>
         <Preview />
       </Suspense>
+      <div className="mb-4" id="referencias">
+        <TrialExamples />
+      </div>
       <TrialPilotPanel initial={await dashboard(searchParams.week)} />
     </main>
   );
