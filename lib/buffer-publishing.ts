@@ -183,7 +183,17 @@ async function configure(
           op.op === "disconnect" ||
           op.op === "connect" ||
           connection(prev).selected[network] !== selected[network]
-        )
+        ) {
+          if (
+            network === "youtube" &&
+            (await tx.socialSetter.findFirst({
+              where: { owner, network, refreshSecret: { not: null } },
+              select: { owner: true },
+            }))
+          )
+            throw new BufferError(
+              "Desvincula YouTube en Respuestas automáticas antes de sustituir la cuenta de Buffer o cambiar de canal.",
+            );
           await tx.socialSetter.updateMany({
             where: { owner, network },
             data: {
@@ -196,6 +206,7 @@ async function configure(
               revision: { increment: 1 },
             },
           });
+        }
       }
     });
   } else await db.bufferConnection.create({ data: { owner, ...data } });

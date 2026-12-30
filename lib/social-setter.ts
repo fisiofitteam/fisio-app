@@ -7,7 +7,7 @@ import { BufferError, type Channel, type Network } from "./buffer-transport";
 import { comments, registrationAvailable } from "./buffer-comments";
 import { classify, compose } from "./setter-claude";
 import { youtubeNew, youtubeReply, type YComment } from "./setter-youtube";
-import { youtubeAccess } from "./setter-oauth";
+import { youtubeAccess, youtubeRevoke, YouTubeRevoked } from "./setter-oauth";
 
 const minute = 60000,
   day = 1440 * minute;
@@ -108,6 +108,49 @@ async function snapshot(owner: string) {
     } catch {}
   return { accounts, history, projectNumber };
 }
+async function unlink(s: SocialSetter, revoked = false) {
+  if (s.network !== "youtube" || !s.clientSecret || !s.refreshSecret) throw conflict();
+  const where = { owner: s.owner, network: s.network, revision: s.revision };
+  if (!revoked) {
+    if (
+      !(
+        await db.socialSetter.updateMany({
+          where,
+          data: { enabled: false, nextCheck: null, revision: { increment: 1 } },
+        })
+      ).count
+    )
+      throw conflict();
+    where.revision++;
+    try {
+      await youtubeRevoke(s.refreshSecret);
+    } catch {
+      throw new BufferError(
+        "YouTube está en pausa. Google no ha confirmado la revocación. Vuelve a desvincular el canal.",
+      );
+    }
+  }
+  await db.$transaction(async (tx) => {
+    if (
+      !(
+        await tx.socialSetter.updateMany({
+          where,
+          data: {
+            enabled: false,
+            refreshSecret: null,
+            youtubeId: null,
+            nextCheck: null,
+            lastCheck: null,
+            issue: revoked ? "Google ha retirado el acceso. Vuelve a conectar YouTube." : null,
+            revision: { increment: 1 },
+          },
+        })
+      ).count
+    )
+      throw conflict();
+    await tx.socialReply.deleteMany({ where: { owner: s.owner, network: s.network } });
+  });
+}
 export async function handleSetter(owner: string, body: unknown) {
   const parsed = command.safeParse(body);
   if (!parsed.success || !(await active(owner))) throw conflict();
@@ -141,24 +184,8 @@ export async function handleSetter(owner: string, body: unknown) {
     )
       throw conflict();
   } else if (op.op === "disconnectYoutube") {
-    if (
-      !s ||
-      !(
-        await db.socialSetter.updateMany({
-          where,
-          data: {
-            enabled: false,
-            youtubeId: null,
-            refreshSecret: null,
-            nextCheck: null,
-            lastCheck: null,
-            issue: null,
-            revision: { increment: 1 },
-          },
-        })
-      ).count
-    )
-      throw conflict();
+    if (!s) throw conflict();
+    await unlink(s);
   } else if (op.enabled) {
     const c = (await connection(owner))?.get(network);
     if (!c || op.channel !== c.id || !linked(network, c, s) || s?.enabled) throw conflict();
@@ -349,6 +376,19 @@ export async function checkSetters() {
     await db.socialReply.updateMany({ where: { id: r.id, phase: "sending" }, data: { phase: "uncertain" } });
   }
   await db.socialReply.deleteMany({ where: { createdAt: { lt: new Date(+now - 30 * day) } } });
+  // Una autorización retirada desde Google también debe borrar el historial cuando el envío está en pausa.
+  if (now.getUTCHours() === 3 && now.getUTCMinutes() < 10) {
+    const paused = await db.socialSetter.findMany({
+      where: { network: "youtube", enabled: false, refreshSecret: { not: null } },
+      take: 6,
+    });
+    for (const s of paused)
+      try {
+        await youtubeAccess(s.refreshSecret!, s.clientSecret);
+      } catch (e) {
+        if (e instanceof YouTubeRevoked) await unlink(s, true);
+      }
+  }
   const due = await db.socialSetter.findMany({
     where: { enabled: true, nextCheck: { lte: now } },
     orderBy: { nextCheck: "asc" },
@@ -374,8 +414,19 @@ export async function checkSetters() {
       await poll(s, until);
       await db.socialSetter.updateMany({ where, data: { lastCheck: new Date(), issue: null } });
       checked++;
-    } catch {
+    } catch (e) {
       errors++;
+      if (s.network === "youtube" && e instanceof YouTubeRevoked) {
+        await unlink(s, true);
+        if (await active(s.owner))
+          await notify({
+            id: digest(s.owner, "youtube", String(s.revision)),
+            owner: s.owner,
+            network: s.network,
+            phase: "issue",
+          });
+        continue;
+      }
       const issue =
         s.network === "youtube"
           ? "Comprueba el canal y el permiso de comentarios de YouTube."
