@@ -406,7 +406,7 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
                           y{" "}
                           <a
                             className="underline"
-                            href="/privacidad"
+                            href="/privacidad/youtube/datos"
                             target="_blank"
                             rel="noopener noreferrer"
                           >
