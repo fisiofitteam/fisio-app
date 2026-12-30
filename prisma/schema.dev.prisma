@@ -4360,3 +4360,24 @@ model SocialReply {
   createdAt DateTime @default(now())
   @@index([owner,createdAt])
 }
+
+model InstagramPost {
+  id         String @id @default(cuid())
+  pieceId    String @unique
+  owner      String
+  kind       String
+  due        DateTime
+  phase      String @default("draft")
+  payload    String
+  revision   Int @default(1)
+  approvedAt DateTime?
+  nextAt     DateTime?
+  gate       String?
+  container  String?
+  mediaId    String? @unique
+  link       String?
+  issue      String?
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  @@index([phase, nextAt])
+}
