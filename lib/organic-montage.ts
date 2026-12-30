@@ -1,4 +1,5 @@
 // Se importa solo al montar. Los brutos permanecen en el dispositivo.
+import { versionNames } from "./organic-trials";
 import {
   AudioBufferSink,
   AudioBufferSource,
@@ -131,7 +132,8 @@ export async function makeMontages(
   signal: AbortSignal,
   report: (letter: string, percent: number) => void,
 ): Promise<File[]> {
-  if (hooks.length < 2 || hooks.length > 3) throw new Error("Elige dos o tres ganchos.");
+  if (hooks.length < 2 || hooks.length > versionNames.length)
+    throw new Error("Elige entre dos y cinco ganchos.");
   if (
     !(await canEncodeVideo("avc", { width, height, bitrate, frameRate: fps })) ||
     !(await canEncodeAudio("aac", { sampleRate: rate, numberOfChannels: 2, bitrate: 128000 }))
@@ -144,7 +146,7 @@ export async function makeMontages(
     const files: File[] = [];
     for (const [i, file] of hooks.entries()) {
       signal.throwIfAborted();
-      const letter = "ABC"[i];
+      const letter = versionNames[i];
       report(letter, 0);
       const input = open(file);
       try {
