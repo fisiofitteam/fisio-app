@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { prisma } from "../lib/prisma";
+import { pushPreview } from "../lib/push-preview";
+import { teamPushPath } from "../lib/push-open";
+import { NOTIFICATION_TYPES } from "../lib/notification-types";
 import { dispatchPush } from "../lib/push-dispatch";
 import { signApnsJwt } from "../lib/apns";
 import { sendFcmPush } from "../lib/fcm";
@@ -65,11 +68,12 @@ test("FCM exchanges Vercel identity for scoped temporary credentials and handles
     assert.equal(init.headers.Authorization, "Bearer synthetic-oauth-token");
     return Response.json(code === 200 ? { name: "sent" } : { error: { message: "PRIVATE_TOKEN", details: [{ "@type": "type.googleapis.com/google.firebase.fcm.v1.FcmError", errorCode: fcmError }] } }, { status: code });
   };
-  const message = { platform: "android", token: "AbCdEf:" + "XyZ".repeat(50), title: "FisioFit", body: "Aviso", data: { notificationId: "notice-a" }, collapseId: "unique-notification" };
+  const message = { platform: "android", token: "AbCdEf:" + "XyZ".repeat(50), ...pushPreview("team", { type: "ceo_sofia_onboarding", title: "PRIVATE" }), data: { notificationId: "notice-a" }, collapseId: "unique-notification" };
   assert.deepEqual(await sendNativePush(message), { ok: true, status: 200 });
   assert.equal(requests[2].url, "https://fcm.googleapis.com/v1/projects/test-fisiofit/messages:send");
   const payload = JSON.parse(String(requests[2].init.body)).message;
   assert.equal(payload.token, message.token);
+  assert.deepEqual(payload.notification, { title: message.title, body: message.body });
   assert.equal(payload.android.restricted_package_name, "com.fisiofitteam.app");
   assert.equal(payload.android.notification.channel_id, "fisiofit_alerts");
   assert.deepEqual(payload.data, { notificationId: "notice-a" });
@@ -103,6 +107,41 @@ test("team recipient and preference rules do not widen direct recipients", () =>
   assert(!teamPushVisible(n, { ...p, notificationPrefs: { support_reply: false } }));
   assert(!teamPushVisible(n, { ...p, role: "fisio" }));
   assert(teamPushVisible({ ...n, targetProfessionalId: "sofia" }, { ...p, role: "fisio" }));
+});
+
+test("lock-screen summaries cover team events and never forward arbitrary text to a phone", () => {
+  const internal = { title: "PRIVATE · 997 €", body: "PRIVATE", actionUrl: "/fisio/paciente/PRIVATE" };
+  const fallback = pushPreview("team", { ...internal, type: "unknown" });
+  assert.equal(fallback.title, "FisioFit");
+  const extra = ["trial_pilot", "ceo_buffer", "weekly_report_ready", "patient_calls_week", "patient_calls_week_ceo",
+    "community_post_today", "community_post_assigned", "patient_call_new", "subscription_ended", "subscription_payment_failed"];
+  for (const type of [...NOTIFICATION_TYPES.map(t => t.value), ...extra]) {
+    const n = { type, ...internal };
+    const preview = pushPreview("team", n);
+    assert.notDeepEqual(preview, fallback, type);
+    assert.doesNotMatch(JSON.stringify(preview), /PRIVATE|997|€|fisio\//);
+    assert.deepEqual(pushPreview("patient", n), fallback);
+  }
+  assert.match(pushPreview("patient", { ...internal, type: "daily_reminder" }).body, /actividades pendientes/);
+  const variants = [
+    ["ceo_period_review", "Revisión semanal disponible", "Informe semanal del CEO IA ya disponible"],
+    ["ceo_period_review", "Cierre mensual disponible", "Cierre mensual del CEO IA ya disponible"],
+    ["ceo_period_review", "Cierre trimestral disponible", "Cierre trimestral del CEO IA ya disponible"],
+    ["ceo_period_review", "PRIVATE", "Informe del CEO IA ya disponible"],
+    ["ceo_instagram_post", "Publicado en Instagram", "Publicado en Instagram"],
+    ["ceo_instagram_post", "Instagram · Publicación detenida", "Publicación de Instagram detenida"],
+    ["ceo_organic_trial", "Reel para compartir · Versión B", "Trial Reels · Comparte la versión B"],
+    ["ceo_buffer", "TikTok · Comentario para ti", "TikTok · Comentario para ti"],
+    ["patient_call_new", "📞 Toca llamada de renovación", "Toca agendar una llamada de renovación"],
+    ["patient_calls_week", "📞 Esta semana: 1 llamada", "1 llamada esta semana"],
+    ["patient_calls_week_ceo", "📞 Llamadas del equipo esta semana (8)", "8 llamadas del equipo esta semana"],
+    ["weekly_report_ready", "Nuevos resumenes semanales (7)", "7 resúmenes semanales disponibles"],
+    ["patient_new_unassigned", "Nueva reserva de plaza", "Nueva reserva de plaza"],
+  ];
+  for (const [type, title, expected] of variants) {
+    assert.equal(pushPreview("team", { type, title }).title, expected);
+    assert.doesNotMatch(JSON.stringify(pushPreview("team", { type, title: title + " PRIVATE" })), /PRIVATE/);
+  }
 });
 
 // Transactional query fixtures exercise the real dispatcher without a DB or Apple.
@@ -188,4 +227,53 @@ test("dispatch isolates accounts, deduplicates concurrent runs, respects logout 
   assert.equal(sent.length, 2);
   assert.equal(sent[1].platform, "android");
   assert.equal(sent[1].token, liveDevice.token);
+
+  // The sale ID includes a patient ID. Neither that ID nor any private content
+  // may leave the server. Both platforms must be able to open the two alerts.
+  const pro = { id: "founder", active: true, role: "ceo", notificationPrefs: { chat_mention: false } };
+  const sale = {
+    id: "ceo_sofia_onboarding:PRIVATE", type: "ceo_sofia_onboarding",
+    readAt: null, targetProfessionalId: pro.id, targetRole: null, createdAt: new Date(now - 1000),
+    title: "Sofía ha cerrado una venta", body: "PRIVATE · 997 €", actionUrl: "/fisio/paciente/PRIVATE/info",
+  };
+  const review = { ...sale, id: "ceo-review:review-id", type: "ceo_period_review",
+    title: "Revisión semanal disponible", actionUrl: "/fisio/ceo-ia?period=weekly&start=2026-12-21" };
+  const team = [sale, review, { ...sale, id: "silenced", type: "chat_mention" },
+    { ...sale, id: "someone-else", targetProfessionalId: "other" }, { ...sale, id: "already-read", readAt: new Date() }];
+  patch(prisma.teamNotification, "findMany", async ({ where }: any) => team.filter(n => matches(n, where)).map(n => ({ id: n.id })));
+  patch(prisma.teamNotification, "findUnique", async ({ where }: any) => team.find(n => n.id === where.id));
+  patch(prisma.professional, "findUnique", async ({ where }: any) => ({ ...pro, id: where.id }));
+  patch(prisma.pushReceipt, "findFirst", async ({ where }: any) => receipts.find(r => matches({ ...r, device: liveDevice }, where)));
+  liveDevice.sessionId = "current-session";
+  liveDevice.session = { patient: null, professional: pro, expiresAt: new Date(now + 600000) };
+  for (const platform of ["ios", "android"]) {
+    liveDevice.platform = platform;
+    liveDevice.id = "team-" + platform;
+    receipts = [];
+    sent.length = 0;
+    await dispatchPush(transport);
+    await dispatchPush(transport);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].title, "Sofía ha cerrado una venta");
+    assert.equal(sent[1].title, "Informe semanal del CEO IA ya disponible");
+    for (const [index, msg] of sent.entries()) {
+      assert.equal(msg.platform, platform);
+      assert.doesNotMatch(JSON.stringify(msg), /PRIVATE|€|ceo-review:|ceo_sofia_onboarding:|\/fisio/);
+      const id = msg.data.notificationId;
+      assert.match(id, /^[a-zA-Z0-9_-]{1,100}$/);
+      assert.equal(await teamPushPath(id, liveDevice.sessionId, pro.id), team[index].actionUrl);
+      assert.equal(await teamPushPath(id, "different-session", pro.id), "/fisio");
+      assert.equal(await teamPushPath(id, liveDevice.sessionId, "other"), "/fisio");
+    }
+    const id = sent[0].data.notificationId;
+    liveDevice.enabled = false;
+    assert.equal(await teamPushPath(id, liveDevice.sessionId, pro.id), "/fisio");
+    liveDevice.enabled = true;
+    Object.assign(pro.notificationPrefs, { ceo_sofia_onboarding: false });
+    assert.equal(await teamPushPath(id, liveDevice.sessionId, pro.id), "/fisio");
+    Object.assign(pro.notificationPrefs, { ceo_sofia_onboarding: true });
+    receipts = [];
+    assert.equal(await teamPushPath(id, liveDevice.sessionId, pro.id), "/fisio");
+    assert.equal(await teamPushPath("already-read", liveDevice.sessionId, pro.id), sale.actionUrl);
+  }
 });

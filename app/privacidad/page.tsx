@@ -54,7 +54,7 @@ export default function PrivacidadPage() {
           Política de Privacidad
         </h1>
         <p style={{ color: "#737373", marginTop: 0, marginBottom: 32, fontSize: 13 }}>
-          Última actualización: 2 de diciembre de 2026
+          Última actualización: 30 de diciembre de 2026
         </p>
 
         <Section title="1. Quién es el responsable del tratamiento">
@@ -190,10 +190,13 @@ export default function PrivacidadPage() {
             </li>
             <li>
               <strong>Apple Push Notification service (APNs)</strong> y <strong>Google Firebase Cloud Messaging (FCM)</strong>: para
-              enviar avisos a iPhone y Android compartimos el token del dispositivo, un
-              mensaje genérico y el identificador del aviso. Los detalles
-              clínicos y financieros permanecen dentro de la app y requieren
-              iniciar sesión.
+              enviar avisos a iPhone y Android compartimos el token del dispositivo,
+              el identificador del aviso y un texto breve que puede aparecer en la
+              pantalla bloqueada. Los pacientes reciben avisos genéricos y recordatorios.
+              El equipo recibe un resumen según el tipo de aviso, que puede incluir
+              el nombre de la profesional que cerró una venta. Los nombres de pacientes,
+              los datos clínicos, los importes y el contenido de los mensajes privados
+              solo se pueden consultar tras iniciar sesión en la app.
             </li>
           </ul>
           <p>

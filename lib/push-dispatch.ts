@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { pushConfigured, sendNativePush } from "@/lib/push-transport";
 import { deliveryRetry, teamPushVisible } from "@/lib/push-policy";
+import { pushPreview } from "./push-preview";
+import { teamPushId } from "./push-open";
 
 export async function dispatchPush(transport = sendNativePush) {
   const platforms = ["ios", "android"].filter(pushConfigured);
@@ -17,8 +19,8 @@ export async function dispatchPush(transport = sendNativePush) {
     const { patient, professional } = device.session;
     const source = patient ? "patient" : "team";
     const notifications = patient
-      ? await prisma.patientNotification.findMany({ where: { ...base, patientId: patient.id, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: "asc" }, take: 30 })
-      : professional?.active ? await prisma.teamNotification.findMany({ where: { ...base, OR: [{ targetProfessionalId: professional.id }, { targetRole: professional.role, targetProfessionalId: null }] }, orderBy: { createdAt: "asc" }, take: 30 }) : [];
+      ? await prisma.patientNotification.findMany({ where: { ...base, patientId: patient.id, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 30 })
+      : professional?.active ? await prisma.teamNotification.findMany({ where: { ...base, OR: [{ targetProfessionalId: professional.id }, { targetRole: professional.role, targetProfessionalId: null }] }, select: { id: true }, orderBy: { createdAt: "asc" }, take: 30 }) : [];
     for (const n of notifications) {
       if (Date.now() - started > 45_000) break;
       const id = createHash("sha256").update(`${device.id}:${source}:${n.id}`).digest("hex");
@@ -32,10 +34,13 @@ export async function dispatchPush(transport = sendNativePush) {
       const liveNotification = source === "patient" ? await prisma.patientNotification.findUnique({ where: { id: n.id } }) : await prisma.teamNotification.findUnique({ where: { id: n.id } });
       const p = current?.session.patient, pro = current?.session.professional;
       const eligible = current?.enabled && current.session.expiresAt > new Date() && liveNotification && liveNotification.createdAt >= current.registeredAt && !liveNotification.readAt &&
-        (source === "patient" ? p && "patientId" in liveNotification && liveNotification.patientId === p.id && (!liveNotification.expiresAt || liveNotification.expiresAt > new Date()) && (n.type !== "daily_reminder" || p.dailyReminderEnabled) : pro && "targetRole" in liveNotification && teamPushVisible(liveNotification, pro));
-      if (!eligible) { await prisma.pushReceipt.updateMany({ where: { id, lease }, data: { status: "skipped", lease: null, leaseUntil: null } }); stats.skipped++; continue; }
-      // Private details remain behind login; no clinical or financial content on the lock screen.
-      const result = await transport({ platform: current!.platform, token: current!.token, title: "FisioFit", body: n.type === "daily_reminder" ? "Tienes actividades pendientes para hoy. Abre la app para consultarlas." : "Tienes un nuevo aviso. Abre la app para consultarlo.", data: { notificationId: n.id }, collapseId: id });
+        (source === "patient" ? p && "patientId" in liveNotification && liveNotification.patientId === p.id && (!liveNotification.expiresAt || liveNotification.expiresAt > new Date()) && (liveNotification.type !== "daily_reminder" || p.dailyReminderEnabled) : pro && "targetRole" in liveNotification && teamPushVisible(liveNotification, pro));
+      if (!eligible || !liveNotification) { await prisma.pushReceipt.updateMany({ where: { id, lease }, data: { status: "skipped", lease: null, leaseUntil: null } }); stats.skipped++; continue; }
+      const result = await transport({
+        platform: current!.platform, token: current!.token, collapseId: id,
+        ...pushPreview(source, liveNotification),
+        data: { notificationId: source === "team" ? teamPushId(id) : n.id },
+      });
       const delay = result.ok ? null : deliveryRetry(result.status, row.attempts);
       await prisma.pushReceipt.updateMany({ where: { id, lease }, data: { status: result.ok ? "sent" : delay === null ? "failed" : "pending", lease: null, leaseUntil: null, nextAttemptAt: new Date(Date.now() + (delay ?? 0)), lastError: result.ok ? null : result.reason } });
       if (result.ok) stats.sent++; else stats.failed++;

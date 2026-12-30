@@ -25,7 +25,9 @@ export default async function NotificationsSettingsPage() {
         <Link href="/fisio/ajustes" className="text-xs text-neutral-500">← Ajustes</Link>
         <h1 className="text-xl font-semibold mt-1">Notificaciones</h1>
         <p className="text-xs text-neutral-500 mt-0.5">
-          Activa o desactiva los avisos de la campanita según tu preferencia.
+          Elige qué avisos quieres recibir en la campana y en el móvil.
+          Si activas las notificaciones, podrás ver un resumen en la pantalla bloqueada.
+          Los datos de pacientes y los mensajes privados se quedan dentro de la app.
         </p>
       </header>
 

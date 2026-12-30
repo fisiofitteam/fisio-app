@@ -23,7 +23,11 @@ Update both trust and service-account binding if the Vercel team/project is rena
 The existing push migration adds a platform column defaulting to `ios`, preserving
 registered iPhones. Android tokens retain their original case. Both transports use
 the existing recipient, session, preference, retry, and duplicate-delivery checks.
-Lock-screen messages contain no clinical or financial details.
+Patient alerts keep their generic text and daily reminder. Staff see short templates
+for known events, including the closer’s first name on the founder’s sale alert.
+Never forward raw titles, bodies, patient names, amounts, chat text or action URLs.
+Unknown events use the generic text. Staff taps use an opaque receipt reference
+bound to the device session (up to seven days) and recheck visibility before redirecting.
 
 ## Native build
 

@@ -4,7 +4,11 @@ The native app registers with APNs only after iOS grants permission. Patients an
 
 The existing PatientNotification and TeamNotification records are the source. The minute dispatcher respects recipients, unread state, expiry and notification preferences. Only notifications created after registration and within the previous 24 hours are eligible. Delivery has a database lease, retry backoff (transient errors only, five attempts), and a stable APNs collapse ID. A crash after Apple's acceptance but before saving a receipt can still cause redelivery; this is not an exactly-once protocol. Unregistered tokens are disabled. The daily reminder has a unique patient/date key.
 
-Lock-screen text is generic; clinical/financial details stay in the authenticated app. Taps resolve server-side against the currently signed-in account. Old native versions and web browsers keep the existing in-app bell.
+Patient alerts keep their generic text and daily reminder. Staff see short templates
+for known events, including the closer’s first name on the founder’s sale alert.
+Never forward raw titles, bodies, patient names, amounts, chat text or action URLs.
+Unknown events use the generic text. Staff taps use an opaque receipt reference
+bound to the device session (up to seven days) and recheck visibility before redirecting. Taps resolve server-side against the currently signed-in account. Old native versions and web browsers keep the existing in-app bell.
 
 ## Server
 
