@@ -70,6 +70,10 @@ async function upload(file: File, cover: boolean) {
     throw Error(cover ? "La portada debe pesar menos de 6 MB." : "Cada vídeo debe pesar menos de 150 MB.");
   if (file.type !== (cover ? "image/jpeg" : "video/mp4"))
     throw Error(cover ? "Elige una portada JPG." : "Elige un vídeo MP4.");
+  if (!cover) {
+    const { checkOrganicVideo } = await import("@/lib/organic-codec");
+    await checkOrganicVideo(file);
+  }
   const ticket = await request("", { op: "ticket", ext: cover ? "jpg" : "mp4" });
   const result = await put(ticket.path, file, {
     token: ticket.token,
@@ -80,6 +84,46 @@ async function upload(file: File, cover: boolean) {
   return ticket.file as string;
 }
 const videoUrl = (key: string) => api + "/media?file=" + encodeURIComponent(key);
+
+function ReviewPlayer({ cut }: { cut: Cut }) {
+  const [unavailable, setUnavailable] = useState(false);
+  return (
+    <div>
+      <video
+        aria-label={"Vista previa de la versión " + cut.name}
+        controls
+        playsInline
+        preload="metadata"
+        className="mx-auto my-2 aspect-[9/16] w-full max-w-[190px] rounded-lg bg-neutral-900"
+        src={videoUrl(cut.preview || cut.video)}
+        poster={cut.cover ? videoUrl(cut.cover) : undefined}
+        onError={() => setUnavailable(true)}
+        onLoadedMetadata={(event) => {
+          const player = event.currentTarget;
+          if (player.videoWidth === 0 || player.videoHeight === 0) {
+            player.pause();
+            setUnavailable(true);
+          } else setUnavailable(false);
+        }}
+        onPlaying={(event) => {
+          const player = event.currentTarget;
+          if (!player.videoWidth || !player.videoHeight) {
+            player.pause();
+            setUnavailable(true);
+          }
+        }}
+      />
+      {unavailable && (
+        <p role="alert" className="mb-2 text-sm text-red-800">
+          No se ha podido reproducir la imagen.{" "}
+          <a className="underline" href={videoUrl(cut.video)} download={"Reel-" + cut.name + ".mp4"}>
+            Descargar el original
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
 
 function History({ list }: { list: Summary[] }) {
   const rows = list.filter((r) => ["review", "shared"].includes(r.status));
@@ -368,8 +412,9 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
             </div>
             {draft && (
               <p className="mb-3 text-xs leading-5 text-neutral-600">
-                Sube montajes distintos en MP4 vertical, hasta 150 MB. Cada prueba saldrá entre 31 y 33 horas
-                antes de compartir. Deja el cierre y el texto iguales para comparar mejor los ganchos.
+                Sube montajes distintos en MP4 vertical (H.264 SDR), hasta 150 MB. Cada prueba saldrá entre 31
+                y 33 horas antes de compartir. Deja el cierre y el texto iguales para comparar mejor los
+                ganchos.
               </p>
             )}
             <div className={"grid gap-3 " + (data.cuts.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
@@ -391,16 +436,7 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                     <div className="my-2 text-xs text-neutral-600">
                       {c.posted ? "Publicada" : "Prueba"} · {start && niceDate(c.posted || start, true)}
                     </div>
-                    {c.video && (
-                      <video
-                        controls
-                        playsInline
-                        preload="none"
-                        className="mx-auto my-2 aspect-[9/16] w-full max-w-[190px] rounded-lg bg-neutral-900"
-                        src={videoUrl(c.video)}
-                        poster={c.cover ? videoUrl(c.cover) : undefined}
-                      />
-                    )}
+                    {c.video && <ReviewPlayer key={c.preview || c.video} cut={c} />}
                     <label className="block text-xs">
                       Enfoque
                       <select
@@ -434,7 +470,12 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                                 e.target.value = "";
                                 if (f)
                                   void work("Subiendo archivo privado…", async () =>
-                                    patch(i, { [field]: await upload(f, field === "cover") }),
+                                    patch(
+                                      i,
+                                      field === "cover"
+                                        ? { cover: await upload(f, true) }
+                                        : { video: await upload(f, false), preview: undefined },
+                                    ),
                                   );
                               }}
                             />

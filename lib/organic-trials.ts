@@ -4,6 +4,8 @@ export type Goal = "leads" | "follows" | "shares";
 export type Cut = {
   name: string;
   video: string;
+  /** Copia H.264 solo para el visor. Meta siempre lee video. */
+  preview?: string;
   cover: string;
   style: string;
   due: string;
@@ -110,6 +112,19 @@ export function verdict(e: Experiment): { version: string | null; reason: string
       " por 1.000 cuentas alcanzadas.",
   };
 }
+// La copia de revisión queda vinculada al archivo original, incluso al cambiar
+// el texto, la hora, el orden o la portada. El cliente no puede inyectar una copia.
+export function retainPreviews(next: Experiment, previous: Experiment): Experiment {
+  const copies = new Map(previous.cuts.map((c) => [c.video, c.preview]));
+  return {
+    ...next,
+    cuts: next.cuts.map(({ preview, ...c }) => {
+      const saved = copies.get(c.video);
+      return saved ? { ...c, preview: saved } : c;
+    }),
+  };
+}
+
 export function cleanTrial(data: Experiment): Experiment {
   return { ...data, cuts: data.cuts.map(({ gate, container, ...c }) => c) };
 }
