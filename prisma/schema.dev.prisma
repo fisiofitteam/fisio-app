@@ -4381,3 +4381,16 @@ model InstagramPost {
   createdAt  DateTime @default(now())
   @@index([phase, nextAt])
 }
+
+model InstagramCommentCheck {
+  owner     String
+  item      String
+  signature String
+  revision  Int @default(1)
+  state     String
+  ruleUrl   String @default("")
+  ruleName  String @default("")
+  note      String @default("")
+  checkedAt DateTime @default(now())
+  @@id([owner, item])
+}

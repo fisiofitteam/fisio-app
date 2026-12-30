@@ -1,4 +1,5 @@
 "use client";
+import { ZappCtaHint } from "./ZappCtaHint";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { put } from "@vercel/blob/client";
@@ -567,6 +568,7 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                 onChange={(e) => change({ caption: e.target.value })}
               />
             </label>
+            <ZappCtaHint caption={data.caption} explicit={data.goal === "leads" ? data.keyword : ""} date={piece?.day} draft={draft} />
             {draft && (
               <label className="mt-2 flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={data.ai} onChange={(e) => change({ ai: e.target.checked })} />
