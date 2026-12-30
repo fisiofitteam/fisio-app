@@ -5046,6 +5046,7 @@ model BufferReplyLock {
 }
 
 model SocialSetter {
+  clientSecret String?
   owner String
   network String
   channel String

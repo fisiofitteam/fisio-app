@@ -21,12 +21,26 @@ const selection = z.object({
   selected: z.object({ youtube: id }),
   channels: z.array(z.object({ id, org: id, service: z.string(), blocked: z.boolean() })),
 });
+// Nunca recurrir al cliente de Calendar si falta la configuración de YouTube.
+const clientId = z
+  .string()
+  .max(256)
+  .regex(/^\d+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/);
+const credentials = z
+  .object({
+    client_id: clientId,
+    client_secret: z.string().regex(/^[\x21-\x7e]{1,2048}$/),
+  })
+  .strict();
+type Credentials = z.infer<typeof credentials>;
 const attempt = z.object({
   owner: id,
   channel: id,
   org: id,
   bufferRevision: revision,
-  setterRevision: revision.nullable(),
+  setterRevision: revision,
+  clientId,
+  clientVersion: z.string().length(43),
   state: z.string().regex(/^youtube\.[a-zA-Z0-9_-]{43}$/),
   verifier: z.string().regex(/^[a-zA-Z0-9_-]{64}$/),
   issued: z.number().int(),
@@ -34,6 +48,7 @@ const attempt = z.object({
 type Attempt = z.infer<typeof attempt>;
 type User = { id: string; role: string; impersonating?: boolean };
 type Outcome =
+  | "client"
   | "bound"
   | "denied"
   | "state"
@@ -86,21 +101,25 @@ async function ceo(req: NextRequest, user?: User) {
     throw new Refused("unavailable");
   return active.id;
 }
-function client() {
-  const {
-    GOOGLE_CLIENT_ID: client_id,
-    GOOGLE_CLIENT_SECRET: client_secret,
-    GOOGLE_REDIRECT_URI: redirect_uri,
-  } = process.env;
-  if (process.env.VERCEL_ENV !== "production" || !client_id || !client_secret || !redirect_uri)
-    throw new Refused("unavailable");
-  return { client_id, client_secret, redirect_uri };
+function dedicatedClient(encryptedClient?: string | null): Credentials {
+  if (process.env.VERCEL_ENV !== "production") throw new Refused("unavailable");
+  if (encryptedClient) {
+    try {
+      return credentials.parse(JSON.parse(decrypt(encryptedClient)));
+    } catch {
+      // Nunca devolver el JSON, los datos de validación ni un error de descifrado.
+    }
+  }
+  throw new Refused("client");
 }
 
 async function binding(db: Prisma.TransactionClient, owner: string, expected?: Attempt) {
   const [buffer, setter] = await Promise.all([
     db.bufferConnection.findUnique({ where: { owner } }),
-    db.socialSetter.findUnique({ where: { owner_network: { owner, network } }, select: { revision: true } }),
+    db.socialSetter.findUnique({
+      where: { owner_network: { owner, network } },
+      select: { revision: true, clientSecret: true },
+    }),
   ]);
   if (!buffer?.secret) throw new Refused("missing");
   const stored = selection.safeParse(JSON.parse(buffer.channels));
@@ -108,12 +127,16 @@ async function binding(db: Prisma.TransactionClient, owner: string, expected?: A
   const { channels, selected } = stored.data;
   const choice = channels.find((c) => c.id === selected.youtube && c.service === network && !c.blocked);
   if (!choice) throw new Refused("missing");
+  if (!setter?.clientSecret) throw new Refused("client");
+  const client = dedicatedClient(setter.clientSecret);
   const link = {
     owner,
     channel: choice.id,
     org: choice.org,
     bufferRevision: buffer.revision,
-    setterRevision: setter?.revision ?? null,
+    setterRevision: setter.revision,
+    clientId: client.client_id,
+    clientVersion: createHash("sha256").update(setter.clientSecret).digest("base64url"),
   };
   if (
     expected &&
@@ -121,22 +144,23 @@ async function binding(db: Prisma.TransactionClient, owner: string, expected?: A
       expected.channel !== link.channel ||
       expected.org !== link.org ||
       expected.bufferRevision !== link.bufferRevision ||
-      expected.setterRevision !== link.setterRevision)
+      expected.setterRevision !== link.setterRevision ||
+      expected.clientId !== link.clientId ||
+      expected.clientVersion !== link.clientVersion)
   )
     throw new Refused("state");
-  return { link, secret: buffer.secret };
+  return { link, secret: buffer.secret, client };
 }
 
 export async function youtubeConnect(req: NextRequest) {
   try {
     const owner = await ceo(req);
-    const { client_id, redirect_uri } = client();
     const { link } = await binding(prisma, owner);
     const verifier = randomBytes(48).toString("base64url");
     const state = "youtube." + randomBytes(32).toString("base64url");
     const params = new URLSearchParams({
-      client_id,
-      redirect_uri,
+      client_id: link.clientId,
+      redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
       scope,
       state,
       response_type: "code",
@@ -180,8 +204,7 @@ const tokens = z.object({
   refresh_token: tokenText.optional(),
   scope: z.string().optional(),
 });
-async function exchange(grant: Record<string, string>) {
-  const { client_id, client_secret } = client();
+async function exchange({ client_id, client_secret }: Credentials, grant: Record<string, string>) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     body: new URLSearchParams({ client_id, client_secret, ...grant }),
@@ -202,11 +225,14 @@ async function exchange(grant: Record<string, string>) {
   return data.data;
 }
 
-export async function youtubeAccess(refreshSecret: string): Promise<string> {
+export async function youtubeAccess(refreshSecret: string, encryptedClient?: string | null): Promise<string> {
   try {
+    const client = dedicatedClient(encryptedClient);
     const refresh_token = tokenText.parse(decrypt(refreshSecret));
-    return (await exchange({ grant_type: "refresh_token", refresh_token })).access_token;
+    return (await exchange(client, { grant_type: "refresh_token", refresh_token })).access_token;
   } catch (e) {
+    if (e instanceof Refused && e.reason === "client")
+      throw new Error("Configura el cliente de Google para YouTube.");
     if (e instanceof Refused && e.reason === "scope")
       throw new Error("Conecta YouTube de nuevo y permite gestionar comentarios.");
     if (e instanceof Refused && e.reason === "token")
@@ -273,12 +299,12 @@ export async function youtubeCallback(req: NextRequest, user: User) {
     if (params.has("error")) return finish(req, "denied");
     const codes = params.getAll("code");
     if (codes.length !== 1 || !codes[0] || codes[0].length > 4096) return finish(req, "state");
-    const { secret } = await binding(prisma, owner, a);
-    const grant = await exchange({
+    const { secret, client } = await binding(prisma, owner, a);
+    const grant = await exchange(client, {
       grant_type: "authorization_code",
       code: codes[0],
       code_verifier: a.verifier,
-      redirect_uri: client().redirect_uri,
+      redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
     });
     if (!grant.refresh_token) return finish(req, "token");
     const youtubeId = await mine(grant.access_token);
@@ -297,15 +323,11 @@ export async function youtubeCallback(req: NextRequest, user: User) {
       async (tx) => {
         const current = await binding(tx, owner, a);
         if (current.secret !== secret) throw new Refused("state");
-        if (a.setterRevision === null) {
-          await tx.socialSetter.create({ data: { owner, network, ...values } });
-        } else {
-          const changed = await tx.socialSetter.updateMany({
-            where: { owner, network, revision: a.setterRevision },
-            data: { ...values, revision: { increment: 1 } },
-          });
-          if (changed.count !== 1) throw new Refused("state");
-        }
+        const changed = await tx.socialSetter.updateMany({
+          where: { owner, network, revision: a.setterRevision },
+          data: { ...values, revision: { increment: 1 } },
+        });
+        if (changed.count !== 1) throw new Refused("state");
       },
       { isolationLevel: "Serializable" },
     );

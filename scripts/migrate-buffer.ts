@@ -18,6 +18,7 @@ async function install() {
 "since" TIMESTAMP(3) NOT NULL, "youtubeId" TEXT, "refreshSecret" TEXT, "lastCheck" TIMESTAMP(3),
 "nextCheck" TIMESTAMP(3), "issue" TEXT, "revision" INTEGER NOT NULL DEFAULT 1, PRIMARY KEY ("owner","network"))`;
         await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "SocialSetter_enabled_nextCheck_idx" ON "SocialSetter"("enabled","nextCheck")`;
+        await tx.$executeRaw`ALTER TABLE "SocialSetter" ADD COLUMN IF NOT EXISTS "clientSecret" TEXT`;
         await tx.$executeRaw`CREATE TABLE IF NOT EXISTS "SocialReply"(
 "id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL,"network" TEXT NOT NULL,"channel" TEXT NOT NULL,
 "kind" TEXT NOT NULL,"phase" TEXT NOT NULL,"source" TEXT,"answer" TEXT,"link" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`;

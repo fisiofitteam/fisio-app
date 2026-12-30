@@ -50,6 +50,7 @@ type Props = {
   openSettings: () => void;
 };
 const callbackMessages: Record<string, string> = {
+  client: "Primero importa las credenciales del proyecto de YouTube.",
   ok: "YouTube se ha vinculado. Comprueba el estado del canal más abajo.",
   bound: "Cuenta de YouTube vinculada. Activa las respuestas en el control de YouTube.",
   denied: "Google no ha concedido el acceso. Vuelve a conectar YouTube y autoriza la gestión de comentarios.",
@@ -209,6 +210,22 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
       changing.current = false;
     };
   }, []);
+  async function importClient(file: File, account: Account) {
+    if (busy || changing.current || pending || account.connected) return;
+    try {
+      if (file.size > 32768) throw Error();
+      const { web } = JSON.parse(await file.text());
+      if (!web?.client_id || !web.client_secret || !Array.isArray(web.redirect_uris)) throw Error();
+      await transact({
+        op: "youtubeClient",
+        channel: account.channel,
+        revision: account.revision,
+        web: { client_id: web.client_id, client_secret: web.client_secret, redirect_uris: web.redirect_uris },
+      });
+    } catch {
+      setProblem("Selecciona el archivo JSON del cliente web de YouTube que descargaste de Google Cloud.");
+    }
+  }
   function toggle(a: Account) {
     if (busy || changing.current || pending || (!a.enabled && !a.connected)) return;
     const network = labels[a.network],
@@ -357,11 +374,16 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
                         {a.enabled ? "Pausar" : "Activar"} en {labels[a.network]}
                       </button>
                     )}
-                    {direct && (!a.connected || a.issue) && youtube && !pending && !busy && (
-                      <a className={a.connected ? button : primary} href="/api/google/youtube">
-                        {a.connected ? "Volver a conectar" : "Conectar YouTube"}
-                      </a>
-                    )}
+                    {direct &&
+                      state.projectNumber &&
+                      (!a.connected || a.issue) &&
+                      youtube &&
+                      !pending &&
+                      !busy && (
+                        <a className={a.connected ? button : primary} href="/api/google/youtube">
+                          {a.connected ? "Volver a conectar" : "Conectar YouTube"}
+                        </a>
+                      )}
                     {!a.connected && (!direct || !youtube) && (
                       <button type="button" className={button} onClick={openSettings}>
                         Configurar {labels[a.network]} en Buffer
@@ -371,6 +393,36 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
                       <span className="text-xs text-neutral-500">
                         Proyecto de Google Cloud · {state.projectNumber}
                       </span>
+                    )}
+                    {direct && youtube && !a.connected && (
+                      <details className="basis-full text-xs text-neutral-600" open={!state.projectNumber}>
+                        <summary className="cursor-pointer font-semibold">
+                          {state.projectNumber
+                            ? "Cambiar proyecto de YouTube"
+                            : "Configurar proyecto de YouTube"}
+                        </summary>
+                        <label className="mt-2 block space-y-2">
+                          <span>
+                            Importa el JSON del cliente web de Google Cloud dedicado a YouTube. Se guardará
+                            cifrado. Dirección de retorno
+                          </span>
+                          <code className="block break-all">
+                            https://app.fisiofitteam.com/api/google/callback
+                          </code>
+                          <input
+                            aria-label="Credenciales del proyecto de YouTube"
+                            className="block w-full max-w-full"
+                            type="file"
+                            accept=".json,application/json"
+                            disabled={busy || pending}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (file) void importClient(file, a);
+                            }}
+                          />
+                        </label>
+                      </details>
                     )}
                     {direct && a.connected && (
                       <a
