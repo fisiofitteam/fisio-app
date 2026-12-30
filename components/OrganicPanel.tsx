@@ -320,7 +320,9 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                 className="min-w-0 rounded-lg border bg-neutral-50 px-3 py-2 text-left hover:border-amber-500"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                  <b>{niceDate(x.shareAt, true)}</b>
+                  <b>
+                    {niceDate(x.shareAt, true)} · {x.versions.length} versiones
+                  </b>
                   <span className="rounded bg-amber-100 px-2 py-1 text-amber-950">
                     {stageNames[x.status]} {x.shared || x.winner}
                   </span>
@@ -416,6 +418,12 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                 Sube montajes distintos en MP4 vertical (H.264 SDR), hasta 150 MB. Las pruebas salen con una
                 hora de diferencia. Comparamos las primeras 24 h de cada versión. Mantén el mismo cierre y pie
                 de foto para comparar los ganchos.
+                {plan && (
+                  <span className="mt-1 block font-medium text-neutral-800">
+                    Aprueba antes del {niceDate(Date.parse(plan.due[0]) - 15 * 60000, true)} (Madrid). Te
+                    avisaremos para que compartas la versión que elijas en Instagram.
+                  </span>
+                )}
               </p>
             )}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
