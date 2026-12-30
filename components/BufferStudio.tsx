@@ -27,6 +27,7 @@ import {
   type Network,
 } from "./BufferEditor";
 import { BufferComments, ReplyHelper } from "./BufferComments";
+import { SocialSetter } from "./SocialSetter";
 
 async function request(body: unknown) {
   const res = await fetch("/api/fisio/contenido/buffer", {
@@ -370,7 +371,10 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
       setData({ ...result, pieces: [...upcoming, ...past] });
       setSelected(id || upcoming[0]?.id || past[0]?.id || "");
       setShowSettings(!id && networks.some((n) => !linked(c, n)));
-      if (window.location.hash === "#comentarios")
+      if (
+        window.location.hash === "#comentarios" ||
+        new URLSearchParams(window.location.search).has("youtube")
+      )
         requestAnimationFrame(() =>
           document.getElementById("comentarios")?.scrollIntoView({ block: "start" }),
         );
@@ -468,8 +472,18 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
   const filtered = data.pieces.filter((p) =>
     [p.title, p.day, niceDate(p.day + "T12:00:00Z"), p.hook].join(" ").toLocaleLowerCase("es").includes(q),
   );
-  const tiktok = linked(c, "tiktok"),
-    youtube = linked(c, "youtube");
+  function inbox(network: Network) {
+    const dest = linked(c, network);
+    return dest ? (
+      <div className="min-w-0" key={dest.id} id={"comentarios-" + network}>
+        <BufferComments
+          account={dest.name}
+          channel={network === "youtube" ? "YouTube" : "TikTok"}
+          request={(body) => request({ ...(body as Record<string, unknown>), network, channelId: dest.id })}
+        />
+      </div>
+    ) : null;
+  }
   return (
     <div className="min-w-0 space-y-4 pb-8 text-neutral-950">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -479,19 +493,17 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
             Reels orgánicos del calendario. Los Trial Reels se quedan en Instagram.
           </p>
         </div>
-        {(tiktok || youtube) && (
-          <a
-            href="#comentarios"
-            className={button}
-            onClick={(event) => {
-              event.preventDefault();
-              document.getElementById("comentarios")?.scrollIntoView({ block: "start", behavior: "smooth" });
-            }}
-          >
-            <MessageCircle size={16} />
-            Responder comentarios
-          </a>
-        )}
+        <a
+          href="#comentarios"
+          className={button}
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById("comentarios")?.scrollIntoView({ block: "start", behavior: "smooth" });
+          }}
+        >
+          <MessageCircle size={16} />
+          Responder comentarios
+        </a>
       </header>
       <section
         ref={settingsPanel}
@@ -634,28 +646,18 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
           )}
         </div>
       </div>
-      {(tiktok || youtube) && (
-        <div id="comentarios" className="scroll-mt-24 space-y-3">
-          <h2 className="text-lg font-bold">Comentarios y solicitudes de información</h2>
-          <div className="grid items-start gap-3 lg:grid-cols-2">
-            {networks.map((network) => {
-              const dest = linked(c, network);
-              return dest ? (
-                <div className="min-w-0" key={dest.id} id={"comentarios-" + network}>
-                  <BufferComments
-                    account={dest.name}
-                    channel={network === "youtube" ? "YouTube" : "TikTok"}
-                    request={(body) =>
-                      request({ ...(body as Record<string, unknown>), network, channelId: dest.id })
-                    }
-                  />
-                </div>
-              ) : null;
-            })}
-          </div>
-          <ReplyHelper request={request} />
-        </div>
-      )}
+      <div id="comentarios" className="scroll-mt-24 space-y-3">
+        <h2 className="text-lg font-bold">Comentarios y solicitudes de información</h2>
+        <SocialSetter
+          key={c.revision}
+          request={request}
+          tiktok={inbox("tiktok")}
+          youtube={inbox("youtube")}
+          pending={pendingConnection}
+          openSettings={openSettings}
+        />
+        <ReplyHelper request={request} />
+      </div>
     </div>
   );
 }

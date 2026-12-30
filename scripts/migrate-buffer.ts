@@ -13,6 +13,15 @@ async function install() {
 "channelId" TEXT,"remoteId" TEXT UNIQUE,"link" TEXT,"detail" TEXT,"approvedAt" TIMESTAMP(3),"nextCheck" TIMESTAMP(3),"updatedAt" TIMESTAMP(3) NOT NULL, UNIQUE("pieceId","network"))`;
         await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "BufferPublication_phase_nextCheck_idx" ON "BufferPublication"("phase","nextCheck")`;
         await tx.$executeRaw`CREATE TABLE IF NOT EXISTS "BufferReplyLock"("id" TEXT PRIMARY KEY, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`;
+        await tx.$executeRaw`CREATE TABLE IF NOT EXISTS "SocialSetter"(
+"owner" TEXT NOT NULL, "network" TEXT NOT NULL,"channel" TEXT NOT NULL, "enabled" BOOLEAN NOT NULL DEFAULT false,
+"since" TIMESTAMP(3) NOT NULL, "youtubeId" TEXT, "refreshSecret" TEXT, "lastCheck" TIMESTAMP(3),
+"nextCheck" TIMESTAMP(3), "issue" TEXT, "revision" INTEGER NOT NULL DEFAULT 1, PRIMARY KEY ("owner","network"))`;
+        await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "SocialSetter_enabled_nextCheck_idx" ON "SocialSetter"("enabled","nextCheck")`;
+        await tx.$executeRaw`CREATE TABLE IF NOT EXISTS "SocialReply"(
+"id" TEXT PRIMARY KEY, "owner" TEXT NOT NULL,"network" TEXT NOT NULL,"channel" TEXT NOT NULL,
+"kind" TEXT NOT NULL,"phase" TEXT NOT NULL,"source" TEXT,"answer" TEXT,"link" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`;
+        await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "SocialReply_owner_createdAt_idx" ON "SocialReply"("owner","createdAt")`;
       },
       { timeout: 20000 },
     );

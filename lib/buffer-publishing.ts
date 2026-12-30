@@ -175,8 +175,29 @@ async function configure(
     revision: prior.revision + 1,
   };
   if (prev) {
-    if (!(await db.bufferConnection.updateMany({ where: { owner, revision: prior.revision }, data })).count)
-      throw conflict();
+    await db.$transaction(async (tx) => {
+      if (!(await tx.bufferConnection.updateMany({ where: { owner, revision: prior.revision }, data })).count)
+        throw conflict();
+      for (const network of ["tiktok", "youtube"] as const) {
+        if (
+          op.op === "disconnect" ||
+          op.op === "connect" ||
+          connection(prev).selected[network] !== selected[network]
+        )
+          await tx.socialSetter.updateMany({
+            where: { owner, network },
+            data: {
+              enabled: false,
+              refreshSecret: null,
+              youtubeId: null,
+              lastCheck: null,
+              issue: null,
+              nextCheck: null,
+              revision: { increment: 1 },
+            },
+          });
+      }
+    });
   } else await db.bufferConnection.create({ data: { owner, ...data } });
   return { connection: connection(await connected(owner)) };
 }
@@ -717,6 +738,15 @@ export async function handleBuffer(owner: string, body: unknown) {
     const c = await connected(owner);
     const channel = requireChannel(c, destination || "tiktok");
     if (!c?.secret || channel.id !== channelId) throw noAccount();
+    if (
+      rest.op === "reply" &&
+      channel.service === "youtube" &&
+      (await db.socialSetter.findFirst({
+        where: { owner, network: "youtube", channel: channel.id, refreshSecret: { not: null } },
+        select: { owner: true },
+      }))
+    )
+      throw new BufferError("YouTube ya está vinculado. Revisa las respuestas directamente en Studio.");
     return comments(decrypt(c.secret), channel, rest);
   }
   const parsed = ops.safeParse(body);

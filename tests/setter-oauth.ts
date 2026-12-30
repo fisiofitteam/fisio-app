@@ -1,0 +1,215 @@
+// Conexión completa simulada. Sin red, sesiones ni base de datos real.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { NextRequest, type NextResponse } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
+import { encrypt, decrypt } from "../lib/encryption";
+
+test("Conexión de YouTube aislada de las agendas", async (t) => {
+  const base = "https://app.example.org",
+    callback = base + "/api/google/callback";
+  const scope = "https://www.googleapis.com/auth/youtube.force-ssl";
+  const original = process.env;
+  process.env = {
+    ...original,
+    VERCEL_ENV: "production",
+    GOOGLE_CLIENT_ID: "test-client",
+    GOOGLE_CLIENT_SECRET: "test-secret",
+    GOOGLE_REDIRECT_URI: callback,
+    ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+  };
+  t.after(() => {
+    process.env = original;
+  });
+  const owner = "owner1",
+    network = "youtube",
+    user = { id: owner, role: "ceo", impersonating: false };
+  const item = { id: "buf", org: "org", service: network, name: "canal", blocked: false };
+  const row = {
+    owner,
+    revision: 3,
+    secret: encrypt("api-buffer"),
+    channels: JSON.stringify({ channels: [item], selected: { youtube: item.id, tiktok: "tk" } }),
+  };
+  const youtubeId = "UC" + "a".repeat(22);
+  let real = user,
+    saved: any = null,
+    lose = false;
+  const db = {
+    bufferConnection: { findUnique: async ({ where }: any) => (where.owner === owner ? row : null) },
+    socialSetter: {
+      findUnique: async ({ where }: any) => {
+        assert.deepEqual(where.owner_network, { owner, network });
+        return saved;
+      },
+      create: async ({ data }: any) => {
+        assert.equal(saved, null);
+        saved = { ...data, revision: 1 };
+      },
+      updateMany: async ({ data, where }: any) => {
+        assert.deepEqual(where, { owner, network, revision: saved.revision });
+        if (lose) return { count: 0 };
+        saved = { ...saved, ...data, revision: saved.revision + data.revision.increment };
+        return { count: 1 };
+      },
+    },
+    $transaction: async (fn: Function) => fn(db),
+  };
+  function fake(module: string, exports: object) {
+    const path = require.resolve("../lib/" + module);
+    const prev = require.cache[path];
+    require.cache[path] = { ...prev, loaded: true, exports } as NodeModule;
+    t.after(() => {
+      if (prev) require.cache[path] = prev;
+      else delete require.cache[path];
+    });
+  }
+  fake("prisma", { prisma: db });
+  fake("auth", { getActiveProfessional: async () => user, getRealProfessional: async () => real });
+  let failure = "",
+    challenge = "",
+    calls = 0;
+  t.mock.method(globalThis, "fetch", async (raw: string, init: RequestInit) => {
+    calls++;
+    assert.equal(init.redirect, "error");
+    assert.equal(init.cache, "no-store");
+    if (raw === "https://oauth2.googleapis.com/token") {
+      const p = init.body as URLSearchParams;
+      assert.equal(p.get("client_secret"), "test-secret");
+      if (p.get("grant_type") === "refresh_token") {
+        assert.equal(p.get("refresh_token"), "refresh-fake");
+        if (failure === "expired") return Response.json({ error: "refresh-fake" }, { status: 400 });
+        return Response.json({ access_token: "new-access" });
+      }
+      assert.equal(p.get("grant_type"), "authorization_code");
+      assert.equal(p.get("redirect_uri"), callback);
+      assert.equal(p.get("code"), "test-code");
+      assert.equal(createHash("sha256").update(p.get("code_verifier")!).digest("base64url"), challenge);
+      return Response.json({
+        access_token: "yt-access",
+        refresh_token: failure === "token" ? undefined : "refresh-fake",
+        scope: failure === "scope" ? "calendar" : scope,
+      });
+    }
+    const url = new URL(raw);
+    if (url.origin === "https://youtube.googleapis.com" && url.pathname === "/youtube/v3/channels") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer yt-access");
+      assert.equal(url.searchParams.get("mine"), "true");
+      if (failure === "disabled")
+        return Response.json({ error: { details: [{ reason: "SERVICE_DISABLED" }] } }, { status: 403 });
+      return Response.json({ items: [{ id: youtubeId }] });
+    }
+    assert.equal(raw, "https://api.buffer.com");
+    assert.equal(new Headers(init.headers).get("authorization"), "Bearer api-buffer");
+    const gql = JSON.parse(String(init.body));
+    assert.deepEqual(gql.variables, { org: item.org });
+    assert.match(gql.query, /serviceId/);
+    if (failure === "changed") row.revision++;
+    return Response.json({
+      data: {
+        channels: [
+          {
+            ...item,
+            isLocked: false,
+            isDisconnected: false,
+            serviceId: failure === "wrong" ? "UC" + "b".repeat(22) : youtubeId,
+          },
+        ],
+      },
+    });
+  });
+  const { GET } =
+    require("../app/api/google/youtube/route") as typeof import("../app/api/google/youtube/route");
+  const { youtubeCallback, youtubeAccess } =
+    require("../lib/setter-oauth") as typeof import("../lib/setter-oauth");
+  const start = () => GET(new NextRequest(base + "/api/google/youtube"));
+  function expectCode(r: NextResponse, code: string) {
+    assert.equal(
+      r.headers.get("location"),
+      base + "/fisio/contenido/buffer?youtube=" + code + "#comentarios",
+    );
+    assert.match(r.headers.get("set-cookie")!, /Max-Age=0/);
+  }
+  async function begin() {
+    const r = await start();
+    const auth = new URL(r.headers.get("location")!);
+    assert.equal(auth.origin, "https://accounts.google.com");
+    const p = auth.searchParams;
+    assert.equal(p.get("scope"), scope);
+    assert.equal(p.get("include_granted_scopes"), "false");
+    assert.equal(p.get("access_type"), "offline");
+    assert.equal(p.get("code_challenge_method"), "S256");
+    assert.equal(p.has("client_secret"), false);
+    challenge = p.get("code_challenge")!;
+    const c = r.cookies.get("__Host-fisio-youtube")!;
+    assert.ok(c.httpOnly && c.secure && c.sameSite === "lax" && c.maxAge === 600);
+    const state = p.get("state")!;
+    assert.match(state, /^youtube\./);
+    assert.ok(!c.value.includes(state));
+    return (customState = state, customCookie = c.value) =>
+      new NextRequest(callback + "?code=test-code&state=" + customState, {
+        headers: { cookie: c.name + "=" + encodeURIComponent(customCookie) },
+      });
+  }
+  await t.test("Solo CEO real en producción y estado ligado a la sesión", async () => {
+    process.env.VERCEL_ENV = "preview";
+    expectCode(await start(), "unavailable");
+    process.env.VERCEL_ENV = "production";
+    real = { ...user, id: "another" };
+    expectCode(await start(), "denied");
+    real = user;
+    const back = await begin();
+    expectCode(await youtubeCallback(back("youtube.invalid"), user), "state");
+    expectCode(await youtubeCallback(back(undefined, "invalid"), user), "state");
+    const state = JSON.parse(decrypt(back().cookies.get("__Host-fisio-youtube")!.value));
+    expectCode(
+      await youtubeCallback(
+        back(undefined, encrypt(JSON.stringify({ ...state, issued: Date.now() - 601000 }))),
+        user,
+      ),
+      "state",
+    );
+    user.impersonating = true;
+    expectCode(await youtubeCallback(back(), user), "denied");
+    user.impersonating = false;
+    row.revision++;
+    expectCode(await youtubeCallback(back(), user), "state");
+    assert.equal(calls, 0);
+  });
+  await t.test("Falla sin guardar ante permisos, canal equivocado o cambios en Buffer", async () => {
+    for (const mode of ["disabled", "wrong", "token", "scope", "changed"]) {
+      failure = mode;
+      const back = await begin();
+      expectCode(await youtubeCallback(back(), user), mode === "changed" ? "state" : mode);
+      assert.equal(saved, null);
+    }
+    failure = "";
+  });
+  await t.test("Vincula sin activar, protege los secretos y renueva el acceso", async () => {
+    const back = await begin();
+    expectCode(await youtubeCallback(back(), user), "bound");
+    assert.equal(saved.channel, item.id);
+    assert.equal(saved.youtubeId, youtubeId);
+    assert.equal(saved.network, network);
+    assert.equal(saved.enabled, false);
+    assert.equal(decrypt(saved.refreshSecret), "refresh-fake");
+    assert.equal(await youtubeAccess(saved.refreshSecret), "new-access");
+    failure = "expired";
+    await assert.rejects(
+      youtubeAccess(saved.refreshSecret),
+      /^Error: Vuelve a conectar YouTube para renovar el acceso\.$/,
+    );
+    failure = "";
+    expectCode(await youtubeCallback(back(), user), "state");
+  });
+  await t.test("La reconexión no pisa una edición concurrente", async () => {
+    saved.enabled = true;
+    lose = true;
+    expectCode(await youtubeCallback((await begin())(), user), "state");
+    assert.equal(saved.enabled, true);
+    lose = false;
+    expectCode(await youtubeCallback((await begin())(), user), "bound");
+    assert.equal(saved.enabled, false);
+    assert.equal(saved.revision, 2);
+  });
+});

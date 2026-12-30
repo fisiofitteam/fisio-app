@@ -6,6 +6,7 @@
     "fra1"
   ],
   "crons": [
+    { "path": "/api/cron/social-setter", "schedule": "*/10 * * * *" },
     { "path": "/api/cron/buffer-status", "schedule": "*/10 * * * *" },
     {
       "path": "/api/cron/organic-trials",

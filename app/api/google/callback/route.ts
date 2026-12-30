@@ -14,6 +14,11 @@ export async function GET(req: NextRequest) {
   const user = await getActiveProfessional();
   if (!user) return NextResponse.redirect(new URL("/login", req.url));
 
+  // Autorización independiente de YouTube. No crea ni sustituye agendas.
+  if (req.nextUrl.searchParams.get("state")?.startsWith("youtube.")) {
+    const { youtubeCallback } = await import("@/lib/setter-oauth");
+    return youtubeCallback(req,user);
+  }
   const modeCookie = req.cookies.get("google_oauth_mode")?.value;
   const mode: "organizational" | "personal" = modeCookie === "personal" ? "personal" : "organizational";
 

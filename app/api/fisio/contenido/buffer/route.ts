@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getActiveProfessional } from "@/lib/session";
+import { getRealProfessional } from "@/lib/auth";
+import { handleSetter } from "@/lib/social-setter";
 import { handleBuffer } from "@/lib/buffer-publishing";
 import { BufferError } from "@/lib/buffer-transport";
 export const dynamic = "force-dynamic";
@@ -25,7 +27,14 @@ export async function POST(req: Request) {
   const text = await req.text();
   if (text.length > 48000) return json({ error: "Petición demasiado grande." }, 413);
   try {
-    return json(await handleBuffer(actor.id, JSON.parse(text)));
+    const body = JSON.parse(text);
+    if (["setter", "toggleSetter", "disconnectYoutube"].includes(body?.op)) {
+      const real = await getRealProfessional();
+      if (real?.role !== "ceo" || real.id !== actor.id)
+        return json({ error: "Usa tu propia sesión de dirección." }, 403);
+      return json(await handleSetter(real.id, body));
+    }
+    return json(await handleBuffer(actor.id, body));
   } catch (e) {
     if (e instanceof BufferError) return json({ error: e.message }, 400);
     if (e instanceof SyntaxError) return json({ error: "Petición no válida." }, 400);
