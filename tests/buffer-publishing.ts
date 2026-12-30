@@ -110,7 +110,17 @@ test("Solo orgánicos, versión A, confirmación, concurrencia y estado independ
       };
     },
   });
-  const { handleBuffer, remoteState, sourceOf } = await import("../lib/buffer-publishing");
+  const { handleBuffer, remoteState, sourceOf, nextBufferCheck, renewalDay } =
+    await import("../lib/buffer-publishing");
+  const checkTime = new Date("2027-01-26T08:00:00Z");
+  assert.equal(renewalDay("2027-01-29", checkTime), true);
+  assert.equal(renewalDay("2027-01-30", checkTime), false);
+  assert.equal(renewalDay("2027-01-29", new Date("2027-01-26T07:59:00Z")), false);
+  assert.equal(nextBufferCheck(checkTime, true, +checkTime + 72 * 3600000), null);
+  assert.equal(
+    nextBufferCheck(checkTime, true, +checkTime + 25 * 3600000)?.getTime(),
+    +checkTime + 37 * 3600000,
+  );
   const run = (o: object) => handleBuffer("ceo", o);
   const list = JSON.stringify(await run({ op: "list" }));
   assert.ok(!list.includes(fakeKey) && !list.includes("encrypted") && !list.includes(b));
