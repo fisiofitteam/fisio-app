@@ -1,5 +1,4 @@
 "use client";
-import { ZappCtaHint } from "./ZappCtaHint";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -433,7 +432,6 @@ function Editor({ pieceId, onClose, onChange }: Props) {
                       value={post.caption} onChange={event => edit({ caption: event.target.value })} />
                   </label>
                 ) : <p className="whitespace-pre-wrap">{post.caption || "Sin texto"}</p>)}
-                {!story && <ZappCtaHint caption={post.caption} date={post.date} draft={editing} />}
                 {editing ? (
                   <>
                     <label className="flex items-start gap-2">

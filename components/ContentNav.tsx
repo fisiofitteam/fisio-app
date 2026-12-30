@@ -6,7 +6,6 @@ type Tab = { key: string; label: string; href: string; ceoOnly?: boolean; extern
 
 const TABS: Tab[] = [
   { key: "calendar", label: "📅 Calendario", href: "/fisio/contenido/calendario" },
-  { key: "zapp", label: "Comentarios IG", href: "/fisio/contenido/zapp", ceoOnly: true },
   { key: "buffer", label: "TikTok y Shorts", href: "/fisio/contenido/buffer", ceoOnly: true },
   { key: "trials", label: "🎬 Trial Reels", href: "/fisio/contenido/trial-reels" },
   { key: "dossier", label: "📄 Dossier", href: "/fisio/contenido/dossier" },
