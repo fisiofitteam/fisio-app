@@ -13,6 +13,7 @@ type Card = {
   goals: string;
 };
 type Preview = {
+  instagram?: React.ReactNode;
   piece: Card;
   date: string;
   status: string;
@@ -154,7 +155,9 @@ function PreviewPanel({ item, close, enter, leave }: {
         {detail?.editorNotes && <section><h3 className="text-xs font-bold uppercase tracking-wide text-blue-950 mb-1">Notas de edición</h3><p className="whitespace-pre-wrap">{detail.editorNotes}</p></section>}
       </div>
       <footer className="flex items-center justify-between gap-3 px-4 py-3 border-t border-neutral-100">
-        <span className="text-xs text-neutral-500">{position ? "Haz clic en la tarjeta para fijar la vista" : "Vista previa"}</span>
+        {item.instagram
+          ? <div className="min-w-0 text-xs">{item.instagram}</div>
+          : <span className="text-xs text-neutral-500">{position ? "Haz clic en la tarjeta para fijar la vista" : "Vista previa"}</span>}
         <Link className="shrink-0 rounded-lg bg-neutral-900 text-white text-sm font-medium px-4 py-2 hover:bg-neutral-700" href={`/fisio/contenido/pieza/${piece.id}`}>Abrir pieza →</Link>
       </footer>
     </div>

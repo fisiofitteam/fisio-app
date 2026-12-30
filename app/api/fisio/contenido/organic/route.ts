@@ -128,7 +128,19 @@ export async function POST(req: Request) {
         payload: JSON.stringify(data),
       };
       if (!op.revision) {
-        const created = await prisma.organicTrial.create({ data: fields });
+        const created = await prisma.$transaction(
+          async (tx) => {
+            if (await tx.instagramPost.findUnique({ where: { pieceId: piece.id }, select: { id: true } }))
+              return null;
+            return tx.organicTrial.create({ data: fields });
+          },
+          { isolationLevel: "Serializable" },
+        );
+        if (!created)
+          return fail(
+            "Esta pieza tiene una publicación directa en Instagram. Cancélala y elimina su borrador antes de crear versiones.",
+            409,
+          );
         return reply({ id: created.id });
       }
       const previous = await prisma.organicTrial.findUnique({

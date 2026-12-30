@@ -208,3 +208,160 @@ export async function readPublished(id: string): Promise<{ permalink: string; pu
   const permalink = result.permalink.split(/[?#]/)[0];
   return { permalink, published: new Date(time).toISOString() };
 }
+
+type DirectKind = "reel" | "image" | "carousel" | "story";
+type DirectDraft = {
+  kind: DirectKind;
+  urls: string[];
+  coverUrl: string;
+  caption: string;
+  ai: boolean;
+  // La URL temporal de la app puede no llevar extensión.
+  storyVideo?: boolean;
+};
+
+function directUrl(input: string, video: boolean) {
+  const url = publicUrl(input);
+  const ext = new URL(url).pathname.match(/\.([a-z0-9]+)$/i)?.[1];
+  if (ext && !(video ? /^(?:mov|mp4)$/i : /^jpe?g$/i).test(ext))
+    throw new Error(video ? "Usa un vídeo MP4 o MOV." : "Usa una imagen JPEG.");
+  return url;
+}
+
+// https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media/
+// Solo prepara contenedores. El envío del ID final se hace por publishContainer
+// después de guardar el intento de publicación en la cola.
+export async function createDirectContainer({
+  kind,
+  urls,
+  coverUrl,
+  caption,
+  ai,
+  storyVideo,
+}: DirectDraft): Promise<string> {
+  if (
+    !["reel", "image", "carousel", "story"].includes(kind) ||
+    !Array.isArray(urls) ||
+    (kind === "carousel" ? urls.length < 2 || urls.length > 10 : urls.length !== 1)
+  )
+    throw new Error("Revisa el formato y el número de archivos para Instagram.");
+  if (typeof caption !== "string" || Array.from(caption).length > 2200 || typeof ai !== "boolean")
+    throw new Error("Revisa el texto de la publicación y la declaración de uso de IA.");
+  if (coverUrl && kind !== "reel") throw new Error("Solo los reels admiten portada.");
+  const cover = coverUrl ? directUrl(coverUrl, false) : "";
+  let video = kind === "reel";
+  if (kind === "story") {
+    const path = new URL(publicUrl(urls[0])).pathname;
+    if (typeof storyVideo !== "boolean" && !/\.(?:mov|mp4|jpe?g)$/i.test(path))
+      throw new Error("Indica si la historia contiene una foto o un vídeo.");
+    video = storyVideo ?? /\.(?:mov|mp4)$/i.test(path);
+  }
+  // Validar todos los enlaces antes de crear el primer hijo del carrusel.
+  const files = Array.from(urls, (url) => directUrl(url, video));
+  if (new Set(files).size !== files.length) throw new Error("El carrusel contiene archivos repetidos.");
+
+  const c = credentials();
+  await Promise.all([verifyAccount(c), verifyQuota(c)]);
+  const failure =
+    kind === "story"
+      ? "Meta no preparó la historia. Revisa el formato y comprueba que Instagram sea una cuenta de empresa."
+      : "Meta no confirmó la preparación de la publicación. Revisa los archivos y los permisos.";
+  async function create(body: Record<string, unknown>) {
+    const result = await graph<{ id: string }>(c, c.igUserId + "/media", body, failure);
+    if (!validId(result.id) || result.id === c.igUserId) throw new Error(failure);
+    return result.id;
+  }
+
+  const post = { caption, is_ai_generated: ai };
+  switch (kind) {
+    case "reel":
+      return create({
+        ...post,
+        media_type: "REELS",
+        video_url: files[0],
+        share_to_feed: true,
+        ...(cover ? { cover_url: cover } : {}),
+      });
+    case "image":
+      return create({ ...post, image_url: files[0] });
+    case "story":
+      return create({
+        media_type: "STORIES",
+        is_ai_generated: ai,
+        ...(video ? { video_url: files[0] } : { image_url: files[0] }),
+      });
+    case "carousel": {
+      // Los hijos no admiten texto ni declaración de IA. Mantener el orden y
+      // limitar las descargas simultáneas de la app. Nunca publicar un hijo.
+      const children: string[] = [];
+      for (let i = 0; i < files.length; i += 3) {
+        const batch = files.slice(i, i + 3);
+        children.push(
+          ...(await Promise.all(batch.map((image_url) => create({ image_url, is_carousel_item: true })))),
+        );
+        if (new Set(children).size !== children.length) throw new Error(failure);
+      }
+      const parent = await create({ ...post, media_type: "CAROUSEL", children });
+      if (children.includes(parent)) throw new Error(failure);
+      return parent;
+    }
+  }
+}
+
+const directTypes = {
+  reel: { product: "REELS", media: ["VIDEO"] },
+  image: { product: "FEED", media: ["IMAGE"] },
+  carousel: { product: "FEED", media: ["CAROUSEL_ALBUM"] },
+  story: { product: "STORY", media: ["IMAGE", "VIDEO"] },
+};
+
+export async function readDirectPublished(
+  id: string,
+  kind: DirectKind,
+): Promise<{ permalink: string; published: string }> {
+  if (!validId(id)) throw new Error("ID de publicación no válido.");
+  if (!Object.hasOwn(directTypes, kind)) throw new Error("Tipo de publicación no válido.");
+  const c = credentials();
+  const failure = "No se ha podido confirmar la publicación de @fisiofitcross.";
+  const result = await graph<{
+    id: string;
+    owner?: { id?: string };
+    username?: string;
+    media_product_type: string;
+    media_type: string;
+    timestamp: string;
+    permalink?: string | null;
+  }>(c, id, "id,username,owner,media_product_type,media_type,permalink,timestamp", failure);
+  const time = typeof result.timestamp === "string" ? Date.parse(result.timestamp) : NaN;
+  const expected = directTypes[kind];
+  if (
+    result.id !== id ||
+    !correctUser(result.username) ||
+    (result.owner != null && result.owner.id !== c.igUserId) ||
+    result.media_product_type !== expected.product ||
+    !expected.media.includes(result.media_type) ||
+    !Number.isFinite(time)
+  )
+    throw new Error(failure);
+
+  // Las historias caducan y Meta puede devolver el enlace más tarde. El ID
+  // y la fecha ya confirmados permiten asociar métricas sin publicar de nuevo.
+  const raw = result.permalink ?? "";
+  if (typeof raw !== "string") throw new Error(failure);
+  const permalink = raw.split(/[?#]/)[0];
+  if (raw) {
+    if (kind === "story") {
+      if (!/^https:\/\/(?:www\.)?instagram\.com\/stories\/fisiofitcross\/\d{10,30}\/?$/i.test(permalink))
+        throw new Error(failure);
+    } else {
+      const path = /^https:\/\/(?:www\.)?instagram\.com\/(?:fisiofitcross\/)?(p|reels?)\//i.exec(permalink);
+      if (
+        !path ||
+        !igKey(permalink).startsWith("slug:") ||
+        (kind !== "reel" && path[1].toLowerCase() !== "p")
+      )
+        throw new Error(failure);
+    }
+  }
+  return { permalink, published: new Date(time).toISOString() };
+}

@@ -5,11 +5,12 @@ import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
 import { ContentNav } from "@/components/ContentNav";
 import { CalendarView } from "@/components/CalendarView";
+import { instagramKind } from "@/lib/instagram-format";
 
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: { view?: string; month?: string; year?: string; zone?: string; type?: string; organic?: string; testPiece?: string };
+  searchParams: { view?: string; month?: string; year?: string; zone?: string; type?: string; organic?: string; testPiece?: string; instagram?: string };
 }) {
   const user = (await getActiveProfessional())!;
   if (user.role !== "ceo" && user.role !== "setter") redirect("/fisio");
@@ -39,7 +40,10 @@ export default async function CalendarPage({
       orderBy: [{ year: "desc" }, { weekNumber: "desc" }],
       include: {
         pieces: {
-          select: { id: true, dayOfWeek: true, format: true, title: true, goals: true, status: true, hook: true },
+          select: {
+            id: true, dayOfWeek: true, format: true, title: true, goals: true, status: true, hook: true,
+            igMediaId: true, assignedCaseId: true, consentSigned: true,
+          },
           orderBy: { dayOfWeek: "asc" },
         },
       },
@@ -72,6 +76,8 @@ export default async function CalendarPage({
             versions:data.cuts.map(c=>({name:c.name,style:c.style})),winner:win,shared:data.shared}
         })} />}
       <CalendarView
+        canManageInstagram={user.role === "ceo"}
+        instagramPieceId={user.role === "ceo" ? searchParams.instagram : undefined}
         view={view}
         month={month}
         year={year}
@@ -97,6 +103,9 @@ export default async function CalendarPage({
             goals: p.goals,
             status: p.status,
             hook: p.hook,
+            canScheduleInstagram: user.role === "ceo" && !!instagramKind(p.format) &&
+              p.status !== "published" && !p.igMediaId && !byPiece.has(p.id) &&
+              (!p.assignedCaseId || p.consentSigned),
             testUrl: user.role==="ceo" && ["reel","value_reel"].includes(p.format) &&
               (p.status!=="published"||byPiece.has(p.id)) ?
               (byPiece.has(p.id) ? "organic="+byPiece.get(p.id)!.id : "testPiece="+p.id) : undefined,

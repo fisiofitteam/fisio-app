@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useCalendarPreview } from "./CalendarPiecePreview";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +39,17 @@ const PIECE_STATUS_BADGE: Record<string, { icon: string; label: string; color: s
   published: { icon: "✓", label: "Publicado", color: "#065F46" },
 };
 
+const InstagramDirect = dynamic(() => import("./InstagramDirect"), { ssr: false });
+
+const instagramPhases = {
+  draft: "Borrador", queued: "Programada", preparing: "Preparando", processing: "Procesando",
+  sending: "Enviando", posted: "Publicada", stopped: "Detenida", uncertain: "Envío sin confirmar",
+};
+type InstagramPost = { pieceId: string; phase: keyof typeof instagramPhases; date: string; time: string };
+type InstagramIndex = { posts: Map<string, InstagramPost>; trials: Set<string> };
+
 type Piece = {
+  canScheduleInstagram: boolean;
   testUrl?: string;
   id: string;
   dayOfWeek: number;
@@ -102,7 +113,36 @@ const EVENT_COLOR_OPTIONS = [
   { value: "rose", label: "Rosa" },
 ];
 
+function instagramAction(piece: Piece, day: string, index: InstagramIndex | null, open: () => void) {
+  if (!index) return null;
+  const post = index.posts.get(piece.id);
+  if (!post && (!piece.canScheduleInstagram || index.trials.has(piece.id))) return null;
+
+  // La API entrega el día y la hora de Madrid. Al mover una pieza, la fecha guardada puede ser distinta.
+  const changedDay = post && post.date !== day;
+  const date = changedDay ? post.date.split("-").reverse().join("/") + " " : "";
+  const label = post
+    ? `Instagram · ${instagramPhases[post.phase]} · ${date}${post.time} Madrid`
+    : "Programar en Instagram";
+  const warning = changedDay || post?.phase === "uncertain" || post?.phase === "stopped";
+  const color = warning ? "bg-amber-100 text-amber-950" : post?.phase === "posted"
+    ? "bg-emerald-100 text-emerald-900" : "bg-fuchsia-50 text-fuchsia-900";
+
+  return (
+    <button
+      type="button" draggable={false} aria-haspopup="dialog" title={label}
+      aria-label={label + " · " + (piece.title?.trim() || formatLabelOnly(piece.format))}
+      onClick={e => { e.stopPropagation(); open(); }}
+      className={`rounded px-1 py-1 font-semibold leading-tight hover:underline [overflow-wrap:anywhere] ${color}`}
+    >
+      {label}
+    </button>
+  );
+}
+
 export function CalendarView({
+  canManageInstagram,
+  instagramPieceId,
   view,
   month,
   year,
@@ -111,6 +151,8 @@ export function CalendarView({
   weeks,
   events,
 }: {
+  canManageInstagram: boolean;
+  instagramPieceId?: string;
   view: "month" | "table";
   month: number;
   year: number;
@@ -120,6 +162,48 @@ export function CalendarView({
   events: CalEvent[];
 }) {
   const router = useRouter();
+
+  const [selectedInstagram, setSelectedInstagram] = useState(instagramPieceId);
+  const [instagram, setInstagram] = useState<InstagramIndex | null>(null);
+  const [instagramError, setInstagramError] = useState(false);
+  const [instagramRevision, setInstagramRevision] = useState(0);
+  useEffect(() => { setSelectedInstagram(instagramPieceId); }, [instagramPieceId]);
+
+  useEffect(() => {
+    if (!canManageInstagram) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setInstagramError(false);
+    fetch("/api/fisio/contenido/instagram-direct?list=1", { signal, cache: "no-store" })
+      .then(async res => {
+        if (!res.ok) throw Error();
+        const data: { posts: InstagramPost[]; trials: string[] } = await res.json();
+        if (!Array.isArray(data.posts) || !Array.isArray(data.trials)) throw Error();
+        if (!signal.aborted) setInstagram({
+          posts: new Map(data.posts.map(p => [p.pieceId, p])),
+          trials: new Set(data.trials),
+        });
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        setInstagram(null);
+        setInstagramError(true);
+      });
+    return () => controller.abort();
+  }, [canManageInstagram, weeks, instagramRevision]);
+
+  const closeInstagram = useCallback(() => {
+    setSelectedInstagram(undefined);
+    if (!instagramPieceId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("instagram");
+    router.replace(url.pathname + url.search, { scroll: false });
+  }, [instagramPieceId, router]);
+
+  const refreshInstagram = useCallback(() => {
+    setInstagramRevision(n => n + 1);
+    router.refresh();
+  }, [router]);
 
   function navigate(params: Record<string, string>) {
     const url = new URL(window.location.href);
@@ -198,8 +282,19 @@ export function CalendarView({
         </div>
       </section>
 
+      {canManageInstagram && selectedInstagram && (
+        <InstagramDirect key={selectedInstagram} pieceId={selectedInstagram}
+          onClose={closeInstagram} onChange={refreshInstagram} />
+      )}
+      {canManageInstagram && instagramError && (
+        <p role="alert" className="mb-3 text-xs text-amber-900">
+          No se pudo cargar la programación de Instagram.{" "}
+          <button type="button" className="font-semibold underline" onClick={() => setInstagramRevision(n => n + 1)}>Reintentar</button>
+        </p>
+      )}
       {view === "month" ? (
-        <MonthGrid month={month} year={year} weeks={weeks} events={events} onSwitchMonth={switchMonth} />
+        <MonthGrid month={month} year={year} weeks={weeks} events={events} onSwitchMonth={switchMonth}
+          instagram={canManageInstagram ? instagram : null} openInstagram={setSelectedInstagram} />
       ) : (
         <TableView weeks={weeks} />
       )}
@@ -248,6 +343,8 @@ async function movePiece(pieceId: string, weekId: string, dayOfWeek: number) {
 }
 
 function MonthGrid({
+  instagram,
+  openInstagram,
   month: propMonth,
   year: propYear,
   weeks,
@@ -259,6 +356,8 @@ function MonthGrid({
   weeks: Week[];
   events: CalEvent[];
   onSwitchMonth: (delta: number) => void;
+  instagram: InstagramIndex | null;
+  openInstagram: (pieceId: string) => void;
 }) {
   const router = useRouter();
   const [eventModal, setEventModal] = useState<{ date: string; event: CalEvent | null } | null>(null);
@@ -559,10 +658,13 @@ function MonthGrid({
                         // en qué fase está cada pieza sin abrirla.
                         const statusMeta = PIECE_STATUS_BADGE[dp.piece.status] ?? { icon: "•", label: dp.piece.status, color: "#737373" };
                         const goals = parseGoals(dp.piece.goals);
-                        const item = { piece: dp.piece, date: dateKey, status: statusMeta.label };
-                        return (
+                        const action = instagramAction(dp.piece, dateKey, instagram, () => {
+                          preview.close();
+                          openInstagram(dp.piece.id);
+                        });
+                        const item = { piece: dp.piece, date: dateKey, status: statusMeta.label, instagram: action };
+                        const tile = (
                           <Link
-                            key={dp.piece.id}
                             href={`/fisio/contenido/pieza/${dp.piece.id}`}
                             prefetch={false}
                             aria-haspopup="dialog"
@@ -672,6 +774,12 @@ function MonthGrid({
                               </div>
                             )}
                           </Link>
+                        );
+                        return (
+                          <div key={dp.piece.id} className="grid gap-0.5 text-[10px]">
+                            {tile}
+                            {action}
+                          </div>
                         );
                       })}
                     </div>
