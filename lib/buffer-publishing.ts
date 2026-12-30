@@ -16,7 +16,7 @@ import {
   type Network,
   type RemotePost,
 } from "./buffer-transport";
-import { comments } from "./buffer-comments";
+import { comments, manualSuggestion } from "./buffer-comments";
 
 type Mode = "automatic" | "notification";
 type Piece = Pick<
@@ -699,14 +699,23 @@ async function adapt(p: Selection) {
   }
 }
 export async function handleBuffer(owner: string, body: unknown) {
+  const manual = z
+    .object({ op: z.literal("manualSuggestion"), kind: z.string().max(20) })
+    .strict()
+    .safeParse(body);
+  if (manual.success) return manualSuggestion(manual.data.kind);
   const chat = z
-    .object({ op: z.enum(["comments", "suggest", "reply"]), channelId: field.min(1) })
+    .object({
+      op: z.enum(["comments", "suggest", "reply"]),
+      channelId: field.min(1),
+      network: network.optional(),
+    })
     .passthrough()
     .safeParse(body);
   if (chat.success) {
-    const { channelId, ...rest } = chat.data;
+    const { channelId, network: destination, ...rest } = chat.data;
     const c = await connected(owner);
-    const channel = requireChannel(c, "tiktok");
+    const channel = requireChannel(c, destination || "tiktok");
     if (!c?.secret || channel.id !== channelId) throw noAccount();
     return comments(decrypt(c.secret), channel, rest);
   }

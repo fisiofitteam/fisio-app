@@ -26,7 +26,7 @@ import {
   type Piece,
   type Network,
 } from "./BufferEditor";
-import { BufferComments } from "./BufferComments";
+import { BufferComments, ReplyHelper } from "./BufferComments";
 
 async function request(body: unknown) {
   const res = await fetch("/api/fisio/contenido/buffer", {
@@ -191,7 +191,7 @@ function Accounts({
                 <p className="mt-1 break-words font-mono leading-relaxed">
                   account:read · posts:read · posts:write · assets:read · assets:write
                 </p>
-                <p className="mt-2">Comentarios de TikTok (opcional)</p>
+                <p className="mt-2">Comentarios de TikTok y YouTube (opcional)</p>
                 <p className="break-words font-mono leading-relaxed">engagements:read · engagements:write</p>
               </details>
               <label className="block text-xs font-medium">
@@ -370,6 +370,10 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
       setData({ ...result, pieces: [...upcoming, ...past] });
       setSelected(id || upcoming[0]?.id || past[0]?.id || "");
       setShowSettings(!id && networks.some((n) => !linked(c, n)));
+      if (window.location.hash === "#comentarios")
+        requestAnimationFrame(() =>
+          document.getElementById("comentarios")?.scrollIntoView({ block: "start" }),
+        );
     } catch (e) {
       if (seq === latest.current)
         setFailed(e instanceof Error ? e.message : "No se ha podido abrir el calendario.");
@@ -464,7 +468,8 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
   const filtered = data.pieces.filter((p) =>
     [p.title, p.day, niceDate(p.day + "T12:00:00Z"), p.hook].join(" ").toLocaleLowerCase("es").includes(q),
   );
-  const tiktok = linked(c, "tiktok");
+  const tiktok = linked(c, "tiktok"),
+    youtube = linked(c, "youtube");
   return (
     <div className="min-w-0 space-y-4 pb-8 text-neutral-950">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -474,10 +479,17 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
             Reels orgánicos del calendario. Los Trial Reels se quedan en Instagram.
           </p>
         </div>
-        {tiktok && (
-          <a href="#comentarios-tiktok" className={button}>
+        {(tiktok || youtube) && (
+          <a
+            href="#comentarios"
+            className={button}
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById("comentarios")?.scrollIntoView({ block: "start", behavior: "smooth" });
+            }}
+          >
             <MessageCircle size={16} />
-            Comentarios de TikTok
+            Responder comentarios
           </a>
         )}
       </header>
@@ -622,12 +634,26 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
           )}
         </div>
       </div>
-      {tiktok && (
-        <div id="comentarios-tiktok" className="scroll-mt-24">
-          <BufferComments
-            key={tiktok.id}
-            request={(body) => request({ ...(body as Record<string, unknown>), channelId: tiktok.id })}
-          />
+      {(tiktok || youtube) && (
+        <div id="comentarios" className="scroll-mt-24 space-y-3">
+          <h2 className="text-lg font-bold">Comentarios y solicitudes de información</h2>
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            {networks.map((network) => {
+              const dest = linked(c, network);
+              return dest ? (
+                <div className="min-w-0" key={dest.id} id={"comentarios-" + network}>
+                  <BufferComments
+                    account={dest.name}
+                    channel={network === "youtube" ? "YouTube" : "TikTok"}
+                    request={(body) =>
+                      request({ ...(body as Record<string, unknown>), network, channelId: dest.id })
+                    }
+                  />
+                </div>
+              ) : null;
+            })}
+          </div>
+          <ReplyHelper request={request} />
         </div>
       )}
     </div>

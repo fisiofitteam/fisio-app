@@ -4,6 +4,7 @@ const nextConfig = {
   // Next forwards the original query string, including tipo, vista and tab.
   async redirects() {
     return [
+      { source: "/reto", destination: "/reto-recupera/registro", permanent: false },
       { source: "/fisio/contenido/lead-magnets/:path*", destination: "/fisio/marketing-interactivo/lead-magnets/:path*", permanent: false },
       { source: "/fisio/contenido/lanzamiento", destination: "/fisio/marketing-interactivo/lanzamientos", permanent: false },
       { source: "/fisio/contenido/metodo", destination: "/fisio/marketing-interactivo/landings", permanent: false },

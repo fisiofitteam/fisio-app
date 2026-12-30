@@ -7,7 +7,9 @@ test("Comentarios públicos de TikTok, revisión privada y un solo intento de pu
   const previousKey = process.env.ANTHROPIC_API_KEY;
   const previousPrisma = Reflect.get(globalThis, "prisma");
   const locks = new Set<string>();
+  let open = true;
   const db = {
+    landingConfig: { findUnique: async () => ({ content: JSON.stringify({ registrationOpen: open }) }) },
     bufferReplyLock: {
       async findMany({ where }: { where: { id: { in: string[] } } }) {
         return where.id.in.filter((id) => locks.has(id)).map((id) => ({ id }));
@@ -83,7 +85,7 @@ test("Comentarios públicos de TikTok, revisión privada y un solo intento de pu
       assert.doesNotMatch(String(options.body), /test-anon|600000000|hombro|test-1|canal-test/);
       return Response.json({
         stop_reason: "end_turn",
-        content: [{ text: "¡Vamos! Apúntate al reto aquí." }],
+        content: [{ text: "¡Vamos! Abre esta dirección en el navegador para apuntarte." }],
       });
     }
     assert.equal(url, "https://api.buffer.com");
@@ -122,11 +124,33 @@ test("Comentarios públicos de TikTok, revisión privada y un solo intento de pu
     }
     throw Error("Consulta inesperada");
   });
-  const { comments } = await import("../lib/buffer-comments");
+  const { comments, manualSuggestion } = await import("../lib/buffer-comments");
   const { prisma } = await import("../lib/prisma");
   assert.equal(prisma, db);
   const handle = (body: unknown) => comments("fixture", channel, body);
-  await assert.rejects(comments("fixture", { ...channel, service: "youtube" }, { op: "comments" }));
+  const youtube = { ...channel, service: "youtube" as const };
+  const checkYoutube = async () =>
+    (await comments("fixture", youtube, { op: "comments" })) as {
+      items: { id: string; version: string; url: string | null; kind: string | null }[];
+    };
+  assert.equal((await checkYoutube()).items.length, 0);
+  const y = {
+    ...item,
+    id: "youtube-id",
+    text: "Me interesa el programa",
+    serviceType: "youtube",
+    publicUrl: "https://www.youtube.com/shorts/abc",
+  };
+  posts.push(y);
+  const yt = (await checkYoutube()).items[0];
+  assert.equal(yt.id, y.id);
+  assert.equal(yt.kind, "programa");
+  assert.equal(yt.url, y.publicUrl);
+  await assert.rejects(handle({ op: "suggest", id: y.id, version: yt.version }));
+  open = false;
+  assert.match((await manualSuggestion("reto")).text, /cerradas/);
+  await assert.rejects(manualSuggestion("dato sensible"));
+  open = true;
   await assert.rejects(comments("fixture", { ...channel, blocked: true }, { op: "comments" }));
   const read = async () =>
     (await handle({ op: "comments" })) as {
@@ -143,7 +167,7 @@ test("Comentarios públicos de TikTok, revisión privada y un solo intento de pu
   assert.equal(ai, 0);
   assert.match(
     ((await handle({ op: "suggest", ...select(0) })) as { text: string }).text,
-    /reto-recupera\/registro/,
+    /fisiofitteam\.com\/reto/,
   );
   assert.equal(ai, 1);
   assert.equal(mutations, 0);
@@ -163,6 +187,14 @@ test("Comentarios públicos de TikTok, revisión privada y un solo intento de pu
   await assert.rejects(handle(uncertain), /no confirmó/);
   await assert.rejects(handle(uncertain), /Ya se intentó/);
   assert.equal(mutations, 2);
+  lost = false;
+  const publicReply = { op: "reply", id: y.id, version: yt.version, text: "¡Gracias!", confirmed: true };
+  await assert.rejects(handle(publicReply));
+  assert.deepEqual(await comments("fixture", youtube, publicReply), { accepted: true });
+  assert.equal(mutations, 3);
+  await assert.rejects(comments("fixture", youtube, publicReply));
+  assert.match((await manualSuggestion("programa")).text, /fisiofitteam\.com\/metodo/);
+
   assert.deepEqual(
     (await read()).items.map((x) => x.locked),
     [true, false, true],
