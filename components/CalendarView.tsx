@@ -656,6 +656,12 @@ function MonthGrid({
                               className="self-start rounded bg-white/80 px-1.5 py-1 text-[10px] font-semibold text-neutral-800 hover:underline">
                               {dp.piece.testUrl.startsWith("organic=")?"Ver versiones":"Probar versiones"}
                             </button>}
+                            {dp.piece.testUrl && <button type="button" draggable={false} title="Preparar el orgánico en TikTok y YouTube Shorts"
+                              onClick={e=>{e.preventDefault();e.stopPropagation();preview.close();
+                                router.push("/fisio/contenido/buffer?piece="+encodeURIComponent(dp.piece.id))}}
+                              className="self-start rounded bg-amber-100 px-1.5 py-1 text-[10px] font-semibold text-neutral-800 hover:underline">
+                              TikTok y Shorts
+                            </button>}
                             {goals.length > 0 && (
                               <div className="flex flex-wrap gap-0.5 mt-0.5">
                                 {goals.map((g) => (

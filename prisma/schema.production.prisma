@@ -5009,3 +5009,38 @@ model OrganicTrial {
 
   @@index([status, nextAt])
 }
+
+// Separado del piloto de pruebas de Instagram. Una pieza orgánica por canal.
+model BufferConnection {
+  owner String @id
+  secret String
+  channels String @default("[]")
+  youtubeMode String @default("notification")
+  revision Int @default(1)
+  updatedAt DateTime @updatedAt
+}
+
+model BufferPublication {
+  id String @id @default(cuid())
+  owner String
+  pieceId String
+  network String
+  scheduled DateTime
+  data String
+  revision Int @default(1)
+  phase String @default("draft")
+  channelId String?
+  remoteId String? @unique
+  link String?
+  detail String?
+  approvedAt DateTime?
+  nextCheck DateTime?
+  updatedAt DateTime @updatedAt
+  @@unique([pieceId, network])
+  @@index([phase, nextCheck])
+}
+
+model BufferReplyLock {
+  id String @id
+  createdAt DateTime @default(now())
+}
