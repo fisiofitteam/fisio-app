@@ -20,6 +20,12 @@ async function migrate() {
     "approvedAt" TIMESTAMP(3), "approvedBy" TEXT, container TEXT UNIQUE, media TEXT UNIQUE,
     "updatedAt" TIMESTAMP(3) NOT NULL, UNIQUE(monday,position))`;
         await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "TrialJob_phase_due_idx" ON "TrialJob"(phase,due)`;
+        await tx.$executeRaw`CREATE TABLE IF NOT EXISTS "OrganicTrial"(
+          id TEXT PRIMARY KEY, "pieceId" TEXT NOT NULL UNIQUE, title TEXT NOT NULL, "shareAt" TIMESTAMP(3) NOT NULL,
+          "nextAt" TIMESTAMP(3), status TEXT NOT NULL DEFAULT 'draft', payload TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+          "approvedAt" TIMESTAMP(3), "approvedBy" TEXT, "notifiedAt" TIMESTAMP(3),
+          "updatedAt" TIMESTAMP(3) NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP)`;
+        await tx.$executeRaw`CREATE INDEX IF NOT EXISTS "OrganicTrial_status_nextAt_idx" ON "OrganicTrial"(status,"nextAt")`;
         await tx.trialPilot.upsert({ where: { id: "main" }, create: { id: "main" }, update: {} });
       },
       { timeout: 30000 },

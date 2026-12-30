@@ -1,3 +1,5 @@
+import {OrganicPanel} from "@/components/OrganicPanel";
+import {type Experiment,verdict} from "@/lib/organic-trials";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getActiveProfessional } from "@/lib/session";
@@ -7,7 +9,7 @@ import { CalendarView } from "@/components/CalendarView";
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: { view?: string; month?: string; year?: string; zone?: string; type?: string };
+  searchParams: { view?: string; month?: string; year?: string; zone?: string; type?: string; organic?: string; testPiece?: string };
 }) {
   const user = (await getActiveProfessional())!;
   if (user.role !== "ceo" && user.role !== "setter") redirect("/fisio");
@@ -31,7 +33,7 @@ export default async function CalendarPage({
   const rangeStart = new Date(Date.UTC(year, month - 3, 1));
   const rangeEnd = new Date(Date.UTC(year, month + 2, 0, 23, 59, 59));
 
-  const [weeks, events, trials] = await Promise.all([
+  const [weeks, events, trials,organic] = await Promise.all([
     prisma.contentWeek.findMany({
       where,
       orderBy: [{ year: "desc" }, { weekNumber: "desc" }],
@@ -50,13 +52,25 @@ export default async function CalendarPage({
       where: { status: { not: "Archivado" }, planned: { gte: rangeStart.toISOString().slice(0,10), lte: rangeEnd.toISOString().slice(0,10) } },
       select: { planned: true },
     }).catch(error => { if (error.code === "P2021") return []; throw error; }),
+    user.role==="ceo"?prisma.organicTrial.findMany({
+      orderBy:{shareAt:"desc"},take:100,select:{id:true,title:true,status:true,pieceId:true,shareAt:true,payload:true}
+    }).catch(error=>{ if(error.code==="P2021")return [];throw error }):[],
   ]);
+  const byPiece=new Map(organic.map(o=>[o.pieceId,o]));
   const perDay = new Map<string,number>();
   for (const t of trials) if(t.planned) perDay.set(t.planned,(perDay.get(t.planned)??0)+1);
 
   return (
     <main>
       <ContentNav active="calendar" role={user.role} />
+      {user.role==="ceo" && <OrganicPanel key={(searchParams.organic||searchParams.testPiece||"index")}
+        id={searchParams.organic} pieceId={searchParams.testPiece}
+        list={organic.map(({id,title,status,shareAt,payload})=>{
+          const data:Experiment=JSON.parse(payload);
+          const win=verdict(data).version;
+          return {id,title,status,shareAt:shareAt.toISOString(),goal:data.goal,keyword:data.keyword,
+            versions:data.cuts.map(c=>({name:c.name,style:c.style})),winner:win,shared:data.shared}
+        })} />}
       <CalendarView
         view={view}
         month={month}
@@ -83,6 +97,9 @@ export default async function CalendarPage({
             goals: p.goals,
             status: p.status,
             hook: p.hook,
+            testUrl: user.role==="ceo" && ["reel","value_reel"].includes(p.format) &&
+              (p.status!=="published"||byPiece.has(p.id)) ?
+              (byPiece.has(p.id) ? "organic="+byPiece.get(p.id)!.id : "testPiece="+p.id) : undefined,
           })),
         }))}
         events={[...events.map((e) => ({

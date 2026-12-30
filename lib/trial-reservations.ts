@@ -1,3 +1,4 @@
+import {organicReservations} from "./organic-trials";
 import { metaConfig, type MetaPost } from "@/lib/meta";
 import { prisma } from "@/lib/prisma";
 import { igKey } from "./trial-reels";
@@ -79,5 +80,8 @@ export async function loadTrialReservations() {
     where: { OR: [{ mediaId: { not: null } }, { mediaKey: { not: null } }, { published: { not: null } }] },
     select: { mediaId: true, mediaKey: true, published: true },
   });
-  return trialReservations(rows);
+  const organic = await prisma.organicTrial.findMany({
+    where: { approvedAt: { not: null } }, select: {payload: true}
+  }).catch(error => { if (error.code === "P2021") return []; throw error; });
+  return trialReservations([...rows, ...organic.flatMap(row => organicReservations(JSON.parse(row.payload)))]);
 }

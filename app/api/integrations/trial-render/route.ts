@@ -1,3 +1,4 @@
+import {uploadTicket} from "@/lib/organic-storage";
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { head } from "@vercel/blob";
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 const ref = { at: z.number().int(), id: z.string().min(1).max(80), lease: z.string().uuid() };
 const command = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("organicUpload"), at: z.number().int(), ext: z.enum(["mp4","jpg"]) }).strict(),
   z.object({ op: z.literal("sample"), at: z.number().int(), key: sampleKey }).strict(),
   z.object({ op: z.literal("claim"), at: z.number().int(), series: z.literal(1).optional() }),
   z.object({ ...ref, op: z.literal("fail"), error: z.enum(["render", "upload"]) }),
@@ -114,6 +116,10 @@ export async function POST(req: Request) {
   const parsed = command.safeParse(JSON.parse(raw));
   if (!parsed.success) return reply({}, 400);
   const c = parsed.data;
+  // El Mac puede subir montajes privados. No puede autorizar ni programar la publicación.
+  if(c.op==="organicUpload"){
+    try{return reply(await uploadTicket(c.ext));}catch{return reply({},503);}
+  }
   try {
     const fresh = await prisma.trialPilot.updateMany({
       where: { id: "main", OR: [{ heartbeat: null }, { heartbeat: { lt: new Date(c.at) } }] },
