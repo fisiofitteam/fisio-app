@@ -45,9 +45,14 @@ test("CEO, selección, filtros, avisos y reserva única en las dos redes", async
         Object.assign(row, data, { revision: data.revision?.increment ? row.revision + 1 : row.revision });
       return { count: a.length };
     },
-    deleteMany: async () => ({ count: 0 }),
+    deleteMany: async ({ where }: Row) => {
+      const old = rows.length;
+      for (let i = old - 1; i >= 0; i--) if (match(rows[i], where)) rows.splice(i, 1);
+      return { count: old - rows.length };
+    },
   });
   const db = {
+    $transaction: async (fn: Function) => fn(db),
     professional: { findFirst: async ({ where }: Row) => where.id === "ceo" },
     socialSetter: table(setters),
     socialReply: table(history),
@@ -93,7 +98,15 @@ test("CEO, selección, filtros, avisos y reserva única en las dos redes", async
     encrypt: (v: string) => "mock:" + v,
     decrypt: (v: string) => (v.startsWith("mock:") ? v.slice(5) : "token"),
   });
-  mock("setter-oauth", { youtubeAccess: async () => "access" });
+  let revoked = false;
+  mock("setter-oauth", {
+    youtubeAccess: async () => "access",
+    YouTubeRevoked: class extends Error {},
+    youtubeRevoke: async (s: string) => {
+      assert.equal(s, "topsecret");
+      revoked = true;
+    },
+  });
   mock("buffer-comments", {
     registrationAvailable: async () => open,
     comments: async (_: string, c: Row, body: Row, check: () => Promise<boolean>) => {
@@ -187,6 +200,8 @@ test("CEO, selección, filtros, avisos y reserva única en las dos redes", async
   assert.equal(sent.length, 4);
   assert.equal(alerts.length, 6);
   await handleSetter("ceo", { op: "disconnectYoutube", revision: 3 });
+  assert.equal(revoked, true);
+  assert.ok(history.length > 0 && history.every((r) => r.network === "tiktok"));
   assert.equal(setters[1].enabled, false);
   assert.equal(setters[1].refreshSecret, null);
   assert.equal((await tick()).checked, 0);

@@ -204,6 +204,35 @@ const tokens = z.object({
   refresh_token: tokenText.optional(),
   scope: z.string().optional(),
 });
+// Google revoca los permisos de todo el proyecto del usuario. Solo usar con
+// el refresh_token de YouTube del proyecto dedicado, nunca con el de Agenda.
+// https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke
+export async function youtubeRevoke(refreshSecret: string): Promise<void> {
+  try {
+    if (process.env.VERCEL_ENV !== "production") throw new Refused("unavailable");
+    const token = tokenText.parse(decrypt(refreshSecret));
+    const r = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (r.status === 200 || (r.status === 400 && (await r.json())?.error === "invalid_token")) return;
+  } catch {
+    // Ni los errores de red ni las respuestas de Google deben exponer el token.
+  }
+  throw new Error("Google no confirmó la revocación del acceso a YouTube. Vuelve a intentarlo.");
+}
+
+export class YouTubeRevoked extends Error {
+  constructor() {
+    super("El acceso a YouTube ha caducado o se ha revocado. Vuelve a conectar el canal.");
+    this.name = "YouTubeRevoked";
+  }
+}
+
 async function exchange({ client_id, client_secret }: Credentials, grant: Record<string, string>) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -212,8 +241,15 @@ async function exchange({ client_id, client_secret }: Credentials, grant: Record
     redirect: "error",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok)
+  if (!response.ok) {
+    if (
+      grant.grant_type === "refresh_token" &&
+      response.status === 400 &&
+      (await response.json().catch(() => null))?.error === "invalid_grant"
+    )
+      throw new YouTubeRevoked();
     throw new Refused(response.status >= 500 || response.status === 429 ? "unavailable" : "token");
+  }
   const data = tokens.safeParse(await response.json());
   if (!data.success) throw new Refused("token");
   // El endpoint de refresco puede omitir el scope si no ha cambiado.
@@ -231,6 +267,7 @@ export async function youtubeAccess(refreshSecret: string, encryptedClient?: str
     const refresh_token = tokenText.parse(decrypt(refreshSecret));
     return (await exchange(client, { grant_type: "refresh_token", refresh_token })).access_token;
   } catch (e) {
+    if (e instanceof YouTubeRevoked) throw e;
     if (e instanceof Refused && e.reason === "client")
       throw new Error("Configura el cliente de Google para YouTube.");
     if (e instanceof Refused && e.reason === "scope")

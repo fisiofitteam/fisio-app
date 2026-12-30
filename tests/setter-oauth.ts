@@ -82,10 +82,25 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     calls++;
     assert.equal(init.redirect, "error");
     assert.equal(init.cache, "no-store");
+    if (raw === "https://oauth2.googleapis.com/revoke") {
+      assert.equal(init.method, "POST");
+      assert.equal(new Headers(init.headers).get("Content-Type"), "application/x-www-form-urlencoded");
+      assert.deepEqual([...new URLSearchParams(String(init.body))], [["token", "revocar+%&="]]);
+      if (failure === "request") throw new Error("revocar+%&=");
+      if (failure === "revoked") return Response.json({ error: "invalid_token" }, { status: 400 });
+      if (failure === "bad") return Response.json({ error: "revocar+%&=" }, { status: 400 });
+      if (failure === "unavailable") return Response.json({ error: "invalid_token" }, { status: 503 });
+      return new Response("", { status: 200 });
+    }
     if (raw === "https://oauth2.googleapis.com/token") {
       const p = init.body as URLSearchParams;
       assert.equal(p.get("client_id"), credentials.client_id);
       assert.equal(p.get("client_secret"), credentials.client_secret);
+      if (failure === "invalid_grant" || failure === "transient")
+        return Response.json(
+          { error: "invalid_grant", error_description: "refresh-fake" },
+          { status: failure === "transient" ? 503 : 400 },
+        );
       if (p.get("grant_type") === "refresh_token") {
         assert.equal(p.get("refresh_token"), "refresh-fake");
         if (failure === "expired") return Response.json({ error: "refresh-fake" }, { status: 400 });
@@ -131,7 +146,7 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
   });
   const { GET } =
     require("../app/api/google/youtube/route") as typeof import("../app/api/google/youtube/route");
-  const { youtubeCallback, youtubeAccess } =
+  const { youtubeCallback, youtubeAccess, youtubeRevoke, YouTubeRevoked } =
     require("../lib/setter-oauth") as typeof import("../lib/setter-oauth");
   const start = () => GET(new NextRequest(base + "/api/google/youtube"));
   function expectCode(r: NextResponse, code: string) {
@@ -254,6 +269,41 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     );
     failure = "";
     expectCode(await youtubeCallback(back(), user), "state");
+  });
+  await t.test("Solo invalid_grant confirmado en la renovación indica pérdida de acceso", async () => {
+    failure = "invalid_grant";
+    await assert.rejects(
+      youtubeAccess(saved.refreshSecret, saved.clientSecret),
+      (e: unknown) => e instanceof YouTubeRevoked && !e.message.includes("refresh-fake"),
+    );
+    expectCode(await youtubeCallback((await begin())(), user), "token");
+    for (const mode of ["expired", "transient"]) {
+      failure = mode;
+      await assert.rejects(
+        youtubeAccess(saved.refreshSecret, saved.clientSecret),
+        (e: unknown) =>
+          e instanceof Error && !(e instanceof YouTubeRevoked) && !e.message.includes("refresh-fake"),
+      );
+    }
+    failure = "";
+  });
+  await t.test("Revocación directa e idempotente, sin token en la URL o en los errores", async () => {
+    const cipher = encrypt("revocar+%&=");
+    const count = calls;
+    await youtubeRevoke(cipher);
+    failure = "revoked";
+    await youtubeRevoke(cipher);
+    const safe = /^Error: Google no confirmó la revocación del acceso a YouTube\. Vuelve a intentarlo\.$/;
+    for (const mode of ["bad", "request", "unavailable"]) {
+      failure = mode;
+      await assert.rejects(youtubeRevoke(cipher), safe);
+    }
+    failure = "";
+    await assert.rejects(youtubeRevoke("malformed"), safe);
+    process.env.VERCEL_ENV = "preview";
+    await assert.rejects(youtubeRevoke(cipher), safe);
+    process.env.VERCEL_ENV = "production";
+    assert.equal(calls - count, 5);
   });
   await t.test("La reconexión no pisa una edición concurrente", async () => {
     saved.enabled = true;

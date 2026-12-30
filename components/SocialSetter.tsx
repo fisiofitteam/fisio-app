@@ -259,7 +259,7 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
       !window.confirm(
         "¿Desvincular el acceso directo a YouTube de " +
           a.name +
-          " y detener sus respuestas automáticas? La programación de vídeos en Buffer seguirá igual.",
+          "? Se revocará el permiso en Google y se borrará el historial de respuestas de YouTube de la app. Tus vídeos, respuestas publicadas y programación de Buffer seguirán igual.",
       )
     )
       return;
@@ -373,6 +373,57 @@ export function SocialSetter({ request, tiktok, youtube, pending, openSettings }
                       >
                         {a.enabled ? "Pausar" : "Activar"} en {labels[a.network]}
                       </button>
+                    )}
+                    {direct && (
+                      <details className="basis-full text-xs text-neutral-600">
+                        <summary className="cursor-pointer font-semibold">
+                          Datos y permisos de YouTube
+                        </summary>
+                        <p className="mt-2 leading-relaxed">
+                          Usamos las APIs de YouTube para comprobar tu canal, leer los comentarios y publicar
+                          respuestas si las activas. Google incluye en el mismo permiso modificar o borrar
+                          vídeos. FisioFit no realiza esas acciones. Para verificar el canal, comparamos su
+                          identificador con el de Buffer. Guardamos el acceso cifrado y hasta 30 días de
+                          historial con la respuesta, la categoría y el enlace público. Solo la dirección
+                          puede consultarlo. Se aplican las{" "}
+                          <a
+                            className="underline"
+                            href="https://www.youtube.com/t/terms"
+                            rel="noopener noreferrer"
+                            target="_blank"
+                          >
+                            condiciones de YouTube
+                          </a>{" "}
+                          y las políticas de privacidad de{" "}
+                          <a
+                            className="underline"
+                            href="https://policies.google.com/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Google
+                          </a>{" "}
+                          y{" "}
+                          <a
+                            className="underline"
+                            href="/privacidad"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            FisioFit
+                          </a>
+                          . Puedes retirar el permiso aquí o en tu{" "}
+                          <a
+                            className="underline"
+                            href="https://security.google.com/settings/security/permissions"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            cuenta de Google
+                          </a>
+                          . Si tienes dudas, escribe a fisiofitteam@fisiofitteam.com.
+                        </p>
+                      </details>
                     )}
                     {direct &&
                       state.projectNumber &&
