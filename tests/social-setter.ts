@@ -89,7 +89,10 @@ test("CEO, selección, filtros, avisos y reserva única en las dos redes", async
   ];
   let open = true;
   mock("prisma", { prisma: db });
-  mock("encryption", { decrypt: () => "token" });
+  mock("encryption", {
+    encrypt: (v: string) => "mock:" + v,
+    decrypt: (v: string) => (v.startsWith("mock:") ? v.slice(5) : "token"),
+  });
   mock("setter-oauth", { youtubeAccess: async () => "access" });
   mock("buffer-comments", {
     registrationAvailable: async () => open,
@@ -129,7 +132,33 @@ test("CEO, selección, filtros, avisos y reserva única en las dos redes", async
   const result = await enable("tiktok", 0);
   assert.equal(result.accounts[0].enabled, true);
   await assert.rejects(enable("tiktok", 0));
-  setters.push({
+  process.env.GOOGLE_REDIRECT_URI = "https://app.example.org/api/google/callback";
+  process.env.GOOGLE_CLIENT_ID = "123456789-test.apps.googleusercontent.com";
+  const upload = {
+    op: "youtubeClient",
+    revision: 0,
+    channel: "youtube",
+    web: {
+      client_id: "987654321-testing11.apps.googleusercontent.com",
+      client_secret: "fake-secret-123456",
+      redirect_uris: [process.env.GOOGLE_REDIRECT_URI],
+    },
+  };
+  await assert.rejects(
+    handleSetter("ceo", { ...upload, web: { ...upload.web, redirect_uris: ["https://invalid.example"] } }),
+  );
+  await assert.rejects(
+    handleSetter("ceo", {
+      ...upload,
+      web: { ...upload.web, client_id: "123456789-testing11.apps.googleusercontent.com" },
+    }),
+  );
+  const config = await handleSetter("ceo", upload);
+  assert.equal(config.projectNumber, "987654321");
+  assert.equal(config.accounts[1].connected, false);
+  assert.ok(!JSON.stringify(config).includes("fake-secret"));
+  await assert.rejects(handleSetter("ceo", upload));
+  Object.assign(setters[1], {
     owner: "ceo",
     channel: "youtube",
     network: "youtube",

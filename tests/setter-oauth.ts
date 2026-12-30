@@ -13,8 +13,8 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
   process.env = {
     ...original,
     VERCEL_ENV: "production",
-    GOOGLE_CLIENT_ID: "test-client",
-    GOOGLE_CLIENT_SECRET: "test-secret",
+    GOOGLE_CLIENT_ID: "calendar-only",
+    GOOGLE_CLIENT_SECRET: "calendar-secret",
     GOOGLE_REDIRECT_URI: callback,
     ENCRYPTION_KEY: randomBytes(32).toString("hex"),
   };
@@ -32,8 +32,21 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     channels: JSON.stringify({ channels: [item], selected: { youtube: item.id, tiktok: "tk" } }),
   };
   const youtubeId = "UC" + "a".repeat(22);
+  const credentials = {
+    client_id: "111111-testchannel.apps.googleusercontent.com",
+    client_secret: "fixture-youtube",
+  };
+  const config = {
+    owner,
+    network,
+    channel: item.id,
+    revision: 1,
+    clientSecret: encrypt(JSON.stringify(credentials)),
+    refreshSecret: null,
+    enabled: false,
+  };
   let real = user,
-    saved: any = null,
+    saved: any = { ...config },
     lose = false;
   const db = {
     bufferConnection: { findUnique: async ({ where }: any) => (where.owner === owner ? row : null) },
@@ -41,10 +54,6 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
       findUnique: async ({ where }: any) => {
         assert.deepEqual(where.owner_network, { owner, network });
         return saved;
-      },
-      create: async ({ data }: any) => {
-        assert.equal(saved, null);
-        saved = { ...data, revision: 1 };
       },
       updateMany: async ({ data, where }: any) => {
         assert.deepEqual(where, { owner, network, revision: saved.revision });
@@ -75,7 +84,8 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     assert.equal(init.cache, "no-store");
     if (raw === "https://oauth2.googleapis.com/token") {
       const p = init.body as URLSearchParams;
-      assert.equal(p.get("client_secret"), "test-secret");
+      assert.equal(p.get("client_id"), credentials.client_id);
+      assert.equal(p.get("client_secret"), credentials.client_secret);
       if (p.get("grant_type") === "refresh_token") {
         assert.equal(p.get("refresh_token"), "refresh-fake");
         if (failure === "expired") return Response.json({ error: "refresh-fake" }, { status: 400 });
@@ -105,6 +115,7 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     assert.deepEqual(gql.variables, { org: item.org });
     assert.match(gql.query, /serviceId/);
     if (failure === "changed") row.revision++;
+    if (failure === "rotated") saved.revision++;
     return Response.json({
       data: {
         channels: [
@@ -136,6 +147,9 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     assert.equal(auth.origin, "https://accounts.google.com");
     const p = auth.searchParams;
     assert.equal(p.get("scope"), scope);
+    assert.equal(p.get("client_id"), credentials.client_id);
+    assert.equal(p.get("redirect_uri"), callback);
+    assert.ok(!auth.href.includes(credentials.client_secret));
     assert.equal(p.get("include_granted_scopes"), "false");
     assert.equal(p.get("access_type"), "offline");
     assert.equal(p.get("code_challenge_method"), "S256");
@@ -146,11 +160,47 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     const state = p.get("state")!;
     assert.match(state, /^youtube\./);
     assert.ok(!c.value.includes(state));
+    const contents = decrypt(c.value);
+    assert.equal(JSON.parse(contents).clientId, credentials.client_id);
+    assert.ok(!contents.includes(credentials.client_secret));
+    assert.ok(!contents.includes(config.clientSecret));
     return (customState = state, customCookie = c.value) =>
       new NextRequest(callback + "?code=test-code&state=" + customState, {
         headers: { cookie: c.name + "=" + encodeURIComponent(customCookie) },
       });
   }
+  await t.test("Sin configuración propia nunca se usan las credenciales de Calendar", async () => {
+    saved = null;
+    expectCode(await start(), "client");
+    const refresh = encrypt("refresh-fake");
+    await assert.rejects(youtubeAccess(refresh), /Configura el cliente/);
+    for (const bad of [
+      null,
+      "inválido",
+      encrypt("not-json"),
+      encrypt(JSON.stringify({ ...credentials, client_secret: "" })),
+    ]) {
+      saved = { ...config, clientSecret: bad };
+      expectCode(await start(), "client");
+      await assert.rejects(youtubeAccess(refresh, bad), /Configura el cliente/);
+    }
+    assert.equal(calls, 0);
+    saved = { ...config };
+  });
+  await t.test("El retorno identifica el mismo cliente, secreto y revisión antes del canje", async () => {
+    const back = await begin();
+    for (const change of [
+      { client_id: "111111-another.apps.googleusercontent.com" },
+      { client_secret: "rotated" },
+    ]) {
+      saved.clientSecret = encrypt(JSON.stringify({ ...credentials, ...change }));
+      expectCode(await youtubeCallback(back(), user), "state");
+    }
+    saved = { ...config, revision: 2 };
+    expectCode(await youtubeCallback(back(), user), "state");
+    saved = { ...config };
+    assert.equal(calls, 0);
+  });
   await t.test("Solo CEO real en producción y estado ligado a la sesión", async () => {
     process.env.VERCEL_ENV = "preview";
     expectCode(await start(), "unavailable");
@@ -177,11 +227,13 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     assert.equal(calls, 0);
   });
   await t.test("Falla sin guardar ante permisos, canal equivocado o cambios en Buffer", async () => {
-    for (const mode of ["disabled", "wrong", "token", "scope", "changed"]) {
+    for (const mode of ["disabled", "wrong", "token", "scope", "changed", "rotated"]) {
       failure = mode;
       const back = await begin();
-      expectCode(await youtubeCallback(back(), user), mode === "changed" ? "state" : mode);
-      assert.equal(saved, null);
+      expectCode(await youtubeCallback(back(), user), ["changed", "rotated"].includes(mode) ? "state" : mode);
+      assert.equal(saved.refreshSecret, null);
+      assert.equal(saved.clientSecret, config.clientSecret);
+      saved = { ...config };
     }
     failure = "";
   });
@@ -191,12 +243,13 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     assert.equal(saved.channel, item.id);
     assert.equal(saved.youtubeId, youtubeId);
     assert.equal(saved.network, network);
+    assert.equal(saved.clientSecret, config.clientSecret);
     assert.equal(saved.enabled, false);
     assert.equal(decrypt(saved.refreshSecret), "refresh-fake");
-    assert.equal(await youtubeAccess(saved.refreshSecret), "new-access");
+    assert.equal(await youtubeAccess(saved.refreshSecret, saved.clientSecret), "new-access");
     failure = "expired";
     await assert.rejects(
-      youtubeAccess(saved.refreshSecret),
+      youtubeAccess(saved.refreshSecret, saved.clientSecret),
       /^Error: Vuelve a conectar YouTube para renovar el acceso\.$/,
     );
     failure = "";
@@ -210,6 +263,6 @@ test("Conexión de YouTube aislada de las agendas", async (t) => {
     lose = false;
     expectCode(await youtubeCallback((await begin())(), user), "bound");
     assert.equal(saved.enabled, false);
-    assert.equal(saved.revision, 2);
+    assert.equal(saved.revision, 3);
   });
 });

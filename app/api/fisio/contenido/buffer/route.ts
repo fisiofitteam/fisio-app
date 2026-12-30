@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (text.length > 48000) return json({ error: "Petición demasiado grande." }, 413);
   try {
     const body = JSON.parse(text);
-    if (["setter", "toggleSetter", "disconnectYoutube"].includes(body?.op)) {
+    if (["setter", "toggleSetter", "disconnectYoutube", "youtubeClient"].includes(body?.op)) {
       const real = await getRealProfessional();
       if (real?.role !== "ceo" || real.id !== actor.id)
         return json({ error: "Usa tu propia sesión de dirección." }, 403);

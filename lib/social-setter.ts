@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { SocialSetter, SocialReply } from "@prisma/client";
 import { prisma as db } from "./prisma";
-import { decrypt } from "./encryption";
+import { encrypt, decrypt } from "./encryption";
 import { BufferError, type Channel, type Network } from "./buffer-transport";
 import { comments, registrationAvailable } from "./buffer-comments";
 import { classify, compose } from "./setter-claude";
@@ -13,6 +13,12 @@ const minute = 60000,
   day = 1440 * minute;
 const networks = ["tiktok", "youtube"] as const;
 const rev = z.number().int().nonnegative();
+const oauthId = z.string().regex(/^\d{6,22}-[\w-]{8,160}\.apps\.googleusercontent\.com$/);
+const clientInput = z.object({
+  client_id: oauthId,
+  client_secret: z.string().regex(/^[A-Za-z0-9_-]{16,256}$/),
+  redirect_uris: z.array(z.string().max(512)).max(8),
+});
 const command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("setter") }).strict(),
   z
@@ -22,6 +28,14 @@ const command = z.discriminatedUnion("op", [
       channel: z.string().max(128),
       enabled: z.boolean(),
       revision: rev,
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("youtubeClient"),
+      channel: z.string().min(1).max(128),
+      revision: rev,
+      web: clientInput,
     })
     .strict(),
   z.object({ op: z.literal("disconnectYoutube"), revision: rev }).strict(),
@@ -45,7 +59,10 @@ async function connection(owner: string) {
   };
 }
 function linked(n: Network, c: Channel | undefined, s: SocialSetter | undefined | null) {
-  return !!(c && (n === "tiktok" || (s?.channel === c.id && s.youtubeId && s.refreshSecret)));
+  return !!(
+    c &&
+    (n === "tiktok" || (s?.channel === c.id && s.clientSecret && s.youtubeId && s.refreshSecret))
+  );
 }
 const keyOf = (owner: string, network: string) => ({ owner_network: { owner, network } });
 async function snapshot(owner: string) {
@@ -83,18 +100,47 @@ async function snapshot(owner: string) {
       issue: s?.issue || null,
     };
   });
-  return { accounts, history, projectNumber: process.env.GOOGLE_CLIENT_ID?.match(/^(\d+)-/)?.[1] || null };
+  const config = rows.find((x) => x.network === "youtube")?.clientSecret;
+  let projectNumber: string | null = null;
+  if (config)
+    try {
+      projectNumber = oauthId.parse(JSON.parse(decrypt(config)).client_id).split("-")[0];
+    } catch {}
+  return { accounts, history, projectNumber };
 }
 export async function handleSetter(owner: string, body: unknown) {
   const parsed = command.safeParse(body);
   if (!parsed.success || !(await active(owner))) throw conflict();
   const op = parsed.data;
   if (op.op === "setter") return snapshot(owner);
-  const network = op.op === "disconnectYoutube" ? "youtube" : op.network;
+  const network = op.op === "disconnectYoutube" || op.op === "youtubeClient" ? "youtube" : op.network;
   const s = await db.socialSetter.findUnique({ where: keyOf(owner, network) });
   if ((s?.revision || 0) !== op.revision) throw conflict();
   const where = { owner, network, revision: op.revision };
-  if (op.op === "disconnectYoutube") {
+  if (op.op === "youtubeClient") {
+    const c = (await connection(owner))?.get("youtube");
+    if (s?.enabled || s?.refreshSecret || !c || c.id !== op.channel) throw conflict();
+    const { client_id, client_secret, redirect_uris } = op.web;
+    if (
+      !process.env.GOOGLE_REDIRECT_URI ||
+      !redirect_uris.includes(process.env.GOOGLE_REDIRECT_URI) ||
+      client_id.split("-")[0] === process.env.GOOGLE_CLIENT_ID?.split("-")[0]
+    )
+      throw new BufferError(
+        "Elige el archivo del cliente web dedicado a YouTube. Comprueba la dirección de retorno.",
+      );
+    const data = {
+      clientSecret: encrypt(JSON.stringify({ client_id, client_secret })),
+      channel: c.id,
+      enabled: false,
+      issue: null,
+    };
+    if (!s) await db.socialSetter.create({ data: { owner, network, since: new Date(), ...data } });
+    else if (
+      !(await db.socialSetter.updateMany({ where, data: { ...data, revision: { increment: 1 } } })).count
+    )
+      throw conflict();
+  } else if (op.op === "disconnectYoutube") {
     if (
       !s ||
       !(
@@ -213,7 +259,8 @@ async function poll(s: SocialSetter, until: number) {
     c = conn?.get(n);
   if (!conn || !c || c.id !== s.channel || !linked(n, c, s) || !(await active(owner))) throw conflict();
   const since = new Date(Math.max(+s.since, Date.now() - day));
-  const token = n === "youtube" ? await youtubeAccess(s.refreshSecret!) : decrypt(conn.secret);
+  const token =
+    n === "youtube" ? await youtubeAccess(s.refreshSecret!, s.clientSecret) : decrypt(conn.secret);
   const list: Item[] =
     n === "youtube" ? await youtubeNew(token, s.youtubeId!, since) : await tiktokNew(token, c, since);
   const candidates = new Map<string, Item>();
