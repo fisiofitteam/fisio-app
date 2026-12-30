@@ -11,6 +11,7 @@ import {
   labels,
   verdict,
   timetable,
+  versionNames,
   styles,
   rate,
   stageNames,
@@ -47,7 +48,7 @@ const btn =
 const primary =
   "inline-flex items-center justify-center rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-neutral-700 disabled:opacity-50";
 const blank = (i: number): Cut => ({
-  name: "ABC"[i],
+  name: versionNames[i],
   style: "Otro",
   phase: "queued",
   due: "",
@@ -308,7 +309,7 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
         <>
           {!list.length && (
             <p className="pt-3 text-sm">
-              Pulsa “Probar versiones” en un reel del calendario para comparar dos o tres montajes.
+              Pulsa “Probar versiones” en un reel del calendario para comparar de dos a cinco montajes.
             </p>
           )}
           <div className="mt-2 grid max-h-60 gap-2 overflow-auto sm:grid-cols-2">
@@ -319,7 +320,9 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
                 className="min-w-0 rounded-lg border bg-neutral-50 px-3 py-2 text-left hover:border-amber-500"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                  <b>{niceDate(x.shareAt, true)}</b>
+                  <b>
+                    {niceDate(x.shareAt, true)} · {x.versions.length} versiones
+                  </b>
                   <span className="rounded bg-amber-100 px-2 py-1 text-amber-950">
                     {stageNames[x.status]} {x.shared || x.winner}
                   </span>
@@ -412,12 +415,18 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
             </div>
             {draft && (
               <p className="mb-3 text-xs leading-5 text-neutral-600">
-                Sube montajes distintos en MP4 vertical (H.264 SDR), hasta 150 MB. Cada prueba saldrá entre 31
-                y 33 horas antes de compartir. Deja el cierre y el texto iguales para comparar mejor los
-                ganchos.
+                Sube montajes distintos en MP4 vertical (H.264 SDR), hasta 150 MB. Las pruebas salen con una
+                hora de diferencia. Comparamos las primeras 24 h de cada versión. Mantén el mismo cierre y pie
+                de foto para comparar los ganchos.
+                {plan && (
+                  <span className="mt-1 block font-medium text-neutral-800">
+                    Aprueba antes del {niceDate(Date.parse(plan.due[0]) - 15 * 60000, true)} (Madrid). Te
+                    avisaremos para que compartas la versión que elijas en Instagram.
+                  </span>
+                )}
               </p>
             )}
-            <div className={"grid gap-3 " + (data.cuts.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
               {data.cuts.map((c, i) => {
                 const start = draft ? plan?.due[i] : c.due;
                 const score = rate(c, data.goal);
@@ -520,14 +529,32 @@ export function OrganicPanel({ list, id, pieceId }: { list: Summary[]; id?: stri
               })}
             </div>
             {draft && (
-              <button
-                className="mt-3 text-sm font-semibold underline"
-                onClick={() =>
-                  change({ cuts: data.cuts.length === 2 ? [...data.cuts, blank(2)] : data.cuts.slice(0, 2) })
-                }
-              >
-                {data.cuts.length === 2 ? "+ Añadir versión C" : "Quitar versión C"}
-              </button>
+              <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold underline">
+                {data.cuts.length < versionNames.length && (
+                  <button
+                    type="button"
+                    onClick={() => change({ cuts: [...data.cuts, blank(data.cuts.length)] })}
+                  >
+                    + Añadir versión {versionNames[data.cuts.length]}
+                  </button>
+                )}
+                {data.cuts.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const last = data.cuts[data.cuts.length - 1];
+                      if (
+                        (last.video || last.cover) &&
+                        !confirm("¿Quitar la versión " + last.name + " del borrador?")
+                      )
+                        return;
+                      change({ cuts: data.cuts.slice(0, -1) });
+                    }}
+                  >
+                    Quitar versión {data.cuts[data.cuts.length - 1].name}
+                  </button>
+                )}
+              </div>
             )}
             <label className="mt-4 block text-sm">
               Texto común del reel

@@ -654,7 +654,7 @@ function MonthGrid({
                               onClick={e=>{e.preventDefault();e.stopPropagation();preview.close();
                                 router.push("?month="+month+"&year="+year+"&"+dp.piece.testUrl)}}
                               className="self-start rounded bg-white/80 px-1.5 py-1 text-[10px] font-semibold text-neutral-800 hover:underline">
-                              {dp.piece.testUrl.startsWith("organic=")?"Ver prueba A/B":"Probar versiones"}
+                              {dp.piece.testUrl.startsWith("organic=")?"Ver versiones":"Probar versiones"}
                             </button>}
                             {goals.length > 0 && (
                               <div className="flex flex-wrap gap-0.5 mt-0.5">

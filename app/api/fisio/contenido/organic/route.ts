@@ -8,6 +8,7 @@ import {
   cleanTrial,
   retainPreviews,
   timetable,
+  versionNames,
   styles,
   type Experiment,
 } from "@/lib/organic-trials";
@@ -43,11 +44,11 @@ const operations = z.discriminatedUnion("op", [
         }),
       )
       .min(2)
-      .max(3),
+      .max(versionNames.length),
   }),
   z.object({ op: z.literal("approve"), ...ref, account: z.literal("fisiofitcross") }),
   z.object({ op: z.literal("cancel"), ...ref }),
-  z.object({ op: z.literal("shared"), ...ref, name: z.enum(["A", "B", "C"]) }),
+  z.object({ op: z.literal("shared"), ...ref, name: z.enum(versionNames) }),
 ]);
 export async function GET(req: Request) {
   if ((await getActiveProfessional())?.role !== "ceo") return fail("Solo dirección.", 403);
@@ -118,7 +119,7 @@ export async function POST(req: Request) {
         goal: op.goal,
         caption: op.caption,
         ai: op.ai,
-        cuts: op.cuts.map((c, i) => ({ ...c, phase: "queued", due: schedule.due[i], name: "ABC"[i] })),
+        cuts: op.cuts.map((c, i) => ({ ...c, phase: "queued", due: schedule.due[i], name: versionNames[i] })),
       };
       const fields = {
         pieceId: piece.id,

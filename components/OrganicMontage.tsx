@@ -1,5 +1,6 @@
 "use client";
 
+import { versionNames } from "@/lib/organic-trials";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -107,7 +108,7 @@ export function OrganicMontage({ onReady, disabled }: Props) {
           />
         </label>
         <label className="min-w-0 text-xs font-medium">
-          Ganchos (elige dos o tres)
+          Ganchos (elige de dos a cinco)
           <input
             type="file"
             accept=".mp4,.mov,video/mp4,video/quicktime"
@@ -120,12 +121,12 @@ export function OrganicMontage({ onReady, disabled }: Props) {
           />
         </label>
       </fieldset>
-      {hooks.length > 3 || hooks.length === 1 ? (
-        <p className="mb-2 text-xs text-amber-900">Selecciona dos o tres archivos a la vez.</p>
+      {hooks.length > versionNames.length || hooks.length === 1 ? (
+        <p className="mb-2 text-xs text-amber-900">Selecciona de dos a cinco archivos a la vez.</p>
       ) : (
         hooks.map((f, i) => (
           <p key={i} className="mb-1 truncate text-xs text-neutral-600">
-            {"ABC"[i]} · {f.name}
+            {versionNames[i]} · {f.name}
           </p>
         ))
       )}
@@ -142,9 +143,9 @@ export function OrganicMontage({ onReady, disabled }: Props) {
       </div>
       {results.length ? (
         <>
-          <div className={"my-3 grid gap-2 " + (results.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          <div className="my-3 grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-2">
             {results.map((file, i) => (
-              <Preview key={file.name} file={file} letter={"ABC"[i]} />
+              <Preview key={file.name} file={file} letter={versionNames[i]} />
             ))}
           </div>
           <p className="mb-2 text-xs text-neutral-600">
@@ -174,7 +175,7 @@ export function OrganicMontage({ onReady, disabled }: Props) {
             type="button"
             onClick={render}
             className={button}
-            disabled={locked || !body || hooks.length < 2 || hooks.length > 3}
+            disabled={locked || !body || hooks.length < 2 || hooks.length > versionNames.length}
           >
             Montar y revisar
           </button>

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { OrganicTrial } from "@prisma/client";
-import { hour, timetable, type Experiment } from "../lib/organic-trials";
+import { hour, timetable, versionNames, type Experiment } from "../lib/organic-trials";
 
 test("Desde la aprobación hasta el aviso de compartir, sin publicar en el feed ni reenviar a ciegas", async (t) => {
   const account = "17840000000000001",
@@ -101,7 +101,7 @@ test("Desde la aprobación hasta el aviso de compartir, sin publicar en el feed 
         const container = body.creation_id;
         sent.push(container);
         committed.push(state().cuts.find((c) => c.container === container)?.phase ?? "missing");
-        if (container === containers[2]) throw Error("Respuesta perdida · test-token");
+        if (row.id === "lost" && container === containers[2]) throw Error("Respuesta perdida · test-token");
         return json({ id: ids[containers.indexOf(container)] });
       }
     } else {
@@ -126,7 +126,7 @@ test("Desde la aprobación hasta el aviso de compartir, sin publicar en el feed 
           sampled.push(Date.now());
           return json({
             data: [
-              { name: "shares", values: [{ value: index ? 5 : 6 }] },
+              { name: "shares", values: [{ value: index === 4 ? 12 : index ? 5 : 6 }] },
               { name: "reach", values: [{ value: index ? 500 : 2000 }] },
             ],
           });
@@ -142,14 +142,14 @@ test("Desde la aprobación hasta el aviso de compartir, sin publicar en el feed 
 
   const { shareAt, due } = timetable("2027-01-04", "20:00", 2)!;
   const [a, b] = due.map((s) => Date.parse(s));
-  const setup = (id: string): OrganicTrial => {
+  const setup = (id: string, times = due): OrganicTrial => {
     const data: Experiment = {
       caption: "Prueba",
       keyword: "",
       goal: "shares",
       ai: false,
-      cuts: due.map((time, i) => ({
-        name: i ? "B" : "A",
+      cuts: times.map((time, i) => ({
+        name: versionNames[i],
         style: "Otro",
         video: "clip" + i,
         cover: "",
@@ -241,5 +241,34 @@ test("Desde la aprobación hasta el aviso de compartir, sin publicar en el feed 
       /^https:\/\/app\.fisiofitteam\.com\/api\/integrations\/organic-media\?id=\w+&gate=[0-9a-f-]{36}$/,
     );
   }
+  // Los cinco envíos y las cinco lecturas se simulan sin contactar con Meta.
+  dayOfWeek = 1;
+  sent.length = created.length = sampled.length = notices.length = 0;
+  containers.splice(0, containers.length, ...versionNames.map((_, i) => "1750000000000000" + (i + 1)));
+  ids.push("18000000000000003", "18000000000000004", "18000000000000005");
+  const five = timetable("2027-01-04", "20:00", 5)!;
+  row = setup("five", five.due);
+  for (const date of five.due) {
+    await tick(Date.parse(date) - 10 * minute);
+    await tick(Date.parse(date));
+  }
+  assert.deepEqual(sent, containers);
+  assert.equal(created.length, 5);
+  assert.deepEqual(
+    state().cuts.map((c) => c.media),
+    ids,
+  );
+  for (const date of five.due) await tick(Date.parse(date) + 24 * hour);
+  assert.deepEqual(
+    sampled,
+    five.due.map((d) => Date.parse(d) + 24 * hour),
+  );
+  assert.equal(notices.length, 0);
+  await tick(+five.shareAt);
+  await tick(+five.shareAt + 5 * minute, 0);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].title, /Versión E/);
+  assert.equal(row.status, "review");
+  assert.equal(sent.length, 5);
   assert.deepEqual(unknown, []);
 });

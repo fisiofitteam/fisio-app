@@ -35,6 +35,7 @@ export const labels = {
   follows: "Seguidores",
   shares: "Compartidos",
 };
+export const versionNames = ["A", "B", "C", "D", "E"] as const;
 export const styles = [
   "Historia de atleta",
   "Dolor concreto",
@@ -42,11 +43,15 @@ export const styles = [
   "Demostración",
   "A cámara",
   "Humor",
+  "Deseo",
+  "Situación cotidiana",
+  "Pregunta directa",
   "Otro",
 ];
 export function timetable(day: string, time: string, count: number) {
   const stamp = Date.parse(fromMadrid(day + "T" + time));
-  if (!Number.isFinite(stamp) || !Number.isInteger(count) || count < 2 || count > 3) return null;
+  if (!Number.isFinite(stamp) || !Number.isInteger(count) || count < 2 || count > versionNames.length)
+    return null;
   // Cada versión recibe su propia ventana, también al cambiar la hora de verano.
   return {
     shareAt: new Date(stamp),
