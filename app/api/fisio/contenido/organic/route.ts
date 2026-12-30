@@ -6,6 +6,7 @@ import {
   calendarDate,
   currentPiece,
   cleanTrial,
+  retainPreviews,
   timetable,
   styles,
   type Experiment,
@@ -129,6 +130,12 @@ export async function POST(req: Request) {
         const created = await prisma.organicTrial.create({ data: fields });
         return reply({ id: created.id });
       }
+      const previous = await prisma.organicTrial.findUnique({
+        where: { pieceId: piece.id },
+        select: { revision: true, payload: true, status: true },
+      });
+      if (!previous || previous.revision !== op.revision || previous.status !== "draft") return conflict();
+      fields.payload = JSON.stringify(retainPreviews(data, JSON.parse(previous.payload)));
       const result = await prisma.organicTrial.updateMany({
         where: { pieceId: piece.id, revision: op.revision, status: "draft" },
         data: { ...fields, revision: { increment: 1 } },

@@ -7,6 +7,7 @@ import {
   verdict,
   timetable,
   cleanTrial,
+  retainPreviews,
   currentPiece,
   hour,
 } from "../lib/organic-trials";
@@ -66,6 +67,24 @@ const data: Experiment = {
   goal: "leads",
   cuts: [cut(0, 4, 500), cut(1, 7, 2000)],
 };
+const originals = {
+  ...data,
+  cuts: data.cuts.map((c, i) => ({ ...c, video: "source" + i, preview: "copy" + i })),
+};
+const revised = retainPreviews(
+  {
+    ...data,
+    cuts: [
+      { ...originals.cuts[1], cover: "new.jpg", preview: "wrong.mp4" },
+      { ...originals.cuts[0], video: "changed.mp4" },
+    ],
+  },
+  originals,
+);
+assert.equal(revised.cuts[0].video, "source1");
+assert.equal(revised.cuts[0].preview, "copy1");
+assert.equal(revised.cuts[1].preview, undefined);
+assert.equal(cleanTrial(originals).cuts[0].preview, "copy0");
 assert.equal(rate(data.cuts[0], "leads"), 8);
 assert.equal(verdict(data).version, "A");
 assert.ok(!JSON.stringify(cleanTrial(data)).includes("hidden"));
