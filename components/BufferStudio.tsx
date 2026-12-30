@@ -67,6 +67,7 @@ function Accounts({
   const [note, setNote] = useState("");
   const [rekey, setRekey] = useState(false);
   const key = useRef<HTMLInputElement>(null);
+  const expiry = useRef<HTMLInputElement>(null);
   const active = useRef(false);
   const changed = networks.some((n) => chosen[n] !== c.selected[n]) || mode !== c.youtubeMode;
   useEffect(() => {
@@ -104,7 +105,12 @@ function Accounts({
         op === "refresh"
           ? { op }
           : op === "connect"
-            ? { op, key: key.current?.value.trim() || "", revision: c.revision }
+            ? {
+                op,
+                key: key.current?.value.trim() || "",
+                expiresOn: expiry.current?.value || undefined,
+                revision: c.revision,
+              }
             : op === "disconnect"
               ? { op, revision: c.revision }
               : { op, ...chosen, youtubeMode: mode, revision: c.revision },
@@ -174,7 +180,7 @@ function Accounts({
                 <a href={settings + "api"} target="_blank" rel="noopener noreferrer" className={settingsLink}>
                   clave personal de Buffer <ExternalLink size={13} />
                 </a>{" "}
-                y pégala aquí.
+                y usa el botón de copia de Buffer para pegarla aquí.
               </p>
               <p className="text-xs leading-relaxed text-neutral-600">
                 Activa la lectura de la cuenta y la lectura y escritura de publicaciones y archivos. Para
@@ -201,6 +207,13 @@ function Accounts({
                   placeholder="Pega la clave aquí"
                   className={input + " mt-1"}
                 />
+              </label>
+              <label className="block text-xs font-medium">
+                Caducidad que indica Buffer (opcional)
+                <input type="date" ref={expiry} min={localDay()} className={input + " mt-1"} />
+                <span className="block mt-1 font-normal text-neutral-600">
+                  Te avisamos en FisioFit tres días antes.
+                </span>
               </label>
               <p className="flex items-start gap-1.5 text-xs text-neutral-600">
                 <ShieldCheck size={15} className="shrink-0" />
@@ -486,26 +499,38 @@ export function BufferStudio({ pieceId }: { pieceId?: string }) {
             <b>{c.connected ? "Buffer" : "Conectar Buffer"}</b>
             {networks.map((n) => {
               const account = linked(c, n);
+              const needsPhone =
+                account &&
+                n === "youtube" &&
+                c.youtubeMode === "notification" &&
+                !account.hasActiveMemberDevice;
               return (
                 <span
                   key={n}
                   className={
                     "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs " +
-                    (account ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950")
+                    (account && !needsPhone ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950")
                   }
                 >
                   <span
                     className={
-                      "h-1.5 w-1.5 shrink-0 rounded-full " + (account ? "bg-emerald-600" : "bg-amber-500")
+                      "h-1.5 w-1.5 shrink-0 rounded-full " +
+                      (account && !needsPhone ? "bg-emerald-600" : "bg-amber-500")
                     }
                   />
                   <span className="truncate">
                     {names[n]} · {account?.name || (c.selected[n] ? "Revisar conexión" : "Sin vincular")}
+                    {needsPhone ? " · Falta activar avisos" : ""}
                   </span>
                 </span>
               );
             })}
           </span>
+          {c.connected && c.expiresOn && (
+            <span className="text-xs text-neutral-600">
+              Clave hasta el {c.expiresOn.split("-").reverse().join("/")}
+            </span>
+          )}
           <Settings2 className="hidden text-neutral-500 sm:block" size={17} />
           <ChevronDown size={16} className={showSettings ? "rotate-180" : ""} />
         </button>

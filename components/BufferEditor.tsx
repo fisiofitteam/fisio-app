@@ -17,6 +17,7 @@ export const networks = ["tiktok", "youtube"] as const;
 export type Network = (typeof networks)[number];
 type Mode = "automatic" | "notification";
 export type Connection = {
+  expiresOn?: string;
   connected: boolean;
   channels: {
     id: string;
@@ -695,11 +696,25 @@ export function BufferEditor({
             </p>
           ) : noDevice ? (
             <p className="text-sm text-amber-900">
-              Activa los avisos en la aplicación móvil de Buffer y{" "}
+              Activa los avisos en{" "}
+              <a
+                className="font-semibold underline"
+                href="https://apps.apple.com/es/app/buffer-plan-schedule-posts/id490474324"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Buffer para iPhone
+              </a>{" "}
+              y{" "}
               <button type="button" className="font-semibold underline" onClick={openSettings}>
                 actualiza los canales
               </button>{" "}
-              para programar Shorts.
+              para programar Shorts.{" "}
+              {chosen.includes("tiktok") && (
+                <button type="button" className="font-semibold underline" onClick={() => toggle("youtube")}>
+                  Preparar solo TikTok
+                </button>
+              )}
             </p>
           ) : (
             chosen.includes("youtube") &&

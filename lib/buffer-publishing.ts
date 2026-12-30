@@ -59,7 +59,15 @@ const ref = { pieceId: key, network, revision: savedRev };
 const ops = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list") }).strict(),
   z
-    .object({ op: z.literal("connect"), key: z.string().trim().min(8).max(4096).regex(/^\S+$/), revision })
+    .object({
+      op: z.literal("connect"),
+      expiresOn: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      key: z.string().trim().min(8).max(4096).regex(/^\S+$/),
+      revision,
+    })
     .strict(),
   z.object({ op: z.literal("disconnect"), revision: savedRev }).strict(),
   z.object({ op: z.literal("refresh") }).strict(),
@@ -107,11 +115,12 @@ const needsAttention = ["review", "notice", "failed"];
 const canSync = ["scheduled", "sending", "notice", "review"];
 const connected = (owner: string) => db.bufferConnection.findUnique({ where: { owner } });
 function connection(r: BufferConnection | null) {
-  const info: { channels: Channel[]; selected: Record<Network, string> } = r?.secret
+  const info: { expiresOn?: string; channels: Channel[]; selected: Record<Network, string> } = r?.secret
     ? JSON.parse(r.channels)
     : { channels: [], selected: { tiktok: "", youtube: "" } };
   return {
     connected: !!r?.secret,
+    expiresOn: info.expiresOn,
     channels: info.channels,
     selected: info.selected,
     youtubeMode: r?.youtubeMode === "automatic" ? ("automatic" as const) : ("notification" as const),
@@ -132,10 +141,11 @@ async function configure(
   const prior = connection(prev);
   if (op.op !== "refresh" && prior.revision !== op.revision) throw conflict();
   if (!prev?.secret && op.op !== "connect") throw noAccount();
-  let { channels, selected, youtubeMode } = prior;
+  let { channels, selected, youtubeMode, expiresOn } = prior;
   let secret = prev?.secret || "";
   if (op.op === "disconnect") {
     secret = "";
+    expiresOn = undefined;
     channels = [];
     selected = { tiktok: "", youtube: "" };
     youtubeMode = "notification";
@@ -148,6 +158,9 @@ async function configure(
     const token = op.op === "connect" ? op.key : decrypt(secret);
     channels = await listChannels(token);
     if (op.op === "connect") {
+      if (op.expiresOn && (!fromMadrid(op.expiresOn + "T12:00") || op.expiresOn < localDay()))
+        throw new BufferError("Revisa la fecha de caducidad de la clave.");
+      expiresOn = op.expiresOn;
       secret = encrypt(token);
       selected = { tiktok: "", youtube: "" };
       youtubeMode = "notification";
@@ -157,7 +170,7 @@ async function configure(
   }
   const data = {
     secret,
-    channels: JSON.stringify({ channels, selected }),
+    channels: JSON.stringify({ channels, selected, expiresOn }),
     youtubeMode,
     revision: prior.revision + 1,
   };
@@ -333,6 +346,16 @@ async function save(owner: string, op: Extract<Op, { op: "save" }>) {
     }
   });
 }
+// Un aviso pendiente puede seguir abierto semanas. Las consultas automáticas
+// se espacian y cesan a las 72 h. Sigue disponible la actualización manual.
+export function nextBufferCheck(date: Date, notice: boolean, now = Date.now()) {
+  const age = now - date.getTime();
+  const hour = 3600000;
+  if (age >= 72 * hour) return null;
+  const delay =
+    age >= 24 * hour ? 12 * hour : age >= 6 * hour ? 6 * hour : notice || age >= hour ? hour : 600000;
+  return new Date(Math.max(date.getTime() + 60000, now + delay));
+}
 export function remoteState(r: RemotePost, mode: Mode, date: Date) {
   const notice = (r.schedulingType || mode) === "notification";
   if (r.status === "error")
@@ -347,11 +370,17 @@ export function remoteState(r: RemotePost, mode: Mode, date: Date) {
     return {
       phase: "notice",
       detail: "Abre el aviso móvil de Buffer, termina la publicación y márcala como publicada.",
-      nextCheck: new Date(Date.now() + 3600000),
+      nextCheck: nextBufferCheck(date, true),
     };
   if (r.status === "scheduled" || r.status === "sending") {
-    const next = Math.max(date.getTime() + 60000, Date.now() + 600000);
-    return { phase: r.status, detail: null, nextCheck: new Date(next) };
+    const nextCheck = nextBufferCheck(date, false);
+    if (!nextCheck)
+      return {
+        phase: "review",
+        detail: "Buffer no ha confirmado la publicación en 72 horas. Revisa el canal.",
+        nextCheck: null,
+      };
+    return { phase: r.status, detail: null, nextCheck };
   }
   return { phase: "review", detail: "Comprueba el estado de la publicación en Buffer.", nextCheck: null };
 }
@@ -561,6 +590,45 @@ async function sync(row: BufferPublication, cancel = false) {
   await record(row, post, unpack(row).mode || "automatic");
 }
 // Solo consulta el estado de publicaciones aprobadas. Jamás crea ni reintenta envíos.
+export function renewalDay(expiresOn: string, now = new Date()) {
+  const today = localDay(now),
+    time = madridMinute(now.toISOString()).slice(-5);
+  const days = (Date.parse(expiresOn) - Date.parse(today)) / 86400000;
+  return days >= 0 && days <= 3 && time >= "09:00" && time < "21:00";
+}
+export async function bufferRenewals(now = new Date()) {
+  const time = madridMinute(now.toISOString()).slice(-5);
+  if (time < "09:00" || time >= "21:00") return;
+  const accounts = await db.bufferConnection.findMany({
+    where: { secret: { not: "" } },
+    select: { owner: true, channels: true },
+  });
+  for (const { owner, channels } of accounts) {
+    const expiresOn = JSON.parse(channels).expiresOn;
+    if (!expiresOn || !renewalDay(expiresOn, now)) continue;
+    const id = "buffer-exp-" + owner + "-" + expiresOn;
+    if (await db.teamNotification.findUnique({ where: { id }, select: { id: true } })) continue;
+    const date = expiresOn.split("-").reverse().join("/");
+    await db.teamNotification.createMany({
+      skipDuplicates: true,
+      data: [
+        {
+          id,
+          refKey: id,
+          type: "ceo_buffer",
+          targetProfessionalId: owner,
+          targetRole: null,
+          title: "Renueva la conexión de Buffer",
+          body:
+            "La clave de TikTok y Shorts caduca el " +
+            date +
+            ". Entra en Buffer, renueva la clave y guárdala en FisioFit antes de programar más vídeos.",
+          actionUrl: "/fisio/contenido/buffer",
+        },
+      ],
+    });
+  }
+}
 export async function checkBuffer() {
   const rows = await db.bufferPublication.findMany({
     where: { phase: { in: [...canSync, "submitting", "cancelling"] }, nextCheck: { lte: new Date() } },
@@ -568,6 +636,11 @@ export async function checkBuffer() {
     take: 10,
   });
   let errors = 0;
+  try {
+    await bufferRenewals();
+  } catch {
+    errors++;
+  }
   for (const row of rows) {
     try {
       if (["submitting", "cancelling"].includes(row.phase)) {
@@ -579,7 +652,7 @@ export async function checkBuffer() {
       const detail = "No se pudo sincronizar. Revisa la conexión y el estado en Buffer.";
       await db.bufferPublication.updateMany({
         where: { id: row.id, revision: row.revision },
-        data: { nextCheck: new Date(Date.now() + (overdue ? 3600000 : 1200000)), detail },
+        data: { nextCheck: nextBufferCheck(row.scheduled, true), detail },
       });
       if (overdue) await notify(row, "review", detail);
     }
