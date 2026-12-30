@@ -206,7 +206,12 @@ async function propose(kind: keyof typeof intentions) {
 }
 
 const attempted = "Ya se intentó responder a este comentario. Compruébalo en el canal antes de continuar.";
-export async function comments(key: string, channel: Channel, body: unknown): Promise<object> {
+export async function comments(
+  key: string,
+  channel: Channel,
+  body: unknown,
+  beforeSend?: () => Promise<boolean>,
+): Promise<object> {
   const validated = command.safeParse(body);
   if (
     !validated.success ||
@@ -247,6 +252,7 @@ export async function comments(key: string, channel: Channel, body: unknown): Pr
       items: items.map((c) => ({
         id: c.id,
         version: version(c),
+        topLevel: c.parentId === null,
         author: c.author.username,
         text: c.text,
         url: socialLink(c.publicUrl, channel.service),
@@ -276,6 +282,8 @@ export async function comments(key: string, channel: Channel, body: unknown): Pr
 
   if (/fisiofitteam\.com\/reto/i.test(op.text) && !(await registrationAvailable()))
     throw new BufferError("Las inscripciones de RECUPERA están cerradas. Actualiza el borrador.");
+  if (beforeSend && (c.parentId !== null || !(await beforeSend())))
+    throw new BufferError("Se ha detenido el envío.");
   // Una reserva única antes de cualquier envío. Nunca se libera por un timeout,
   // aunque Buffer todavía muestre el comentario pendiente.
   try {

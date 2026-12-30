@@ -4329,3 +4329,33 @@ model BufferReplyLock {
   id String @id
   createdAt DateTime @default(now())
 }
+
+model SocialSetter {
+  owner String
+  network String
+  channel String
+  enabled Boolean @default(false)
+  since DateTime
+  youtubeId String?
+  refreshSecret String?
+  lastCheck DateTime?
+  nextCheck DateTime?
+  issue String?
+  revision Int @default(1)
+  @@id([owner,network])
+  @@index([enabled,nextCheck])
+}
+
+model SocialReply {
+  id String @id
+  owner String
+  network String
+  channel String
+  kind String
+  phase String
+  source String?
+  answer String?
+  link String?
+  createdAt DateTime @default(now())
+  @@index([owner,createdAt])
+}

@@ -97,7 +97,7 @@ export function BufferComments({
       let result = "Revisa el comentario en " + channel + " antes de responder por otra vía.";
       try {
         const response = await request({ op: "reply", id: m.id, version: m.version, text, confirmed: true });
-        if (!response?.accepted) throw Error("No se pudo confirmar la respuesta. Revisa TikTok.");
+        if (!response?.accepted) throw Error("No se pudo confirmar la respuesta. Revisa " + channel + ".");
         result = "Buffer ha aceptado tu respuesta.";
         change(m, { text: "" });
       } finally {
@@ -119,16 +119,16 @@ export function BufferComments({
         </button>
       </div>
       <p className="mt-2 text-sm text-neutral-600">
-        Cada respuesta será pública y se enviará solo cuando la confirmes. Mantén los datos de salud fuera de
-        los comentarios.
+        En esta bandeja puedes responder manualmente. Confirma el texto para publicarlo y evita pedir datos de
+        salud en público.
       </p>
       <p className="mt-2 text-xs text-neutral-500">
         Claude recibe únicamente el tipo de consulta. Los borradores se conservan mientras sigas aquí.
       </p>
       {channel === "YouTube" && (
         <p className="mt-2 text-xs leading-relaxed text-neutral-600">
-          Buffer muestra los comentarios disponibles del canal, incluidos vídeos largos. Para los Shorts
-          publicados por aviso móvil, usa YouTube Studio y las respuestas para copiar.
+          Buffer muestra los comentarios disponibles del canal. Conecta YouTube arriba para atender también
+          los Shorts publicados por aviso móvil.
         </p>
       )}
       {busy && (
@@ -252,8 +252,8 @@ export function ReplyHelper({ request }: { request: Requester }) {
         </a>
       </div>
       <p className="text-neutral-600">
-        Si un comentario se quedó fuera de Buffer, elige el motivo y adapta la respuesta. Para consultas
-        clínicas, responde personalmente y evita pedir datos de salud en público.
+        Para responder desde la red social, elige el motivo y adapta la respuesta. Para consultas clínicas,
+        responde personalmente y evita pedir datos de salud en público.
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs font-medium">

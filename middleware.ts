@@ -153,7 +153,7 @@ export function middleware(req: NextRequest) {
   }
 
   // Exact machine-to-machine routes; authentication is mandatory in each handler.
-  if ((["/api/cron/buffer-status", "/api/cron/organic-trials", "/api/cron/trial-pilot", "/api/cron/trial-reels", "/api/cron/sync-content-metrics", "/api/cron/ponto-sync", "/api/cron/ceo-agents", "/api/cron/push-dispatch", "/api/cron/patient-daily-reminder"].includes(pathname) && req.method === "GET") ||
+  if ((["/api/cron/social-setter", "/api/cron/buffer-status", "/api/cron/organic-trials", "/api/cron/trial-pilot", "/api/cron/trial-reels", "/api/cron/sync-content-metrics", "/api/cron/ponto-sync", "/api/cron/ceo-agents", "/api/cron/push-dispatch", "/api/cron/patient-daily-reminder"].includes(pathname) && req.method === "GET") ||
       (pathname === "/api/integrations/organic-media" && ["GET","HEAD"].includes(req.method)) ||
       (pathname === "/api/integrations/trial-render" && req.method === "POST") ||
       (pathname === "/api/integrations/grok-ceo/metrics" && req.method === "GET") ||
