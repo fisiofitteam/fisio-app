@@ -7,6 +7,10 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/organic-trials",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/trial-pilot",
       "schedule": "*/5 * * * *"
     },

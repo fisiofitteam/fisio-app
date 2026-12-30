@@ -18,6 +18,7 @@ async function test() {
   const pieces = [{ id: "p1", week: { startDate }, dayOfWeek: 1, format: "reel" }];
   const writes: string[] = [];
   const db = {
+    organicTrial: { findMany: async () => [] },
     trialReel: { findMany: async () => rows },
     contentPiece: {
       findMany: async ({ where }: { where: { status?: string } }) =>
