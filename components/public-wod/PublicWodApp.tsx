@@ -19,8 +19,20 @@ import { AccessPanel } from "./AccessPanel";
 import { WodLanding } from "./WodLanding";
 import type { PublicAccessConfig } from "@/lib/public-wod/access";
 async function api(path: string, method = "GET", body?: unknown) {
-  const res = await fetch(`/api/public-wod/${path}`, { method, cache: "no-store", headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
-  const data = await res.json().catch(() => ({ error: "No hemos podido conectar. Vuelve a intentarlo." }));
+  const signup = path === "profile" && method === "POST";
+  const controller = signup ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 25000) : undefined;
+  let res: Response, data;
+  try {
+    res = await fetch(`/api/public-wod/${path}`, { method, signal: controller?.signal, cache: "no-store", headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body) });
+    data = await res.json().catch(() => {
+      if (res.ok) throw new Error("No hemos podido confirmar la respuesta. Vuelve a intentarlo.");
+      return { error: "No hemos podido conectar. Vuelve a intentarlo." };
+    });
+  } catch (e) {
+    if (signup) throw new Error("No hemos podido confirmar el alta. Revisa tu conexión y vuelve a intentarlo. Si ya tienes cuenta, inicia sesión con tu email.");
+    throw e;
+  } finally { clearTimeout(timer); }
   if (!res.ok) throw Object.assign(new Error(data.error || "No se ha podido completar la acción."), { status: res.status });
   return data;
 }
@@ -34,6 +46,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
   const [resetKey,setResetKey]=useState("");
   const [communityKey, setCommunityKey] = useState("");
   const [purchaseRequested, setPurchaseRequested] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
   const [loginOpen, setLoginOpen] = useState(entryOnly);
   const [profile, setProfile] = useState<ProfileDTO | null>(null);
   const [screen, setScreen] = useState<"loading" | "welcome" | "onboarding" | "app">("loading");
@@ -91,13 +104,21 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
     if (busyRef.current) return; busyRef.current = true; setBusy(true); setError(""); setNotice("");
     try { return await fn(); } catch (e: any) { setError(e.message || "Ha ocurrido un error. Inténtalo de nuevo."); if (e.status === 402) { try { setProfile(await api("profile")); } catch { /* preserve the original error */ } } } finally { busyRef.current = false; setBusy(false); }
   }
+  function openSignupLogin(email: string) {
+    setLoginEmail(email); setError(""); setNotice(""); setLoginOpen(true); setScreen("welcome");
+    window.scrollTo({ top: 0 });
+  }
+  function startSignup() {
+    setError(""); setNotice(""); setLoginOpen(false); setScreen("onboarding");
+  }
   async function saveProfile(data: { profile: ShoulderProfile; name: string; phone: string; marketingConsent: boolean; healthConsent: boolean; email?: string; password?: string }) {
     await work(async () => {
       if (profile) { const updated = await api("profile", "PATCH", { profile: data.profile }); setProfile(updated); setTab("profile"); invalidateResult(); setNotice("Perfil actualizado. Las próximas propuestas usarán estas respuestas."); }
       else {
         const params = new URLSearchParams(window.location.search);
         const created = await api("profile", "POST", { ...data, source: { source: (params.get("utm_source") || "directo").slice(0, 100), medium: (params.get("utm_medium") || "").slice(0, 100), campaign: (params.get("utm_campaign") || "").slice(0, 100) } });
-        setProfile(created.profile);  setScreen("app"); setTab("home"); setNotice(created.profile.access.allowed ? "Tu cuenta está lista." : communityKey ? "" : "Tu cuenta está creada. Activa tu acceso para empezar con el primer WOD.");
+        if (!created.profile?.access) throw new Error("No hemos podido confirmar el alta. Vuelve a intentarlo o inicia sesión.");
+        setProfile(created.profile); setScreen("app"); setTab("home"); setNotice(created.profile.access.allowed ? "Tu cuenta está lista." : communityKey ? "" : "Tu cuenta está creada. Activa tu acceso para empezar con el primer WOD.");
       }
     });
   }
@@ -138,7 +159,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
     await work(async () => { const {action,key} = parsePublicAccessLink(link); const restored = await api(action === "restore" ? "session" : "recover", "POST", {action,key}); setProfile(action === "restore" ? restored : restored.profile); setScreen("app"); setTab("home"); setLoginOpen(false); setNotice("Tu perfil e historial ya están aquí."); });
   }
   async function loginAccount(email: string,password: string) {
-    await work(async()=>{ const data=await api("account","POST",{action:"login",email,password}); setProfile(data.profile); setScreen("app"); setTab("home"); setResult(null); setHistoryOffset(0); setLoginOpen(false); });
+    await work(async()=>{ const data=await api("account","POST",{action:"login",email,password}); setProfile(data.profile); setScreen("app"); setTab("home"); setResult(null); setHistoryOffset(0); setLoginOpen(false); setLoginEmail(""); });
   }
   async function setupAccount(email: string,password: string) {
     await work(async()=>{const data=await api("account","POST",{action:"setup",email,password});setProfile(data.profile);setNotice("Contraseña guardada. Ya puedes entrar con tu email desde cualquier dispositivo.");});
@@ -213,11 +234,11 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
   return <div className={`pw-shell${screen === "welcome" || screen === "loading" ? " pw-landing-shell" : ""}`}><header className="pw-header"><a href="/adaptador-wod" className="pw-brand"><Image src={teamLogo} alt="FisioFit Team" width={500} height={500} sizes="(max-width: 650px) 104px, 120px" priority /></a><span className="pw-free">{claiming ? "Activando…" : profile?.access?.permanent ? "Acceso de por vida activo" : profile && !profile.access.allowed ? "Acceso pendiente" : accessConfig.enabled ? accessConfig.trialDays === 7 ? "Pruébalo 7 días gratis" : "Acceso de por vida" : "Herramienta gratuita"}</span></header>
     <main className="pw-main">
       {(screen === "welcome" || (screen === "app" && tab === "home")) && <AppGuide />}
-      {error && <div className="pw-notice pw-danger" role="alert">{error}<button className="pw-link" onClick={() => setError("")}>Cerrar aviso</button></div>}
+      {error && screen !== "onboarding" && tab !== "edit" && <div className="pw-notice pw-danger" role="alert">{error}<button className="pw-link" onClick={() => setError("")}>Cerrar aviso</button></div>}
       {notice && <div className="pw-notice pw-success" role="status"><Check size={18} />{notice}</div>}
       {screen === "loading" && <p className="pw-loading" role="status">Cargando tu espacio…</p>}
-      {screen === "welcome" && (loginOpen ? <AccessLogin key={resetKey || "login"} resetKey={resetKey} onLogin={loginAccount} onRequestReset={requestPasswordReset} onReset={resetPassword} busy={busy} onRestore={restoreAccess} onEmail={emailAccess} onStart={() => {setScreen("onboarding");setLoginOpen(false);}} /> : <><div className="pw-return"><span>¿Ya tienes tu perfil?</span><button className="pw-secondary" onClick={() => setLoginOpen(true)}>Iniciar sesión</button></div><WodLanding config={accessConfig} communityKey={communityKey} onStart={() => setScreen("onboarding")} onBuy={() => { setPurchaseRequested(true); setScreen("onboarding"); }} /></>)}
-      {screen === "onboarding" && <Onboarding onSave={saveProfile} onCancel={() => setScreen("welcome")} busy={busy} />}
+      {screen === "welcome" && (loginOpen ? <AccessLogin initialEmail={loginEmail} key={resetKey || "login"} resetKey={resetKey} onLogin={loginAccount} onRequestReset={requestPasswordReset} onReset={resetPassword} busy={busy} onRestore={restoreAccess} onEmail={emailAccess} onStart={startSignup} /> : <><div className="pw-return"><span>¿Ya tienes tu perfil?</span><button className="pw-secondary" onClick={() => setLoginOpen(true)}>Iniciar sesión</button></div><WodLanding config={accessConfig} communityKey={communityKey} onStart={startSignup} onBuy={() => { setPurchaseRequested(true); startSignup(); }} /></>)}
+      {screen === "onboarding" && <Onboarding saveError={error} onLogin={openSignupLogin} onSave={saveProfile} onCancel={() => { setError(""); setScreen("welcome"); }} busy={busy} />}
       {screen === "app" && profile && <>
         {tab === "home" ? <div className="pw-dashboard-heading"><div className="pw-eyebrow">Tu espacio de entrenamiento</div><h1>Hola, {profile.name.split(" ")[0]}.</h1><p className="pw-muted">¿Qué quieres hacer hoy?</p></div> : <div className="pw-dashboard-heading pw-section-heading"><button type="button" className="pw-back" onClick={() => goToTab("home")}><ArrowLeft size={18} aria-hidden="true" />Volver al inicio</button><h1>{sectionTitles[tab]}</h1></div>}
         <GuidanceCenter key={profile.id} profileId={profile.id} refreshKey={profile.entries} context={tab} hasResult={!!result} onAction={action => { if (action === "adapt") goToTab("adapt"); else if (action === "feedback") openFeedback(); }} contactUrl={wa("case")} onContact={() => { contact("case"); }} />
@@ -229,7 +250,7 @@ export function PublicWodApp({ videos, accessConfig, entryOnly = false }: { entr
           <ol className="pw-howto"><li><span>1</span><div><strong>Antes: tu WOD y tu hombro</strong><p>Indica cómo estás y sube una foto o pega el texto.</p></div></li><li><span>2</span><div><strong>Entrena con tu adaptación</strong><p>Consulta la variante, las repeticiones y la carga de cada ejercicio.</p></div></li><li><span>3</span><div><strong>Después: guarda tus sensaciones</strong><p>Registra el dolor y qué ejercicios molestaron. Vuelve al día siguiente para completar la respuesta.</p></div></li></ol>
 
         </>}
-        {tab === "edit" && <Onboarding initialStep={profile.profile.calibration ? 0 : 2} initial={profile.profile} onSave={saveProfile} onCancel={() => goToTab("profile")} busy={busy} />}
+        {tab === "edit" && <Onboarding saveError={error} initialStep={profile.profile.calibration ? 0 : 2} initial={profile.profile} onSave={saveProfile} onCancel={() => { setError(""); goToTab("profile"); }} busy={busy} />}
         {tab === "test" && <SelfTestForm initial={profile.selfTest} videos={videos} busy={busy} onCancel={() => goToTab("profile")} onSave={test => { work(async () => { setProfile(await api("profile", "PATCH", { selfTest: test })); invalidateResult(); setHistoryOffset(0); setTab("adapt"); setNotice("Respuestas guardadas para las próximas propuestas."); }); }} />}
         {tab === "adapt" && <>
           {!profile.access.allowed && (claiming ? <p role="status">Activando tu acceso gratuito…</p> : <AccessPanel profile={profile} config={accessConfig} communityKey={communityKey} requested={purchaseRequested} busy={busy} onPurchase={purchase} onClaim={claimCommunity} />)}
