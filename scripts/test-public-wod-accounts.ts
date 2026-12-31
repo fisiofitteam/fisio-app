@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import Module from "node:module";
+import { signupIssue, signupPhone } from "../lib/public-wod/signup";
 import { NextRequest } from "next/server";
 import { createHash, randomBytes } from "node:crypto";
 // All persistence and email delivery are in-memory. Fail closed if anything tries HTTP.
@@ -41,20 +42,45 @@ const req=(path:string,data:any,requestOrigin=origin)=>new NextRequest(`${origin
 async function main(){
  const account=await import('../app/api/public-wod/account/route');const signup=await import('../app/api/public-wod/profile/route');const session=await import('../app/api/public-wod/session/route');const server=await import('../lib/public-wod/server');
  const profile={adult:true,side:'right',duration:'3m12m',onset:'gradual',timing:['during'],diagnosis:'',restrictions:'none',restrictionNotes:'',trainingDays:3,experience:'over3',equipment:[],goal:'Volver a entrenar',tried:'',intent:'adapt',groups:{overhead:'comfortable',push:'comfortable',pull:'comfortable',support:'comfortable'},safetyFlags:[],safetyReviewed:true};
- const password='Una frase privada 2026';const body={profile,name:'Cuenta de prueba',phone:'+34600111222',healthConsent:true,marketingConsent:false,email:'QA@EXAMPLE.TEST',password};
+ const password='Una frase privada 2026';const body={profile,name:'Cuenta de prueba',phone:signupPhone('600 111 222'),healthConsent:true,marketingConsent:false,email:'QA@EXAMPLE.TEST',password};
+ const fields = { goal: profile.goal, intent: profile.intent, name: body.name, phone: body.phone, email: body.email, password, confirmPassword: password };
+ for (const phone of ['600 111 222', '+34 600-111-222', '0034 600 111 222', '34 600111222', '(+34) 600.111.222']) {
+   assert.equal(signupPhone(phone), '+34600111222');
+   assert.equal(signupIssue({ ...fields, phone: signupPhone(phone) }, false), null);
+ }
+ assert.equal(signupPhone('00 33 6 12 34 56 78'), '+33612345678');
+ assert.equal(signupIssue({ ...fields, phone: '+33612345678' }, false), null);
+ for (const [field, value] of Object.entries({ goal:'  ', intent:'', name:' A ', phone:'+34600111', email:'a@b', password:'         12345', confirmPassword:'other' })) {
+   assert.equal(signupIssue({ ...fields, [field]:value }, false)?.field, field);
+ }
+ assert.equal(signupIssue({ ...fields, email:'', name:'', phone:'', password:'', confirmPassword:'' }, true), null);
  assert.equal((await signup.POST(req('profile',body,'https://attacker.test'))).status,403);
  assert.equal((await signup.POST(req('profile',{...body,password:'short'}))).status,400);
  assert.equal((await signup.POST(req('profile',{...body,healthConsent:false}))).status,400);
  const created=await signup.POST(req('profile',body));assert.equal(created.status,201);const data=await created.json();const id=data.profile.id;const first=jar.get(server.COOKIE)!;
  assert.equal(data.recoveryKey,undefined);assert.equal(data.profile.loginEmail,'qa@example.test');assert.equal(data.profile.hasPassword,true);assert(!JSON.stringify(data).includes(password));assert(!JSON.stringify(data).includes(profiles.get(id).passwordHash));assert.equal((await server.requireProfile()).id,id);
+ const community=await import('../app/api/public-wod/community/route');
+ const claim=(key:string)=>community.POST(req('community',{key,email:data.profile.loginEmail}));
+ assert.equal(data.profile.access.allowed,false);
+ assert.equal((await claim('invalid-invite')).status,400);
+ assert.equal(profiles.get(id).communityAccessAt,null);
+ const granted=await claim('test-community-key');
+ assert.equal(granted.status,200);
+ const unlocked=await granted.json();
+ assert.equal(unlocked.access.source,'community');
+ assert.equal(unlocked.access.permanent,true);
+ assert.equal(unlocked.marketingConsent,false);
  rates.clear();assert.equal((await signup.POST(req('profile',body))).status,409);assert.equal(profiles.size,1);
  const login=(email:string,pwd:string)=>account.POST(req('account',{action:'login',email,password:pwd}));
- assert.equal((await login('qa@example.test',password)).status,200);const second=jar.get(server.COOKIE)!;assert.notEqual(first,second);jar.set(server.COOKIE,first);assert.equal((await server.requireProfile()).id,id);
+ const signedIn=await login('qa@example.test',password);
+ assert.equal(signedIn.status,200);
+ assert.equal((await signedIn.json()).profile.access.permanent,true);
+ const second=jar.get(server.COOKIE)!;assert.notEqual(first,second);jar.set(server.COOKIE,first);assert.equal((await server.requireProfile()).id,id);
  const wrong=await login('qa@example.test','wrong');const unknown=await login('unknown@example.test','wrong');assert.equal(wrong.status,401);assert.equal(unknown.status,401);assert.deepEqual(await wrong.json(),await unknown.json());
  assert.equal((await account.POST(req('account',{action:'setup',email:'other@example.test',password}))).status,409);
  assert.equal((await session.POST(req('session',{action:'recovery'}))).status,400,'No copyable account session token');
  assert.equal((await session.POST(req('session',{action:'logout'}))).status,200);jar.set(server.COOKIE,first);await assert.rejects(server.requireProfile());jar.set(server.COOKIE,second);assert.equal((await server.requireProfile()).id,id);
- const legacyKey=randomBytes(32).toString('base64url');const legacy=await db.publicWodProfile.create({data:{...profiles.get(id),id:'legacy',loginEmail:null,passwordHash:null,tokenHash:sha(legacyKey),paidAccessAt:new Date()}});jar.set(server.COOKIE,legacyKey);
+ const legacyKey=randomBytes(32).toString('base64url');const legacy=await db.publicWodProfile.create({data:{...profiles.get(id),id:'legacy',communityAccessAt:null,loginEmail:null,passwordHash:null,tokenHash:sha(legacyKey),paidAccessAt:new Date()}});jar.set(server.COOKIE,legacyKey);
  assert.equal((await account.POST(req('account',{action:'setup',email:'qa@example.test',password}))).status,409,'Existing account never overwritten or merged');assert.equal(profiles.get('legacy').passwordHash,null);
  assert.equal((await account.POST(req('account',{action:'setup',email:'legacy@example.test',password}))).status,200);assert.equal((await server.requireProfile()).id,'legacy');assert(profiles.get('legacy').paidAccessAt);assert.equal((await session.POST(req('session',{action:'restore',key:legacyKey}))).status,401,'Legacy key revoked on upgrade');
  process.env.RESEND_API_KEY='mock';

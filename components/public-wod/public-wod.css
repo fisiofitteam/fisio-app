@@ -137,3 +137,7 @@
 
 .pw-guidance{margin:12px 0}.pw-guidance-card{padding:20px;margin:12px 0;border-color:#514931}.pw-guidance-card h3{margin:8px 0}.pw-guidance-copy{white-space:pre-line}.pw-guidance-review{border-color:#b08c2c;background:linear-gradient(135deg,#302b1d,#1c1e1e)}.pw-guidance .pw-guidance-close{min-width:44px;min-height:44px;margin:-8px -8px -8px 0}.pw-guidance .pw-guidance-library{font-size:14px;min-height:44px;margin-bottom:8px}.pw-guidance-library-panel>.pw-guidance-card{background:#161819}.pw-guidance-checkpoint{padding:18px;border:1px solid #6a5628;border-radius:12px;margin:16px 0}.pw-guidance-card .pw-video{margin-bottom:0}.pw-guidance-card .pw-eyebrow{font-size:12px}
 @media(max-width:650px){.pw-guidance-card{padding:16px}.pw-guidance-card .pw-actions>*{width:100%}.pw-guidance-library-panel{padding:16px 12px}}
+
+.pw-onboarding .pw-field-error { display:block; margin-top:7px; color:#ffb4a9; font-size:15px; line-height:1.45; }
+.pw-onboarding [aria-invalid="true"] { border-color:#ff9384; outline-color:#ff9384; }
+.pw-onboarding .pw-notice button { white-space:normal; max-width:100%; }
